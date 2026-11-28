@@ -8,16 +8,20 @@
             setTimeout(() => document.documentElement.classList.remove('account-arriving'), 2000);
         }
     } catch { /* Native navigation remains usable without browser storage. */ }
-    let arrive = document.documentElement.dataset.pageArrival === 'true';
+    let arrive = false;
     try {
         const key = 'holeinhub-page-arrival';
         const arrival = JSON.parse(sessionStorage.getItem(key) || 'null');
         sessionStorage.removeItem(key);
-        arrive ||= Boolean(arrival && arrival.path === location.pathname + location.search && Date.now() - arrival.at < 10000);
+        arrive ||= Boolean(arrival && arrival.path === location.pathname + location.search && Date.now() - arrival.at < 120000);
     } catch { /* A successful sign-in can still transition without browser storage. */ }
-    if (document.documentElement.dataset.skipPageTransition !== 'true' && arrive && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const homeIntro = !arrive && (document.documentElement.dataset.pageArrival === 'true' || /^\/(?:(?:home(?:\/index)?|reservations\/create|appointment)\/?)?$/i.test(location.pathname));
+    if (document.documentElement.dataset.skipPageTransition !== 'true' && (arrive || homeIntro) && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        if (homeIntro) document.documentElement.classList.add('mvc-intro');
         document.documentElement.classList.add('mvc-arriving');
         // Keep the destination usable even if an enhancement script cannot load.
-        setTimeout(() => document.documentElement.classList.remove('mvc-arriving'), 1500);
+        window.addEventListener('load', () => {
+            if (!document.documentElement.hasAttribute('data-wipe-ready')) document.documentElement.classList.remove('mvc-arriving');
+        }, { once: true });
     }
 })();
