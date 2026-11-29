@@ -122,7 +122,7 @@ function animatePage(root) {
           scrollTrigger: { trigger: heading, start: 'top 90%', end: 'top 45%', scrub: .8 },
         })
           .from(heading.querySelectorAll('.split-word'), { yPercent: 110, duration: 1, stagger: .08 })
-          .from(heading.parentElement.querySelector('.button'), { y: 24, opacity: 0, duration: .7 }, .35);
+          .from(heading.parentElement.querySelectorAll('.button'), { y: 24, opacity: 0, duration: .7 }, .35);
       });
 
       root.querySelectorAll('.venue-contact-heading').forEach(heading => {
@@ -274,10 +274,9 @@ function animatePage(root) {
         }
       }
 
-      // Venue promotions: bring the cards in gently and let the poster images settle into place.
+      // Keep offer cards visible while the section heading enters.
       const venuePromos = root.querySelector('.venue-promotions');
-      const promoCards = venuePromos ? Array.from(venuePromos.querySelectorAll('.promotion-card')) : [];
-      if (venuePromos && promoCards.length) {
+      if (venuePromos) {
         const headerItems = venuePromos.querySelectorAll('.eyebrow, .promotion-note');
         if (headerItems.length) {
           gsap.from(headerItems, {
@@ -293,35 +292,6 @@ function animatePage(root) {
             }
           });
         }
-
-        promoCards.forEach((card, index) => {
-          const imageFrame = card.querySelector('.promotion-card-image-frame');
-          gsap.fromTo(card,
-            { y: 34, opacity: 0, scale: 0.985 },
-            {
-              y: 0,
-              opacity: 1,
-              scale: 1,
-              duration: 0.9,
-              delay: index * 0.12,
-              ease: 'power3.out',
-              scrollTrigger: { trigger: card, start: 'top 84%', once: true }
-            }
-          );
-          if (imageFrame) {
-            gsap.fromTo(imageFrame,
-              { scale: 1.02, yPercent: 0.5 },
-              {
-                scale: 1,
-                yPercent: 0,
-                duration: 0.9,
-                delay: index * 0.08 + 0.04,
-                ease: 'power2.out',
-                scrollTrigger: { trigger: card, start: 'top 82%', once: true }
-              }
-            );
-          }
-        });
       }
 
       // Home experience: reveal the floating mosaic one image at a time.

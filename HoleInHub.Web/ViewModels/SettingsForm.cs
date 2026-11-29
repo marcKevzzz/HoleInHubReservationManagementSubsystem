@@ -2,53 +2,122 @@ using System.ComponentModel.DataAnnotations;
 using HoleInHub.Business.Settings;
 namespace HoleInHubReservationManagementSubsystem.ViewModels;
 
-public sealed class SettingsForm
+public sealed class SettingsForm : IValidatableObject
 {
     internal const string DefaultBookingPolicy = """
-        RESERVATIONS AND CONFIRMATION
-        Availability browsing does not reserve a bay. Submitting an ordinary online request creates a Pending reservation and holds the requested capacity while staff review it. Current review windows are 30 minutes for Regular requests and 60 minutes for VIP and coaching requests. Review time runs during configured staff coverage within venue operating hours. Your receipt or booking status shows the current deadline.
+        These terms govern your use of the Hole In Hub Golf & Lounge website and reservation system. By submitting a booking request or creating an account, you agree to them.
 
-        If the review deadline passes, the capacity hold is released and the request is marked overdue. Staff may confirm an overdue request before its session starts only if the requested capacity can be reserved again. An unresolved request expires when its session starts. Coaching also needs coach confirmation. A reservation is confirmed only when its status says Confirmed.
+        Services
 
-        WHOLE-SHOP BOOKINGS AND DEPOSITS
-        Whole-shop rental reserves all active bays and requires verification of a 50% deposit before confirmation. The deposit deadline and instructions shown for the request apply. The current demonstration deposit flow is simulated and does not collect real money. A simulated deposit status is not a payment receipt; any live payment flow will present its terms before payment.
+        We offer regular simulator bays (Bay 1 to Bay 5), VIP bays (VIP 1 and VIP 2), golf coaching, and whole-shop rentals. Coaching uses regular bays, and a whole-shop rental reserves every active bay exclusively. You may browse services and availability without signing in. Availability reflects recorded reservations and configured schedules, and does not detect physical occupancy.
 
-        PRICES, CANCELLATIONS, AND CHANGES
-        Review the selected service, schedule, guest count, and price shown before submitting. You may cancel an eligible Pending or Confirmed ordinary booking online up to one hour before its scheduled start. Contact the venue for a later cancellation, whole-shop cancellation, or deposit refund. Change requests are reviewed by staff and depend on availability; the current booking remains in place unless a change is approved.
+        Reservations
+        • Sessions last at least 30 minutes, in 30-minute increments, and must fit within operating hours.
+        • Whole-shop rentals are available as a half day (3:00 PM to 9:00 PM) or from opening to midnight.
+        • Online bookings require at least 30 minutes' notice for regular bays and 60 minutes for other services. There is no limit on how far ahead you may book.
+        • A multi-bay booking is a single reservation. All requested bays are allocated together, or the request is declined.
 
-        Keep your account credentials and secure guest booking links private, and provide accurate contact and attendance details. A reservation ID alone does not authorize access to booking information. Contact holeinhub@gmail.com for booking questions.
+        Booking Process
+
+        To book online, verify your email with a one-time code, or sign in with a verified account. You will receive a receipt showing your request as Pending. When an ordinary online request is submitted, the requested bays are held for you immediately. Browsing alone, or an unverified draft, holds nothing.
+
+        Our staff review requests during staffed operating hours. The review window is 30 minutes for regular bays and 60 minutes for VIP and coaching, and it pauses when we are closed. A booking is confirmed only when staff approve it and you receive a confirmation email. Coaching also requires confirmation from the coach.
+
+        If a decision is not made in time, the bay hold is released and your request remains Pending, marked overdue. Staff may still confirm it before the session if the bays remain available, decline it, or send you a link to rebook. Requests that are never decided expire at the session start time.
+
+        Cancellations and Changes
+
+        You may cancel a Pending or Confirmed booking online up to one hour before the session begins.
+
+        Confirmed regular and VIP customers may request a new schedule or duration at least one hour before the current start. One request may be open at a time, and the service, number of bays, and number of guests must stay the same. Staff approve a change only if the new slot is available, and your original booking remains in place until approval.
+
+        Whole-Shop Rentals and Deposits
+
+        Whole-shop rentals require a 50% deposit, due within 60 minutes of your request. When live payment integration is available, payment is processed through our point-of-sale system. A missing or failed payment response does not count as a verified deposit.
+
+        Review the deposit amount and deadline at checkout. Your rental is confirmed after the deposit is verified.
+
+        Arrival and No-Shows
+
+        Confirmed bookings are held for one hour after the start time, or until the scheduled end if sooner. Staff may contact you during this time and decide whether to mark a no-show and release the bay. Late arrival does not extend your end time. Extensions require availability and staff approval.
+
+        Accounts and Status Links
+
+        Public sign-up creates customer accounts only. Verification codes expire after 10 minutes, allow five attempts, and may be resent after one minute. Your booking status link is private, so please do not share it. You are responsible for the accuracy of your email address and the security of your account.
+
+        Communications
+
+        We send confirmation emails after approval and a reminder approximately 15 minutes before your session. Delivery depends on a valid email address and our email provider. Our chatbot gives predefined answers to basic questions. It cannot approve bookings, and only staff confirmation is binding.
+
+        Contact
+
+        For questions about these terms or a specific reservation, contact holeinhub@gmail.com.
         """;
 
     internal const string DefaultPrivacyPolicy = """
-        WHO WE ARE
-        Hole In Hub Golf & Lounge operates this reservation service and handles personal information collected through it. Contact holeinhub@gmail.com for privacy questions or requests.
+        Information We Collect
 
-        INFORMATION AND PURPOSES
-        Depending on your use of the service, we collect your name, email address, contact number, account details, selected service, requested date and time, guest or attendee count, reservation status, and information you provide with a booking or support request. Verification, session, language, and security information is also processed to protect accounts and guest booking access.
+        When you create an account or submit a reservation request, we collect:
+        • your name, email address, and contact number
+        • the services you select, your preferred date and time, and your attendance count
+        • booking details, such as who is making the reservation and any notes you provide
+        • account and verification information, including one-time email codes and your sign-in method
+        • payment references and deposit status associated with a point-of-sale transaction when that integration is used. The current demonstration payment flow does not collect real money. We do not store card numbers.
 
-        We use this information to create and secure accounts, verify email addresses, provide guest access to bookings, check availability, review and manage reservations, send booking updates, respond to questions, protect the service, and meet legal obligations. Availability and required-field checks may be automated; ordinary booking decisions are reviewed by venue staff. Processing may be necessary to provide or prepare the requested service, comply with law, pursue legitimate operational and security interests, or rely on consent where consent is required.
+        When staff create a booking on your behalf by phone, in person, or through messaging, they enter the details you provide. Conversations on Viber, SMS, Instagram, and Facebook remain on those platforms under their own policies.
 
-        SHARING, COOKIES, AND RETENTION
-        Information is available to authorized venue staff and may be processed by providers that host the application, store records, maintain security, or deliver transactional email. Information may also be disclosed when required by law or needed for legal claims. If a payment integration is enabled, necessary transaction information may be shared with the relevant provider.
+        How We Use Your Information
 
-        Essential cookies support core functions. Functional and analytics cookies are optional and remain off unless you enable them. We retain information only as long as needed for the stated purposes, legitimate business operations, legal obligations, or legal claims. Verification challenges expire under their configured limits. There is not yet a single approved deletion period for reservation and account records; retention periods differ by record type.
+        We use your information to:
+        • process, confirm, change, and cancel reservations, and prevent double bookings
+        • verify your email address and protect your account
+        • send reservation confirmations, reminders, and account messages such as password recovery
+        • coordinate payments and deposits with our point-of-sale system
+        • maintain your reservation history and prepare internal reports on bookings, service use, and peak periods
 
-        YOUR RIGHTS AND SECURITY
-        Subject to applicable law, you may request information about, access to, correction of, or objection to the processing of your personal data, or ask for blocking, erasure, or portability. Contact holeinhub@gmail.com to make a request. You may also complain to the National Privacy Commission of the Philippines. We use safeguards intended to protect information, but no online service can guarantee absolute security.
+        Availability and required-field checks may be automated. Ordinary reservation requests are reviewed by staff; coaching also needs coach confirmation. We use personal information as needed to provide or prepare the service you request, meet legal obligations, protect the service, or act on your consent where consent is required.
+
+        How We Share Your Information
+
+        Authorized Hole In Hub staff may access reservation and account details to manage bookings and provide service. We use service providers for application hosting, data storage, security, and transactional email. Payment references and deposit status may be shared with or received from the point-of-sale system. We may also disclose information when required by law or needed to establish, exercise, or defend legal claims.
+
+        Retention and Security
+
+        We retain personal information only for as long as needed for the purposes described here, legitimate business operations, applicable legal obligations, or legal claims. Verification challenges expire under their configured time limits. Retention periods differ by record type; there is not yet a single approved deletion period for reservation and account records.
+
+        We use administrative, technical, and physical safeguards intended to protect personal information. Please keep your account credentials and private booking links secure. No online service can guarantee absolute security.
+
+        Your Privacy Rights
+
+        Subject to applicable law, you may ask to be informed about, access, correct, or object to the processing of your personal information, or request its blocking, erasure, or portability. You may withdraw consent for optional cookies using Customize. To make a privacy request, contact holeinhub@gmail.com. You may also raise a complaint with the National Privacy Commission of the Philippines.
+
+        Changes to This Policy
+
+        We may update this Privacy Policy when our practices or legal requirements change. The current version will be posted on this page.
         """;
 
     internal const string DefaultVenueRules = """
-        OPENING HOURS AND CAPACITY
-        The venue is open Monday from 11:00 AM to midnight and Tuesday through Sunday from 10:00 AM to midnight, Asia/Manila time. The available times shown online control on holidays, special events, and temporary closures.
+        Opening hours
 
-        Each bay accommodates up to six players. Total guest capacity is up to eight in a Regular bay and up to ten in a VIP bay. The participant limit shown for your selected service and reservation confirmation controls. Coaching uses a Regular bay. A whole-shop rental reserves all active bays.
+        The venue is open Monday from 11:00 AM to midnight and Tuesday through Sunday from 10:00 AM to midnight. All times are Asia/Manila time. The available booking times shown on the website control on holidays, special events, and temporary closures.
 
-        ARRIVAL AND EQUIPMENT
-        Arrive ready to use the bay at the confirmed start time. A late arrival does not automatically extend the session. Any extension needs staff approval and available capacity. Staff manage attendance and no-show decisions; the website does not automatically mark a booking as a no-show.
+        Bay and guest capacity
 
-        Use simulators and other venue equipment carefully and follow staff instructions. Keep the bay safe for your group and other guests. Tell staff if equipment is damaged or not working. Staff may pause equipment use for safety, maintenance, or proper operation.
+        Each bay accommodates up to six players. Total guest capacity is up to eight guests in a Regular bay and up to ten guests in a VIP bay. Your reservation confirmation and the limit shown for the selected service control. Coaching uses a Regular bay. A whole-shop rental reserves all active bays.
 
-        Online cancellation and change rules are described in the Terms and Conditions and your booking status. Contact holeinhub@gmail.com with questions about venue rules.
+        Arrival and session time
+
+        Please arrive ready to use the bay at your confirmed start time. A late arrival does not automatically extend the scheduled end time. Any extension requires staff approval and available capacity. Staff manage attendance and no-show decisions; a booking is not automatically marked as a no-show by the website.
+
+        Equipment and conduct
+
+        Use simulators and other venue equipment carefully and follow staff instructions. Keep the bay safe for your group and other guests, and tell staff promptly if equipment is damaged or not working. Staff may pause use of equipment when needed for safety, maintenance, or proper operation.
+
+        Changes and cancellations
+
+        Online cancellation and change rules are described in the Terms and Conditions and in your booking status. Whole-shop rental changes or cancellations must be reviewed by venue staff because they involve the full venue allocation and a separate deposit process.
+
+        For questions about these rules, contact holeinhub@gmail.com.
         """;
 
     public long Revision { get; set; } = -1;
@@ -65,8 +134,42 @@ public sealed class SettingsForm
     [StringLength(12000)] public string? BookingPolicy { get; set; }
     [StringLength(12000)] public string? PrivacyPolicy { get; set; }
     [StringLength(12000)] public string? VenueRules { get; set; }
-    public bool PoliciesPublished { get; set; }
-    public DateTime? UpdatedUtc { get; set; }
+    [Required, StringLength(300)] public string CompanyAddress { get; set; } = SettingsEdit.DefaultCompanyAddress;
+    [Required, StringLength(80)] public string MondayHours { get; set; } = SettingsEdit.DefaultMondayHours;
+    [Required, StringLength(80)] public string OtherDaysHours { get; set; } = SettingsEdit.DefaultOtherDaysHours;
+    [Required, StringLength(512)] public string FacebookUrl { get; set; } = SettingsEdit.DefaultFacebookUrl;
+    [Required, StringLength(512)] public string InstagramUrl { get; set; } = SettingsEdit.DefaultInstagramUrl;
+    [Required, StringLength(512)] public string TikTokUrl { get; set; } = SettingsEdit.DefaultTikTokUrl;
+    [Required, StringLength(512)] public string GrabUrl { get; set; } = SettingsEdit.DefaultGrabUrl;
+    [Microsoft.AspNetCore.Mvc.ModelBinding.BindNever] public IReadOnlyDictionary<string, PublishedPolicy> Publications { get; set; } = new Dictionary<string, PublishedPolicy>();
+    [Microsoft.AspNetCore.Mvc.ModelBinding.BindNever] public DateTime? UpdatedUtc { get; set; }
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        foreach (var (field, value, domain) in new[] {
+            (nameof(FacebookUrl), FacebookUrl, "facebook.com"),
+            (nameof(InstagramUrl), InstagramUrl, "instagram.com"),
+            (nameof(TikTokUrl), TikTokUrl, "tiktok.com"),
+            (nameof(GrabUrl), GrabUrl, "grab.com") })
+        {
+            if (!OperationalSettings.ValidProfile(value, domain))
+            { yield return new($"Enter an HTTPS profile URL on {domain}.", [field]); }
+        }
+        var recipients = Command().StaffEmails;
+        if (recipients.Length > 20 || recipients.Any(email => email.Length > 254 || !System.Net.Mail.MailAddress.TryCreate(email, out var address) || address.Address != email))
+        { yield return new("Enter up to 20 valid alert email addresses.", [nameof(StaffEmails)]); }
+        if (OnlineEnabled && !DurationsApproved)
+        { yield return new("Approve session durations to accept online requests.", [nameof(DurationsApproved)]); }
+        if (OnlineEnabled && ReviewDays.Length > 0 && ReviewEndMinutes > ReviewStartMinutes &&
+            !ReviewDays.Any(day => ReviewEndMinutes > 60 * HoleInHub.Business.Reservations.ReservationRules.OpeningHour((DayOfWeek)day)))
+        { yield return new("Choose an end time during venue hours on a staffed day.", [nameof(ReviewEndMinutes)]); }
+        if (ReviewEndMinutes <= ReviewStartMinutes)
+        { yield return new("Choose an end time after the start time.", [nameof(ReviewEndMinutes)]); }
+        if (OnlineEnabled && ReviewDays.Length == 0)
+        { yield return new("Select at least one staffed day for online requests.", [nameof(ReviewDays)]); }
+        if (OnlineEnabled && string.IsNullOrWhiteSpace(StaffEmails))
+        { yield return new("Add an alert recipient for online requests.", [nameof(StaffEmails)]); }
+    }
+
     public SettingsEdit Command() => new()
     {
         Revision = Revision,
@@ -77,13 +180,20 @@ public sealed class SettingsForm
         ReviewEndMinutes = ReviewEndMinutes,
         ReviewDays = ReviewDays,
         StaffEmails = (StaffEmails ?? "").Split([',', ';', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+        CompanyAddress = CompanyAddress,
+        MondayHours = MondayHours,
+        OtherDaysHours = OtherDaysHours,
+        FacebookUrl = FacebookUrl,
+        InstagramUrl = InstagramUrl,
+        TikTokUrl = TikTokUrl,
+        GrabUrl = GrabUrl,
         VenueName = VenueName,
         ContactEmail = ContactEmail ?? "",
         ContactPhone = ContactPhone ?? "",
         BookingPolicy = BookingPolicy ?? "",
         PrivacyPolicy = PrivacyPolicy ?? "",
         VenueRules = VenueRules ?? "",
-        PoliciesPublished = PoliciesPublished
+
     };
     public static SettingsForm From(SettingsEdit edit) => new()
     {
@@ -94,13 +204,21 @@ public sealed class SettingsForm
         ReviewEndMinutes = edit.ReviewEndMinutes,
         ReviewDays = edit.ReviewDays,
         StaffEmails = string.Join("\n", edit.StaffEmails),
+        CompanyAddress = edit.CompanyAddress,
+        MondayHours = edit.MondayHours,
+        OtherDaysHours = edit.OtherDaysHours,
+        FacebookUrl = edit.FacebookUrl,
+        InstagramUrl = edit.InstagramUrl,
+        TikTokUrl = edit.TikTokUrl,
+        GrabUrl = edit.GrabUrl,
         VenueName = edit.VenueName,
         ContactEmail = edit.ContactEmail,
         ContactPhone = edit.ContactPhone,
         BookingPolicy = string.IsNullOrWhiteSpace(edit.BookingPolicy) ? DefaultBookingPolicy : edit.BookingPolicy,
         PrivacyPolicy = string.IsNullOrWhiteSpace(edit.PrivacyPolicy) ? DefaultPrivacyPolicy : edit.PrivacyPolicy,
         VenueRules = string.IsNullOrWhiteSpace(edit.VenueRules) ? DefaultVenueRules : edit.VenueRules,
-        PoliciesPublished = edit.PoliciesPublished,
+
+        Publications = edit.Publications,
         UpdatedUtc = edit.UpdatedUtc
     };
 }

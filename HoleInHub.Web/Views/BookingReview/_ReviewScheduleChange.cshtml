@@ -12,9 +12,10 @@
                 var proposedStart = StaffReviewQueue.Local(proposal.StartUtc);
                 var proposedEnd = StaffReviewQueue.Local(proposal.EndUtc);
                 var options = ViewData["ChangeBays"] as IReadOnlyList<ResourceDto> ?? [];
-                var canApprove = booking.Status == "Confirmed" && !booking.CancellationRequested && now < booking.StartUtc && now < proposal.StartUtc;
+                var canApprove = booking.ClassSessionId is null && booking.Status == "Confirmed" && !booking.CancellationRequested && now < booking.StartUtc && now < proposal.StartUtc;
                 <section class="review-section review-decision schedule-change-review">
                     <h2>Requested schedule change</h2>
+                    @if (booking.ClassSessionId is not null) { <p>Review this request against the published lesson schedule.</p> }
                     <dl class="review-facts">
                         <dt>Current</dt><dd>@start.ToString("d MMM, h:mm tt")–@end.ToString("h:mm tt")<br />@StaffReviewQueue.Bays(booking)</dd>
                         <dt>Proposed</dt><dd>@proposedStart.ToString("d MMM yyyy, h:mm tt")–@proposedEnd.ToString("h:mm tt")<small>Manila time</small></dd>

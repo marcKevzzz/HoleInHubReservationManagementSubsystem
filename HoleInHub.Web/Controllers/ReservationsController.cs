@@ -76,10 +76,9 @@ public sealed class ReservationsController(ReservationService reservations, Gues
     [Authorize, ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<IActionResult> Index(string? view, CancellationToken ct)
     {
-        await reservations.ProcessPendingAsync(ct);
         var records = await reservations.GetOwnedAsync(User.FindFirstValue(ClaimTypes.NameIdentifier)!, ct);
         var now = clock.GetUtcNow().UtcDateTime;
-        return View(new MyReservationsViewModel { Upcoming = records.Where(x => x.IsUpcoming(now)).OrderBy(x => x.StartUtc).ToArray(), Past = records.Where(x => !x.IsUpcoming(now)).OrderByDescending(x => x.StartUtc).ToArray(), ShowPast = view == "past" });
+        return View(new MyReservationsViewModel { Upcoming = records.Where(x => x.IsUpcoming(now)).OrderBy(x => x.StartUtc).ToArray(), Past = records.Where(x => !x.IsUpcoming(now)).OrderByDescending(x => x.StartUtc).ToArray(), Filter = view is "upcoming" or "pending" or "completed" or "cancelled" or "expired" ? view : "all" });
     }
     [Authorize] public async Task<IActionResult> Details(string id, CancellationToken ct) { Response.Headers.CacheControl = "no-store"; ViewData["DemoPayments"] = DemoAllowed; await reservations.ProcessPendingAsync(ct); var booking = await reservations.GetOwnedAsync(User.FindFirstValue(ClaimTypes.NameIdentifier)!, id ?? "", ct); return booking is null ? NotFound() : View(booking); }
     [AllowAnonymous]
@@ -366,13 +365,6 @@ public sealed class ReservationsController(ReservationService reservations, Gues
         return RedirectToAction(nameof(Confirmation), new { id, token });
     }
 
-    [AllowAnonymous, HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> RequestPackageAbsence(string id, string? token, string sessionId, string learnerId, CancellationToken ct)
-    {
-        if (await AccessibleAsync(id, token, ct) == null) { return NotFound(); }
-        if (!await reservations.UpdatePackageSeatAsync(id, sessionId, learnerId, "Request", ct)) { return BadRequest("This seat is no longer eligible."); }
-        return RedirectToAction(nameof(Confirmation), new { id, token });
-    }
 
     private async Task<ReservationDto?> AccessibleAsync(string? id, string? token, CancellationToken ct)
     {
@@ -463,7 +455,7 @@ public sealed class ReservationsController(ReservationService reservations, Gues
     }
 
     [AllowAnonymous, HttpPost, ValidateAntiForgeryToken, EnableRateLimiting("accounts")]
-    public async Task<IActionResult> RequestCancellation(string? id, string? token, CancellationToken ct)
+    public async Task<IActionResult> RequestCancellation(string? id, string? token, CancellationToken ct, string? reason = null)
     {
         var booking = await AccessibleAsync(id, token, ct);
         if (booking == null)
@@ -471,7 +463,8 @@ public sealed class ReservationsController(ReservationService reservations, Gues
             return MissingAccess(id, token);
         }
 
-        var accepted = await reservations.ReviewAsync(booking.Id, "request-cancellation", "Customer", ct);
+        if (reason?.Length > 500) { return BadRequest("Use up to 500 characters for your cancellation note."); }
+        var accepted = await reservations.ReviewAsync(booking.Id, "request-cancellation", "Customer", ct, reason);
         var message = !accepted
             ? "Online cancellation is available until one hour before the session for Pending or Confirmed bookings."
             : booking.Service == "WholeShop"
@@ -512,7 +505,7 @@ public sealed class ReservationsController(ReservationService reservations, Gues
             try
             {
                 await reservations.RequestScheduleChangeAsync(new(booking.Id, form.ExpectedRevision!.Value, form.CommandId,
-                    form.Date!.Value, form.StartTime!.Value, form.DurationMinutes, form.Reason), "Customer", ct);
+                    form.Date!.Value, form.StartTime!.Value, form.DurationMinutes, form.Reason?.Trim() ?? ""), "Customer", ct);
                 new ToastNotice("success", CustomerText.T("Change requested"), CustomerText.T("Your original booking stays reserved until staff approves.")).Store(TempData);
                 return ViewData["GuestAccess"] is true ? RedirectToAction("Details", "GuestReservations", new { id })
                     : RedirectToAction(nameof(Status), new { id, token });

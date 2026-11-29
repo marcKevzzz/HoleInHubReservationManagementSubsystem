@@ -23,7 +23,7 @@ public sealed partial class ReservationPersistence
                 if (prior.CommandHash != proposal.PayloadHash) { throw new AllocationConflictException("This form was already submitted with different details. Reload the booking."); }
                 return true;
             }
-            if (booking.ClassSessionId != null || booking.Revision != revision || !eligible(booking) || booking.ScheduleChange?.Status == "Pending")
+            if (booking.Revision != revision || !eligible(booking) || booking.ScheduleChange?.Status == "Pending")
             {
                 throw new AllocationConflictException("The booking changed or already has a request. Reload its latest details.");
             }
@@ -64,7 +64,7 @@ public sealed partial class ReservationPersistence
             var booking = await Reservations.Find(s, x => x.Id == id).FirstOrDefaultAsync(token)
                 ?? throw new AllocationConflictException("This booking is no longer available.");
             var prior = booking.History.FirstOrDefault(entry => entry.CommandId == proposalId);
-            if (booking.ClassSessionId != null) { throw new AllocationConflictException("A family enrollment follows its published class time."); }
+            if (booking.ClassSessionId != null && (approve || directMove != null)) { throw new AllocationConflictException("A family enrollment follows its published class time."); }
             if (directMove is not null && prior is not null)
             {
                 if (prior.CommandHash != directMove.PayloadHash) { throw new AllocationConflictException("This move was submitted with different details. Reload the schedule."); }

@@ -54,5 +54,5 @@ test('hero text has no scroll-linked fade-out',()=>{assert.ok(!source.includes("
 test('photo parallax uses the shared motion layer and headings retain entry triggers', () => {
     assert.match(source, /HoleInHubMotion\.parallax\(image,/);
     assert.match(source, /\.mosaic-copy h2/);
-    assert.match(source, /document\.fonts\.ready\.then\([\s\S]*?dispose = animatePage\(root\)/);
+    assert.match(source, /document\.fonts\.ready\.then\([\s\S]*?dispose \?\?= animatePage\(root\)/);
 });

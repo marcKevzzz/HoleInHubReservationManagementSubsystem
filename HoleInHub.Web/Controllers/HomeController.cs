@@ -2,10 +2,10 @@ using System.Diagnostics;
 using HoleInHub.Business.Accounts;
 using HoleInHub.Business.Services;
 using HoleInHub.Business.Website;
-using HoleInHubReservationManagementSubsystem.ViewModels;
-using Microsoft.AspNetCore.Mvc;
 using HoleInHub.Web.Accounts;
+using HoleInHubReservationManagementSubsystem.ViewModels;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Mvc;
 
 namespace HoleInHubReservationManagementSubsystem.Controllers;
 
@@ -15,6 +15,20 @@ public class HomeController(IServiceCatalog catalog, HoleInHub.Business.Settings
     public async Task<IActionResult> Index(CancellationToken ct) => View(await PublicContentAsync(ct));
 
     public IActionResult About() => View();
+
+    [HttpGet("/venue/social/{network}")]
+    public async Task<IActionResult> Social(string network, CancellationToken ct)
+    {
+        var venue = settings is null ? new HoleInHub.Business.Settings.SettingsEdit() : await settings.GetAsync(ct);
+        return network switch
+        {
+            "facebook" => Redirect(venue.FacebookUrl),
+            "instagram" => Redirect(venue.InstagramUrl),
+            "tiktok" => Redirect(venue.TikTokUrl),
+            "grab" => Redirect(venue.GrabUrl),
+            _ => NotFound()
+        };
+    }
 
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<IActionResult> Gallery(CancellationToken ct) => View(await PublicContentAsync(ct));

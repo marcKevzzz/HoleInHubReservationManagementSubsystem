@@ -1,10 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
-using HoleInHub.Business.Services;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using HoleInHub.Business.Services;
 using HoleInHub.Data.Context;
 using HoleInHub.Data.Migrations.Definitions;
 using HoleInHub.Data.Reservations;
@@ -318,10 +318,14 @@ public sealed class CustomersAccessTests
             await new Migration_002_Reservations().UpAsync(context.Database, default);
             var booking = new ReservationRecord
             {
-                Reference = "POS-123", FirstName = "Private", Status = "Confirmed", Service = "Regular",
+                Reference = "POS-123",
+                FirstName = "Private",
+                Status = "Confirmed",
+                Service = "Regular",
                 StartUtc = new DateTime(2026, 11, 25, 16, 0, 0, DateTimeKind.Utc),
                 EndUtc = new DateTime(2026, 11, 25, 17, 0, 0, DateTimeKind.Utc),
-                ResourceIds = ["bay-2"], IdempotencyKey = "pos-test"
+                ResourceIds = ["bay-2"],
+                IdempotencyKey = "pos-test"
             };
             await context.Database.GetCollection<ReservationRecord>("reservations").InsertOneAsync(booking);
             var detail = "/api/v1/reservations/" + booking.Id;
@@ -353,7 +357,9 @@ public sealed class CustomersAccessTests
             await new Migration_008_ServiceCatalog().UpAsync(context.Database, default);
             await context.Database.GetCollection<CoachRecord>("coaches").InsertOneAsync(new()
             {
-                Id = "available-coach", Name = "Alex", Active = true,
+                Id = "available-coach",
+                Name = "Alex",
+                Active = true,
                 WeeklyHours = [new(sessionDay.DayOfWeek, 840, 900)]
             });
             var coaches = await client.GetFromJsonAsync<JsonElement>(coachRoute);

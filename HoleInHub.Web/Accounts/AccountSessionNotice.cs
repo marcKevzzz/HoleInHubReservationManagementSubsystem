@@ -12,8 +12,12 @@ public static class AccountSessionNotice
     {
         context.Response.Cookies.Append(Cookie, admin ? Admin : "customer", new CookieOptions
         {
-            Path = "/", HttpOnly = true, Secure = context.Request.IsHttps, SameSite = SameSiteMode.Lax,
-            MaxAge = persistent ? TimeSpan.FromDays(31) : null, IsEssential = true
+            Path = "/",
+            HttpOnly = true,
+            Secure = context.Request.IsHttps,
+            SameSite = SameSiteMode.Lax,
+            MaxAge = persistent ? TimeSpan.FromDays(31) : null,
+            IsEssential = true
         });
     }
 

@@ -138,14 +138,13 @@ public sealed class MongoMigrationRunnerTests : IClassFixture<MongoDbFixture>
         SkipIfDatabaseUnavailable();
         var context = _fixture.CreateDbContext();
         var leases = new MongoMigrationLeaseManager(context);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var cancelled = false;
         var migration = new TestMigration(async ct =>
         {
-            await context.MigrationLeases.UpdateOneAsync(
-                x => x.LeaseId == MigrationLease.DefaultLeaseId,
-                Builders<MigrationLease>.Update.Set(x => x.Owner, "replacement"), cancellationToken: ct);
             try
             {
+                started.SetResult();
                 await Task.Delay(Timeout.InfiniteTimeSpan, ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -155,11 +154,32 @@ public sealed class MongoMigrationRunnerTests : IClassFixture<MongoDbFixture>
             }
         });
         var runner = new MongoMigrationRunner(context, leases, [migration]);
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-        var act = () => runner.RunAsync("original", TimeSpan.FromSeconds(3), deadline.Token);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var execution = runner.RunAsync("original", TimeSpan.FromSeconds(15), deadline.Token);
+        try
+        {
+            await started.Task.WaitAsync(deadline.Token);
+            // Simulate a separate runner taking ownership using an independent token.
+            var takeover = await context.MigrationLeases.UpdateOneAsync(
+                x => x.LeaseId == MigrationLease.DefaultLeaseId && x.Owner == "original",
+                Builders<MigrationLease>.Update.Set(x => x.Owner, "replacement")
+                    .Set(x => x.ExpiresAtUtc, DateTime.UtcNow.AddMinutes(1)),
+                cancellationToken: deadline.Token);
+            takeover.ModifiedCount.Should().Be(1);
 
-        await act.Should().ThrowAsync<MigrationLeaseLostException>();
-        cancelled.Should().BeTrue();
+            var act = () => execution;
+            await act.Should().ThrowAsync<MigrationLeaseLostException>();
+            cancelled.Should().BeTrue();
+        }
+        finally
+        {
+            if (!execution.IsCompleted)
+            {
+                await deadline.CancelAsync();
+                try { await execution; }
+                catch (Exception error) when (error is OperationCanceledException or MigrationLeaseLostException) { }
+            }
+        }
         (await context.Migrations.CountDocumentsAsync(x => x.MigrationId == migration.MigrationId)).Should().Be(0);
         var lease = await context.MigrationLeases.Find(x => x.LeaseId == MigrationLease.DefaultLeaseId).SingleAsync();
         lease.Owner.Should().Be("replacement");

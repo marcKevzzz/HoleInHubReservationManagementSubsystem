@@ -1,7 +1,10 @@
 using System.Net;
 using FluentAssertions;
+using HoleInHub.Business.Settings;
 using HoleInHub.Data.Context;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -10,14 +13,46 @@ namespace HoleInHub.Tests.Web.Smoke;
 
 public sealed class HomePageSmokeTests : IClassFixture<WebApplicationFactory<Program>>
 {
+    private readonly WebApplicationFactory<Program> _factory;
     private readonly HttpClient _client;
 
     public HomePageSmokeTests(WebApplicationFactory<Program> factory)
     {
-        _client = factory.WithWebHostBuilder(builder => builder.UseEnvironment("Testing")
-            .ConfigureServices(services => services.AddSingleton<IMongoDbContext>(new ServiceUnavailableTests.OfflineContext()))).CreateClient();
+        _factory = factory.WithWebHostBuilder(builder => builder.UseEnvironment("Testing")
+            .ConfigureServices(services => services.AddSingleton<IMongoDbContext>(new ServiceUnavailableTests.OfflineContext())));
+        _client = _factory.CreateClient();
     }
 
+    [Fact]
+    public async Task PublicPolicyPanelsRenderAllThreeSavedTextsAsPlainText()
+    {
+        using var factory = _factory.WithWebHostBuilder(builder => builder.ConfigureServices(
+            services => services.Configure<MvcOptions>(options => options.Filters.Add(new PublishedPolicyFixture()))));
+        using var client = factory.CreateClient();
+        var html = await client.GetStringAsync("/policies");
+        html.Should().Contain("Privacy &lt;example&gt;").And.Contain("Updated terms").And.Contain("Updated venue rules");
+        html.Should().NotContain("Private draft wording");
+    }
+
+    private sealed class PublishedPolicyFixture : ResultFilterAttribute
+    {
+        public override void OnResultExecuting(ResultExecutingContext context)
+        {
+            if (context.Result is ViewResult view)
+            {
+                view.ViewData.Model = new SettingsEdit
+                {
+                    PrivacyPolicy = "Private draft wording",
+                    Publications = new()
+                    {
+                        [nameof(SettingsEdit.PrivacyPolicy)] = new("Privacy <example>", null),
+                        [nameof(SettingsEdit.BookingPolicy)] = new("Updated terms", null),
+                        [nameof(SettingsEdit.VenueRules)] = new("Updated venue rules", null)
+                    }
+                };
+            }
+        }
+    }
     [Fact]
     public async Task GetHomePage_ReturnsOkAndContainsBrandName()
     {
@@ -28,6 +63,7 @@ public sealed class HomePageSmokeTests : IClassFixture<WebApplicationFactory<Pro
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         var content = await response.Content.ReadAsStringAsync();
         content.Should().ContainEquivalentOf("Hole In Hub");
+        content.Should().ContainAll("/venue/social/facebook", "/venue/social/instagram", "/venue/social/tiktok", "/venue/social/grab");
     }
 
 

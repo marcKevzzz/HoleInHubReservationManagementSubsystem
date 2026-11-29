@@ -149,6 +149,7 @@
     fill: currentColor;
     stroke: none
 }
+.venue-social-link .venue-social-wordmark { width: 34px }
 
 /* Button hover effects for every button on the venue pages. */
 .venue-page .button {

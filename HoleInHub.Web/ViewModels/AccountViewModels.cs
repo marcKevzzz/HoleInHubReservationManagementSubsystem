@@ -9,8 +9,19 @@ public class AccountContactModel
     [Required, StringLength(100), RegularExpression(ContactRules.NamePattern, ErrorMessage = ContactRules.NameError), Display(Name = "Last name")] public string LastName { get; set; } = "";
     [Required, StringLength(16), RegularExpression(ContactRules.PhonePattern, ErrorMessage = ContactRules.PhoneError), Display(Name = "Contact number")] public string Phone { get; set; } = "";
 }
-public sealed class AccountProfileModel : AccountContactModel
+public sealed class AccountProfileModel : AccountContactModel, IValidatableObject
 {
+    public DateOnly? Birthdate { get; set; }
+    public static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow.AddHours(8));
+    public IEnumerable<ValidationResult> Validate(ValidationContext context)
+    {
+        if (Birthdate > Today)
+        {
+            yield return new ValidationResult("Choose today or an earlier birthdate.", [nameof(Birthdate)]);
+        }
+    }
+    [StringLength(300, MinimumLength = 3), RegularExpression(ContactRules.AddressPattern, ErrorMessage = "Enter an address from 3 to 300 characters without control characters.")]
+    public string? Address { get; set; }
     public string? PhoneCountry { get; set; }
 }
 public sealed class SignUpModel : AccountContactModel
