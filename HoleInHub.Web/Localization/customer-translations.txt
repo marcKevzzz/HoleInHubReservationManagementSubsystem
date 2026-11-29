@@ -468,6 +468,11 @@ MORE WAYS|더 다양한 방법으로
 TO PLAY|골프를 즐기세요
 MORE WAYS TO PLAY|더 다양한 골프 체험
 OFFERS & COACHING|혜택 및 코칭
+Previous offer|이전 혜택
+Next offer|다음 혜택
+carousel|캐러셀
+slide|슬라이드
+{0} of {1}|{1}개 중 {0}번째
 Explore bay rates, coaching, and junior golf. Open a card for a quick guide, then visit Services for current availability.|베이 요금, 코칭 및 주니어 골프를 살펴보세요. 카드에서 간단한 안내를 확인하고, 현재 이용 가능 여부는 서비스 페이지에서 확인하세요.
 OFFERS & RATES|혜택 및 요금
 VIEW SERVICES|서비스 보기

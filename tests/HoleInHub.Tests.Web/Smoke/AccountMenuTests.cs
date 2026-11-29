@@ -130,7 +130,8 @@ public sealed class AccountMenuTests
             Assert.Contains("OWNED-INBOX", page);
             Assert.DoesNotContain("PRIVATE-INBOX", page);
             Assert.DoesNotContain("Private staff note", page);
-            Assert.DoesNotContain("data-customer-unread hidden", page);
+            const string deferredBadge = """data-customer-unread data-unread-deferred="true" hidden(?:="hidden")?(?=[\s>])""";
+            Assert.Matches(deferredBadge, page);
             var csrf = WebUtility.HtmlDecode(Regex.Match(page, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value);
             async Task<string> ReadAsync(string id, int index, DateTime at)
             {
@@ -151,7 +152,7 @@ public sealed class AccountMenuTests
             Assert.Equal("{\"unread\":false}", await client.GetStringAsync("/notifications/unread"));
             var refreshed = await client.GetStringAsync("/notifications");
             Assert.DoesNotMatch("data-unread-id=\"[^\"]+\"", refreshed);
-            Assert.Contains("data-customer-unread hidden", refreshed);
+            Assert.Matches(deferredBadge, refreshed);
         }
         finally { await context.Client.DropDatabaseAsync(database); }
     }
