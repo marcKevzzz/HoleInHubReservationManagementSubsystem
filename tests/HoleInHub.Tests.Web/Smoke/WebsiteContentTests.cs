@@ -3,9 +3,9 @@ using System.Security.Claims;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using HoleInHub.Business.Website;
 using HoleInHub.Data.Context;
 using HoleInHub.Data.Migrations.Definitions;
-using HoleInHub.Business.Website;
 using HoleInHub.Web.Accounts;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -60,8 +60,11 @@ public sealed class WebsiteContentTests
 
             var galleryItem = new WebsiteItem
             {
-                Id = Guid.NewGuid().ToString("D"), Title = "Integration gallery item", Category = "New category",
-                Description = "Integration gallery description", Visibility = "Published"
+                Id = Guid.NewGuid().ToString("D"),
+                Title = "Integration gallery item",
+                Category = "New category",
+                Description = "Integration gallery description",
+                Visibility = "Published"
             };
             var added = initial with
             {
@@ -99,8 +102,12 @@ public sealed class WebsiteContentTests
 
             var offer = initial.Offers[0] with
             {
-                Id = Guid.NewGuid().ToString("D"), Title = "Integration offer", Image = "", ModalTitle = "New details",
-                ButtonText = "Book now", ButtonDestination = "/reservations/create"
+                Id = Guid.NewGuid().ToString("D"),
+                Title = "Integration offer",
+                Image = "",
+                ModalTitle = "New details",
+                ButtonText = "Book now",
+                ButtonDestination = "/reservations/create"
             };
             saved = await Save(admin, token, saved with
             {
@@ -199,7 +206,8 @@ public sealed class WebsiteContentTests
     {
         var client = factory.CreateClient(new WebApplicationFactoryClientOptions
         {
-            BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false
+            BaseAddress = new Uri("https://localhost"),
+            AllowAutoRedirect = false
         });
         if (role is not null)
         {

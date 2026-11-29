@@ -96,7 +96,7 @@
                     <dl class="booking-facts"><div><dt>@T("Price per learner")</dt><dd>₱@selected.Price.ToString("N2")</dd></div>
                     <div><dt>@T("Learner seats")</dt><dd>@count</dd></div><div><dt>@T("Booking total")</dt><dd>₱@((selected.Price * count).ToString("N2"))</dd></div></dl>
                     <p>@T("Seats are held when your request is submitted for staff review. Staff must confirm the coach before approval.")</p>
-                    <label><input asp-for="PrivacyAccepted" required /> @T("I have read the") <a href="#legal-privacy-modal" data-open-policy-dialog="privacy">@T("privacy policy")</a> @T("and understand how my reservation details will be used.")</label>
+                    <label><input asp-for="PrivacyAccepted" required /> @T("I have read the") <a href="/policies#privacy" data-open-policy-dialog="privacy">@T("privacy policy")</a> @T("and understand how my reservation details will be used.")</label>
                     @if (signedIn && !User.HasClaim("email_verified", "true")) { <a class="button" href="/account/verify-email">@T("Verify email to submit")</a> }
                     else { <button type="submit" class="button" data-family-submit>@T("Submit reservation")</button> }
                 </section>

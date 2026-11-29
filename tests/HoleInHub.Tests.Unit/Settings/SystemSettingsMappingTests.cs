@@ -7,11 +7,13 @@ namespace HoleInHub.Tests.Unit.Settings;
 
 public sealed class SystemSettingsMappingTests
 {
-    [Fact]
-    public void VenueAddressSurvivesSettingsDeserializationAndSerialization()
+    [Theory]
+    [InlineData("StreetAddress")]
+    [InlineData("CompanyAddress")]
+    public void VenueAddressSurvivesSettingsDeserializationAndSerialization(string sourceField)
     {
-        var document = new BsonDocument { { "_id", "venue" }, { "StreetAddress", "50 Holy Spirit Drive" } };
+        var document = new BsonDocument { { "_id", "venue" }, { sourceField, "50 Holy Spirit Drive" } };
         var settings = BsonSerializer.Deserialize<SystemSettingsRecord>(document);
-        Assert.Equal(document["StreetAddress"], settings.ToBsonDocument()["StreetAddress"]);
+        Assert.Equal(document[sourceField], settings.ToBsonDocument()["StreetAddress"]);
     }
 }

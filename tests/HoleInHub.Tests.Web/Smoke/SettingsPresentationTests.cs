@@ -15,10 +15,21 @@ public sealed class SettingsPresentationTests
         var settings = new SettingsEdit { BookingPolicy = "Venue-approved wording" };
         var form = SettingsForm.From(settings);
         Assert.Equal(settings.BookingPolicy, form.BookingPolicy);
-        Assert.Contains("INFORMATION AND PURPOSES", form.PrivacyPolicy);
-        Assert.Contains("OPENING HOURS AND CAPACITY", form.VenueRules);
-        Assert.False(form.PoliciesPublished);
+        Assert.Contains("Information We Collect", form.PrivacyPolicy);
+        Assert.Contains("Opening hours", form.VenueRules);
+        Assert.Empty(form.Publications);
         Assert.Equal("", settings.PrivacyPolicy);
+    }
+
+    [Fact]
+    public void InvalidCoverageIdentifiesTheFieldsToCorrect()
+    {
+        var form = new SettingsForm { OnlineEnabled = true, DurationsApproved = true, ReviewStartMinutes = 720, ReviewEndMinutes = 720 };
+        var fields = form.Validate(new(form)).SelectMany(error => error.MemberNames).ToArray();
+        Assert.Equal(new[] { "ReviewEndMinutes", "ReviewDays", "StaffEmails" }, fields);
+        form.ReviewEndMinutes = 1440;
+        form.OnlineEnabled = false;
+        Assert.Empty(form.Validate(new(form)));
     }
 
     [Theory]

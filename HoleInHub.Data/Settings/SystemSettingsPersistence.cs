@@ -4,6 +4,7 @@ using MongoDB.Bson.Serialization.Attributes;
 using MongoDB.Driver;
 namespace HoleInHub.Data.Settings;
 
+public sealed record PolicyPublication(string Text, DateTime? PublishedUtc);
 public sealed class SystemSettingsRecord
 {
     [BsonExtraElements] public BsonDocument? ExtraElements { get; set; }
@@ -24,6 +25,17 @@ public sealed class SystemSettingsRecord
     public string BookingPolicy { get; set; } = "";
     public string PrivacyPolicy { get; set; } = "";
     public string VenueRules { get; set; } = "";
+    [BsonElement("StreetAddress"), BsonIgnoreIfNull]
+    public string? CompanyAddress { get; set; }
+    [BsonElement("CompanyAddress"), BsonIgnoreIfNull]
+    private string? LegacyAddress { get => null; set => CompanyAddress ??= value; }
+    public string? MondayHours { get; set; }
+    public string? OtherDaysHours { get; set; }
+    public string? FacebookUrl { get; set; }
+    public string? InstagramUrl { get; set; }
+    public string? TikTokUrl { get; set; }
+    public string? GrabUrl { get; set; }
+    public Dictionary<string, PolicyPublication>? Publications { get; set; }
     public bool PoliciesPublished { get; set; }
     public string UpdatedBy { get; set; } = "";
     public DateTime? UpdatedUtc { get; set; }

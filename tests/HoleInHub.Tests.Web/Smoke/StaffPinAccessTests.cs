@@ -515,6 +515,29 @@ public sealed partial class StaffPinAccessTests
             Assert.Contains("name=\"StaffEmails\"", settings);
             Assert.Contains("form=\"settings-form\"", settings);
             Assert.DoesNotContain("<fieldset disabled=\"disabled\">", settings);
+            await new Migration_019_SystemSettings().UpAsync(context.Database, default);
+            var policyFields = new Dictionary<string, string>
+            {
+                ["Revision"] = "-1",
+                ["CommandId"] = Guid.NewGuid().ToString("N"),
+                ["VenueName"] = "Test venue",
+                ["ReviewEndMinutes"] = "1440",
+                ["PrivacyPolicy"] = "Test privacy wording",
+                ["BookingPolicy"] = "Test terms wording",
+                ["VenueRules"] = "Test venue wording",
+                ["PoliciesPublished"] = "true"
+            };
+            using var publish = await SubmitAsync(admin, "/staff/settings", "/staff/settings/save", policyFields);
+            Assert.Equal(HttpStatusCode.Redirect, publish.StatusCode);
+            var publicPolicies = await anonymous.GetStringAsync("/policies");
+            Assert.DoesNotContain("Test privacy wording", publicPolicies);
+            using var single = await SubmitAsync(admin, "/staff/settings", "/staff/settings/publish",
+                new() { ["field"] = "PrivacyPolicy", ["text"] = "Published privacy wording", ["revision"] = "0" });
+            Assert.Equal(HttpStatusCode.OK, single.StatusCode);
+            var revised = await anonymous.GetStringAsync("/policies");
+            Assert.Contains("Published privacy wording", revised);
+            Assert.DoesNotContain("Test terms wording", revised);
+            Assert.DoesNotContain("Test venue wording", revised);
             Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync("/staff")).StatusCode);
             await SignInAsync(employee, staffAccount.Email, "281739");
             staffAccount = (await users.FindByIdAsync(staffAccount.Id))!;

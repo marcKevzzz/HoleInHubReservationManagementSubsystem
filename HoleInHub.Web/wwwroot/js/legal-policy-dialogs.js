@@ -19,6 +19,22 @@
         const dialog = modal?.querySelector('[role="dialog"]');
         if (!modal || !dialog || activeModal) return;
 
+        const content = dialog.querySelector('.legal-policy-dialog-content');
+        const link = document.createElement('a');
+        link.href = '/policies#' + name;
+        link.textContent = dialog.querySelector('h2').textContent;
+        content.replaceChildren(link);
+        fetch(link.href, { cache: 'no-store' })
+            .then(async response => {
+                if (!response.ok) return;
+                const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+                const panel = page.getElementById(name);
+                if (panel && content.contains(link)) {
+                    content.replaceChildren(...panel.querySelectorAll(':scope > :not(h2)'));
+                }
+            })
+            .catch(() => { /* The full policy link remains available. */ });
+
         activeModal = modal;
         returnFocus = trigger;
         modal.classList.add('is-open');

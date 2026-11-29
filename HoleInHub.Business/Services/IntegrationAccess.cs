@@ -1,6 +1,6 @@
-using HoleInHub.Data.Integrations;
 using System.Security.Cryptography;
 using System.Text;
+using HoleInHub.Data.Integrations;
 
 namespace HoleInHub.Business.Services;
 
@@ -72,10 +72,10 @@ public sealed class IntegrationAccess(IntegrationStore store, TimeProvider clock
         if (key.Revoked || key.ExpiresUtc <= clock.GetUtcNow().UtcDateTime) { return (401, key.Id); }
         return (key.Permissions.Contains(permission) ? 200 : 403, key.Id);
     }
-    public async Task<KeySummary[]> KeysAsync(CancellationToken ct) => (await store.ListAsync(ct)).Select(k => new KeySummary(k.Id,k.Name,k.Permissions,k.ExpiresUtc,k.Revoked,k.Subsystem)).ToArray();
+    public async Task<KeySummary[]> KeysAsync(CancellationToken ct) => (await store.ListAsync(ct)).Select(k => new KeySummary(k.Id, k.Name, k.Permissions, k.ExpiresUtc, k.Revoked, k.Subsystem)).ToArray();
     public Task DeleteAsync(string id, CancellationToken ct) => store.DeleteAsync(id, ct);
-    public async Task<RequestSummary[]> LogsAsync(string? key,CancellationToken ct) => (await store.LogsAsync(key,ct)).Select(r => new RequestSummary(r.Id,r.KeyId,r.Route,r.Status,r.AtUtc,r.DurationMs)).ToArray();
-    public Task LogAsync(RequestSummary r,CancellationToken ct) => store.LogAsync(new(r.Id,r.KeyId,r.Route,r.Status,r.AtUtc,r.DurationMs),ct);
+    public async Task<RequestSummary[]> LogsAsync(string? key, CancellationToken ct) => (await store.LogsAsync(key, ct)).Select(r => new RequestSummary(r.Id, r.KeyId, r.Route, r.Status, r.AtUtc, r.DurationMs)).ToArray();
+    public Task LogAsync(RequestSummary r, CancellationToken ct) => store.LogAsync(new(r.Id, r.KeyId, r.Route, r.Status, r.AtUtc, r.DurationMs), ct);
 }
 
 

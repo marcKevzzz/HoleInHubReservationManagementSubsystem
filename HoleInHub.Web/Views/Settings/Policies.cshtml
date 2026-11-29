@@ -7,38 +7,30 @@
 <section class="page-content venue-policies" data-policy-tabs>
     <h1>@T("Policies")</h1>
     <nav class="policy-tabs" data-policy-tablist aria-label="@T("Legal policies")">
-        <a class="prototype-link" href="#cookies" data-policy-tab>@T("Cookie Policy")</a>
         <a class="prototype-link" href="#privacy" data-policy-tab>@T("Privacy Policy")</a>
         <a class="prototype-link" href="#terms" data-policy-tab>@T("Terms and Conditions")</a>
-        <a class="prototype-link" href="#rules" data-policy-tab>@T("Venue Policies")</a>
+        <a class="prototype-link" href="#rules" data-policy-tab>@T("Venue Policy")</a>
     </nav>
 
     <div class="policy-panels">
-        <section class="policy-panel" id="cookies" data-policy-panel aria-labelledby="cookies-title">
-            <h2 id="cookies-title">@T("Cookie Policy")</h2>
-            <p>@F("{0} (\"we,\" \"our,\" or \"us\") uses cookies on our website to keep it secure and functional, to remember your preferences, and, with your consent, to understand how the site is used.", venueName)</p>
-            <p>@T("This Cookie Policy explains what cookies are, how we use them, and the choices you have.")</p>
-            <h3>@T("What are cookies?")</h3>
-            <p>@T("Cookies are small text files placed on your device when you visit a website. They help the site work efficiently, remember your preferences, and provide information about how visitors use it.")</p>
-            <h3>@T("How we use cookies")</h3>
-            <p>@T("We group the cookies we use into three categories. Essential cookies are always active. Functional and Analytics cookies are off by default and are used only if you turn them on.")</p>
-            <p><strong>@T("Essential cookies (always active).")</strong> @T("Essential cookies enable core website functions, including security, account authentication, session management, and the reservation process.")</p>
-            <p><strong>@T("Functional cookies.")</strong> @T("Functional cookies store your preferences, such as your language selection and ‘Remember Me’ sign-in option, so that future visits are more convenient. They are used only with your consent. If you decline them, the website still works, but you may need to sign in or choose your language again on each visit.")</p>
-            <p><strong>@T("Analytics cookies.")</strong> @T("Analytics cookies help us understand how visitors interact with our website, so that we can improve its performance, content, and services. They are used only with your consent.")</p>
-        </section>
+
 
         <section class="policy-panel" id="privacy" data-policy-panel aria-labelledby="privacy-title">
             <h2 id="privacy-title">@T("Privacy Policy")</h2>
-            <partial name="_PrivacyPolicyBody" />
+            @if (Model?.Publications.TryGetValue(nameof(Model.PrivacyPolicy), out var livePrivacyPolicy) == true) { <p class="policy-copy">@livePrivacyPolicy.Text</p> }
+            else { <partial name="_PrivacyPolicyBody" /> }
         </section>
 
         <section class="policy-panel" id="terms" data-policy-panel aria-labelledby="terms-title">
             <h2 id="terms-title">@T("Terms and Conditions")</h2>
-            <partial name="_TermsPolicyBody" />
+            @if (Model?.Publications.TryGetValue(nameof(Model.BookingPolicy), out var liveBookingPolicy) == true) { <p class="policy-copy">@liveBookingPolicy.Text</p> }
+            else { <partial name="_TermsPolicyBody" /> }
         </section>
 
         <section class="policy-panel" id="rules" data-policy-panel aria-labelledby="rules-title">
-            <h2 id="rules-title">@T("Venue Policies")</h2>
+            <h2 id="rules-title">@T("Venue Policy")</h2>
+            @if (Model?.Publications.TryGetValue(nameof(Model.VenueRules), out var liveVenueRules) == true) { <p class="policy-copy">@liveVenueRules.Text</p> }
+            else {
             <h3>@T("Opening hours")</h3>
             <p>@T("The venue is open Monday from 11:00 AM to midnight and Tuesday through Sunday from 10:00 AM to midnight. All times are Asia/Manila time. The available booking times shown on the website control on holidays, special events, and temporary closures.")</p>
 
@@ -55,15 +47,23 @@
             <p>@T("Online cancellation and change rules are described in the Terms and Conditions and in your booking status. Whole-shop rental changes or cancellations must be reviewed by venue staff because they involve the full venue allocation and a separate deposit process.")</p>
 
             <p>@T("For questions about these rules, contact") <a href="mailto:@contactEmail">@contactEmail</a>.</p>
-            @if (!string.IsNullOrWhiteSpace(Model?.VenueRules) && Model.VenueRules != SettingsForm.DefaultVenueRules)
-            {
-                <h3>@T("Additional venue rules")</h3>
-                <p class="policy-copy">@Model.VenueRules</p>
             }
         </section>
     </div>
 </section>
 
+        <details id="cookies" class="page-content venue-policies">
+            <summary>@T("Cookie Policy")</summary>
+            <p>@F("{0} (\"we,\" \"our,\" or \"us\") uses cookies on our website to keep it secure and functional, to remember your preferences, and, with your consent, to understand how the site is used.", venueName)</p>
+            <p>@T("This Cookie Policy explains what cookies are, how we use them, and the choices you have.")</p>
+            <h3>@T("What are cookies?")</h3>
+            <p>@T("Cookies are small text files placed on your device when you visit a website. They help the site work efficiently, remember your preferences, and provide information about how visitors use it.")</p>
+            <h3>@T("How we use cookies")</h3>
+            <p>@T("We group the cookies we use into three categories. Essential cookies are always active. Functional and Analytics cookies are off by default and are used only if you turn them on.")</p>
+            <p><strong>@T("Essential cookies (always active).")</strong> @T("Essential cookies enable core website functions, including security, account authentication, session management, and the reservation process.")</p>
+            <p><strong>@T("Functional cookies.")</strong> @T("Functional cookies store your preferences, such as your language selection and ‘Remember Me’ sign-in option, so that future visits are more convenient. They are used only with your consent. If you decline them, the website still works, but you may need to sign in or choose your language again on each visit.")</p>
+            <p><strong>@T("Analytics cookies.")</strong> @T("Analytics cookies help us understand how visitors interact with our website, so that we can improve its performance, content, and services. They are used only with your consent.")</p>
+        </details>
 @section Scripts {
     <script src="~/js/policy-tabs.js" asp-append-version="true"></script>
 }

@@ -1,10 +1,35 @@
 using HoleInHub.Business.Reservations;
 using HoleInHub.Business.Settings;
+using HoleInHub.Data.Settings;
+using MongoDB.Bson;
+using MongoDB.Bson.Serialization;
 using Xunit;
 namespace HoleInHub.Tests.Unit.Settings;
 
 public sealed class OperationalSettingsTests
 {
+    [Fact]
+    public void ExistingAddressKeepsItsPersistedField()
+    {
+        var legacy = new BsonDocument("StreetAddress", "Suite 8, Example Road");
+        var record = BsonSerializer.Deserialize<SystemSettingsRecord>(legacy);
+        Assert.Equal("Suite 8, Example Road", record.CompanyAddress);
+        var saved = record.ToBsonDocument();
+        Assert.False(saved.Contains("CompanyAddress"));
+        Assert.Equal(record.CompanyAddress, saved["StreetAddress"].AsString);
+    }
+
+    [Theory]
+    [InlineData("http://www.instagram.com/venue")]
+    [InlineData("https://www.facebook.com/venue")]
+    [InlineData("https://www.instagram.com/")]
+    public void InstagramRequiresSecureProfileOnInstagram(string value)
+    {
+        var edit = Valid();
+        edit.InstagramUrl = value;
+        Assert.Throws<ArgumentException>(() => OperationalSettings.Validate(edit));
+    }
+
     private static SettingsEdit Valid() => new() { OnlineEnabled = true, DurationsApproved = true, ReviewStartMinutes = 600, ReviewEndMinutes = 1440, ReviewDays = [1, 2, 3, 4, 5, 6, 0], StaffEmails = ["staff@example.test"] };
     [Fact]
     public void OpeningRequestsRequiresApprovedCoverageAndRecipients()
@@ -24,9 +49,11 @@ public sealed class OperationalSettingsTests
         Assert.Throws<ReservationValidationException>(() => policy.ValidateCoverage(DateTimeOffset.UtcNow));
     }
     [Fact]
-    public void PublicationRequiresAllPolicies()
+    public void IncompleteDraftsCanBeSavedWithoutPublication()
     {
-        var edit = Valid(); edit.PoliciesPublished = true; Assert.Throws<ArgumentException>(() => OperationalSettings.Validate(edit));
-        edit.BookingPolicy = "Booking terms"; edit.PrivacyPolicy = "Privacy terms"; edit.VenueRules = "Venue rules"; OperationalSettings.Validate(edit);
+        var edit = Valid();
+        edit.PrivacyPolicy = "Draft privacy policy";
+        OperationalSettings.Validate(edit);
+        Assert.Empty(edit.Publications);
     }
 }

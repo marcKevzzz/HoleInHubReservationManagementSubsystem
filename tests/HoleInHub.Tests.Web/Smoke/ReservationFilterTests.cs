@@ -16,7 +16,8 @@ public sealed class ReservationFilterTests
     {
         var model = new MyReservationsViewModel
         {
-            Filter = filter, Upcoming = [Booking("Pending")],
+            Filter = filter,
+            Upcoming = [Booking("Pending")],
             Past = [Booking("Completed"), Booking("Cancelled"), Booking("Expired")],
         };
         Assert.Equal(expected, Assert.Single(model.Items).Status);
