@@ -1,22 +1,22 @@
 using HoleInHub.Business.Reservations;
 using HoleInHub.Business.Settings;
+using HoleInHub.Data.Settings;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
-using HoleInHub.Data.Settings;
 using Xunit;
 namespace HoleInHub.Tests.Unit.Settings;
 
 public sealed class OperationalSettingsTests
 {
     [Fact]
-    public void ExistingAddressSurvivesTheFieldRename()
+    public void ExistingAddressKeepsItsPersistedField()
     {
         var legacy = new BsonDocument("StreetAddress", "Suite 8, Example Road");
         var record = BsonSerializer.Deserialize<SystemSettingsRecord>(legacy);
         Assert.Equal("Suite 8, Example Road", record.CompanyAddress);
         var saved = record.ToBsonDocument();
-        Assert.False(saved.Contains("StreetAddress"));
-        Assert.Equal(record.CompanyAddress, saved["CompanyAddress"].AsString);
+        Assert.False(saved.Contains("CompanyAddress"));
+        Assert.Equal(record.CompanyAddress, saved["StreetAddress"].AsString);
     }
 
     [Theory]

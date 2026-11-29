@@ -10,7 +10,7 @@ function nextMonthDates(weekday) {
     return { dayOff, workingDay: new Date(dayOff.getTime() + 7 * 86400000) };
 }
 
-async function createCoach(page, name, weekday, dayOff) {
+async function createCoach(page, name, weekday, dayOff, shiftStart) {
     await page.getByRole('link', { name: 'Add coach' }).click();
     await page.getByLabel('Coach name').fill(name);
     await page.getByLabel('Professional title').fill('KPGA Pro');
@@ -28,7 +28,7 @@ async function createCoach(page, name, weekday, dayOff) {
     const shift = page.locator('fieldset').filter({
         has: page.locator('select option:checked[value="' + weekday + '"]')
     });
-    await shift.getByLabel('Start').fill('13:00');
+    await shift.getByLabel('Start').fill(shiftStart);
     await shift.getByLabel('End').fill('17:00');
     await page.locator('[name="Exceptions[0].Date"]').fill(dayOff.toISOString().slice(0, 10));
     await page.getByRole('button', { name: 'Save coach' }).press('Enter');
@@ -49,11 +49,11 @@ async function openService(page, service) {
     await page.getByRole('button', { name: 'Next month' }).click();
 }
 
-async function selectSession(page, date) {
+async function selectAfternoon(page, date) {
     const label = new Intl.DateTimeFormat('en-US', { dateStyle: 'full', timeZone: 'UTC' }).format(date);
     await page.getByRole('button', { name: label, exact: true }).click();
     await page.getByRole('tab', { name: 'Afternoon' }).click();
-    await page.locator('#time-slots [data-minute="840"]').click();
+
 }
 
 test('staff schedule, customer coach assignment and reassignment', async ({ page, browser, request }, info) => {
@@ -63,19 +63,24 @@ test('staff schedule, customer coach assignment and reassignment', async ({ page
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await signInManager(page);
     await page.goto('/staff/coaches');
-    for (const name of names) await createCoach(page, name, weekday, dayOff);
+    await createCoach(page, names[0], weekday, dayOff, '13:00');
+    await createCoach(page, names[1], weekday, dayOff, '14:00');
     const guest = await browser.newPage({ ...info.project.use, reducedMotion: 'reduce', ignoreHTTPSErrors: true });
     try {
         await openService(guest, 'KpgaPro');
-        await selectSession(guest, dayOff);
-        await expect(guest.locator('.resource-status').filter({ hasText: 'Available for your session' }).first()).toBeAttached();
+        await selectAfternoon(guest, dayOff);
+        await expect(guest.locator('#time-slots')).toContainText('No available times in this period.');
 
         await openService(guest, 'PhilippineCoach');
-        await selectSession(guest, dayOff);
-        await expect(guest.locator('#session-availability')).toContainText(/no .*available|unavailable/i);
-        await selectSession(guest, workingDay);
+        await selectAfternoon(guest, dayOff);
+        await expect(guest.locator('#time-slots')).toContainText('No available times in this period.');
+        await selectAfternoon(guest, workingDay);
+        // Only the first coach covers 13:00. Both can take the 14:00 booking below.
+        await expect(guest.locator('#time-slots [data-minute="780"]')).toBeEnabled();
+        await expect(guest.locator('#time-slots [data-minute="750"]')).toHaveCount(0);
+        await guest.locator('#time-slots [data-minute="840"]').click();
         const availableBay = guest.locator('.resource-option:has(input:enabled)').first();
-        await expect(availableBay.locator('.resource-status')).toHaveText('Available for your session');
+        await expect(availableBay.locator('input')).toBeEnabled();
         await guest.locator('#step-next').click();
         await availableBay.click();
         await expect(guest.locator('[name=QuoteKey]')).toHaveValue(/.+/);
@@ -93,7 +98,7 @@ test('staff schedule, customer coach assignment and reassignment', async ({ page
         await guest.getByRole('button', { name: 'Submit reservation' }).click();
         await guest.getByLabel('Verification code').fill(await verificationCode(request, email));
         await guest.locator('.verification-actions button[type=submit]').first().click();
-        await expect(guest.locator('.booking-current-status')).toHaveText('Pending');
+        await expect(guest.locator('.receipt-state')).toHaveText('Pending');
         const reference = await guest.locator('.booking-reference').innerText();
         const assigned = guest.getByText(/^Assigned coach:/);
         await expect(assigned).toHaveText(new RegExp('Assigned coach: (' + names.join('|') + ')'));
@@ -128,7 +133,8 @@ test('coach navigation shows the destination skeleton during a delayed request',
             await route.continue();
         }, {times: 1});
         const link = page.getByRole('link', {name, exact: true});
-        if (!(await link.isVisible())) await page.locator('[aria-controls="staff-rail-content"]').first().click();
+        const closedSidebar = page.locator('[aria-controls="staff-rail-content"][aria-expanded="false"]');
+        if (name === 'Coaches' && await closedSidebar.isVisible()) await closedSidebar.click();
         const shown = page.evaluate(expected => new Promise(resolve => {
             const overlay = document.querySelector('[data-staff-nav-loading]');
             const observer = new MutationObserver(() => {

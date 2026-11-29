@@ -6,7 +6,14 @@ test('customer phrasing routes to grounded answers or fallback', () => {
         ['hi, any avialable VIP bays tomorrow?', 'Check dates'], ['hm regular bay?', 'Rates'],
         ['got promos?', 'Promos'], ['popular bays?', 'Popular bays'], ['servces?', 'Services'],
         ['package rates?', 'Packages'], ['hellooo!', 'Greeting'], ['thanks!', 'Thanks'],
-        ['talk to a human', 'Staff'], ['can you refund my card?', 'Unknown']
+        ['pending VIP booking tomorrow', 'Pending bookings'], ['we have four players and three watching', 'Choose a bay'],
+        ['lost my booking email', 'Lost booking link'], ['running late, who can I call?', 'Running late'],
+        ['cancel my VIP bay tomorrow', 'Cancel a booking'], ['whole-shop cancellation fee?', 'Cancel a booking'],
+        ['can I move my booking to Friday?', 'Reschedule a booking'], ['reschedule a booking', 'Reschedule a booking'],
+        ['what is Hole In Hub?', 'About the venue'], ['what is simulated golf?', 'Simulator'],
+        ['what is your phone number?', 'Contacts'], ['Instagram?', 'Contacts'],
+        ['where are you located?', 'Directions'], ['are you open tomorrow?', 'Hours'],
+        ['any open VIP bays tomorrow?', 'Check dates'], ['talk to a human', 'Staff'], ['can you refund my card?', 'Unknown']
     ]) assert.equal(venueTopic(question), expected, question);
 });
 test('bay questions resolve in Manila across midnight and year boundaries', () => {

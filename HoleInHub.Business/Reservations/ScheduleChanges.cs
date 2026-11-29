@@ -64,7 +64,8 @@ public sealed partial class ReservationService
     }
 
     public static bool CanRequestScheduleChange(ReservationDto booking, DateTime now) =>
-        CanMoveStaffBooking(booking, now) && booking.StartUtc >= now.AddHours(1);
+        booking.StartUtc >= now.AddHours(1) && (booking.ClassSessionId is null ? CanMoveStaffBooking(booking, now)
+            : booking.Status == "Confirmed" && !booking.CancellationRequested && booking.ScheduleChange?.Status != "Pending");
 
     public static bool CanMoveStaffBooking(ReservationDto booking, DateTime now) => StaffMoveRestriction(booking, now) is null;
 
@@ -80,7 +81,7 @@ public sealed partial class ReservationService
     public async Task RequestScheduleChangeAsync(RequestScheduleChange command, string actor, CancellationToken ct)
     {
         if (command.ExpectedRevision < 0 || !Guid.TryParseExact(command.CommandId, "N", out _)
-            || string.IsNullOrWhiteSpace(actor) || string.IsNullOrWhiteSpace(command.Reason) || command.Reason.Length > 500)
+            || string.IsNullOrWhiteSpace(actor) || command.Reason.Length > 500)
         {
             throw new ReservationValidationException("Enter a reason of up to 500 characters and reload if this form is out of date.");
         }
@@ -94,7 +95,9 @@ public sealed partial class ReservationService
             return;
         }
         var booking = Map(saved);
-        var (start, end) = await PreviewBookingIntervalAsync(command.Date, command.StartTime, command.DurationMinutes, booking.Service, ct, booking.ServiceEntryId, existingBooking: true);
+        var (start, end) = booking.ClassSessionId is not null
+            ? ReservationRules.Interval(command.Date, command.StartTime, command.DurationMinutes)
+            : await PreviewBookingIntervalAsync(command.Date, command.StartTime, command.DurationMinutes, booking.Service, ct, booking.ServiceEntryId, existingBooking: true);
         if (start == booking.StartUtc && end == booking.EndUtc)
         {
             throw new ReservationValidationException("Choose a different start time or duration.");

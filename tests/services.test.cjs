@@ -10,16 +10,33 @@ function setup() {
     let interval;
     let calls = 0;
     let response = { ok: true, text: async () => '<article>Updated offering</article>' };
-    const catalog = { addEventListener() {}, innerHTML: '<article>Last good offering</article>', focused: false, contains() { return this.focused; } };
+    const catalog = {
+        addEventListener() {},
+        innerHTML: '<article>Last good offering</article>',
+        focused: false,
+        contains() { return this.focused; },
+        querySelectorAll(selector) {
+            assert.equal(selector, '.service-entry');
+            motion.push(this.innerHTML);
+            return [];
+        }
+    };
+    const heading = { querySelectorAll: () => [] };
+    const gsap = {
+        from: () => ({}),
+        matchMedia: () => ({
+            add(query, callback) {
+                assert.equal(query, '(prefers-reduced-motion: no-preference)');
+                callback();
+            },
+            revert() { motion.push('disposed'); }
+        })
+    };
     const status = { textContent: '' };
-    const page = { dataset: { refreshUrl: '/Home/ServiceCatalog' }, querySelector: selector => selector.includes('catalog') ? catalog : status };
+    const page = { dataset: { refreshUrl: '/Home/ServiceCatalog' }, querySelector: selector => selector === 'h1' ? heading : selector.includes('catalog') ? catalog : status };
     const document = { hidden: false, activeElement: {}, querySelector: () => page, addEventListener: (name, fn) => events[name] = fn };
     vm.runInNewContext(source, {
-        document, window: { HoleInHubMotion: { mount(root) {
-            assert.equal(root, catalog);
-            motion.push(root.innerHTML);
-            return () => motion.push('disposed');
-        } } }, AbortController,
+        document, gsap, window: { gsap, ScrollTrigger: { refresh() {} }, afterPageArrival() {} }, AbortController,
         fetch: async (url, options) => { calls++; assert.equal(options.cache, 'no-store'); return response; },
         setInterval: (fn, ms) => { assert.equal(ms, 45000); interval = fn; },
         setTimeout: () => 1, clearTimeout: () => {}

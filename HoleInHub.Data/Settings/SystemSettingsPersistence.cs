@@ -1,4 +1,5 @@
 using HoleInHub.Data.Context;
+using MongoDB.Bson;
 using MongoDB.Bson.Serialization.Attributes;
 using MongoDB.Driver;
 namespace HoleInHub.Data.Settings;
@@ -6,6 +7,7 @@ namespace HoleInHub.Data.Settings;
 public sealed record PolicyPublication(string Text, DateTime? PublishedUtc);
 public sealed class SystemSettingsRecord
 {
+    [BsonExtraElements] public BsonDocument? ExtraElements { get; set; }
     [BsonId] public string Id { get; set; } = "venue";
     [BsonElement("settings_id")] public string SettingsId => BusinessIdentifier.Format("SET", Id);
     public long Revision { get; set; }
@@ -23,8 +25,9 @@ public sealed class SystemSettingsRecord
     public string BookingPolicy { get; set; } = "";
     public string PrivacyPolicy { get; set; } = "";
     public string VenueRules { get; set; } = "";
-    public string? CompanyAddress { get; set; }
     [BsonElement("StreetAddress"), BsonIgnoreIfNull]
+    public string? CompanyAddress { get; set; }
+    [BsonElement("CompanyAddress"), BsonIgnoreIfNull]
     private string? LegacyAddress { get => null; set => CompanyAddress ??= value; }
     public string? MondayHours { get; set; }
     public string? OtherDaysHours { get; set; }
@@ -60,6 +63,7 @@ public sealed class SystemSettingsPersistence(IMongoDbContext context)
         }
         else
         {
+            record.ExtraElements = prior?.ExtraElements;
             var result = await Records.ReplaceOneAsync(x => x.Id == "venue" && x.Revision == expectedRevision, record, cancellationToken: ct);
             if (result.ModifiedCount != 1) { throw new InvalidOperationException("Settings changed. Reload before saving."); }
         }

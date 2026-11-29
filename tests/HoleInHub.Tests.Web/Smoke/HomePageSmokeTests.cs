@@ -1,10 +1,10 @@
 using System.Net;
 using FluentAssertions;
-using HoleInHub.Data.Context;
 using HoleInHub.Business.Settings;
+using HoleInHub.Data.Context;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -63,6 +63,7 @@ public sealed class HomePageSmokeTests : IClassFixture<WebApplicationFactory<Pro
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         var content = await response.Content.ReadAsStringAsync();
         content.Should().ContainEquivalentOf("Hole In Hub");
+        content.Should().ContainAll("/venue/social/facebook", "/venue/social/instagram", "/venue/social/tiktok", "/venue/social/grab");
     }
 
 

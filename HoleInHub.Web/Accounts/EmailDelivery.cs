@@ -61,7 +61,9 @@ public sealed class NotificationWorker(IServiceScopeFactory scopes, ILogger<Noti
             try
             {
                 using var scope = scopes.CreateScope();
-                await scope.ServiceProvider.GetRequiredService<ReservationService>().ProcessPendingAsync(stoppingToken);
+                var reservations = scope.ServiceProvider.GetRequiredService<ReservationService>();
+                await reservations.ProcessPendingAsync(stoppingToken);
+                await reservations.ProcessAutomaticNoShowsAsync(stoppingToken);
                 var queue = scope.ServiceProvider.GetRequiredService<NotificationService>();
                 for (var count = 0; count < 50; count++)
                 {

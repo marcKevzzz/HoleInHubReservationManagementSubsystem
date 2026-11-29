@@ -8,6 +8,63 @@ namespace HoleInHub.Tests.Integration.Reservations;
 
 public sealed partial class AttendanceTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AutomaticNoShowLeavesOutstandingStaffDecisionsAlone(bool cancellation)
+    {
+        var (store, context) = await Setup();
+        var booking = Booking();
+        if (cancellation) { booking.CancellationRequested = true; }
+        else { booking.ScheduleChange = new() { Status = "Pending" }; }
+        await store.InsertAsync(booking, default);
+        await Service(store, context, new Clock { Now = booking.EndUtc.AddHours(1) }).ProcessAutomaticNoShowsAsync(default);
+        Assert.Equal("Confirmed", (await store.ByIdAsync(booking.Id, default))!.Status);
+    }
+
+    [Fact]
+    public async Task AutomaticNoShowStartsOneHourAfterSessionEndAndConcurrentWorkersRecordItOnce()
+    {
+        var (store, context) = await Setup();
+        var booking = await store.InsertAsync(Booking(), default);
+        var clock = new Clock { Now = booking.EndUtc.AddMilliseconds(-1) };
+        var service = Service(store, context, clock);
+        await service.ProcessAutomaticNoShowsAsync(default);
+        Assert.Equal("Confirmed", (await store.ByIdAsync(booking.Id, default))!.Status);
+        Assert.Empty(await service.AttendanceRemindersAsync(default));
+        clock.Now = booking.EndUtc;
+        Assert.Equal(booking.Id, Assert.Single(await service.AttendanceRemindersAsync(default)).BookingId);
+        clock.Now = booking.EndUtc.AddHours(1).AddMilliseconds(-1);
+        await service.ProcessAutomaticNoShowsAsync(default);
+        Assert.Equal("Confirmed", (await store.ByIdAsync(booking.Id, default))!.Status);
+        Assert.Equal(booking.EndUtc.AddHours(1), Assert.Single(await service.AttendanceRemindersAsync(default)).DeadlineUtc);
+        clock.Now = booking.EndUtc.AddHours(1);
+        Assert.Empty(await service.AttendanceRemindersAsync(default));
+        await Task.WhenAll(service.ProcessAutomaticNoShowsAsync(default), service.ProcessAutomaticNoShowsAsync(default));
+        await service.ProcessAutomaticNoShowsAsync(default);
+        var saved = (await store.ByIdAsync(booking.Id, default))!;
+        Assert.Equal("No-show", saved.Status);
+        var entry = Assert.Single(saved.History);
+        Assert.Equal("System", entry.Actor);
+        Assert.Contains("no check-in", entry.Reason);
+        Assert.Single(await context.Database.GetCollection<OutboxRecord>("outbox")
+            .Find(x => x.ReservationId == booking.Id && x.Subject == "Reservation marked no-show").ToListAsync());
+    }
+
+    [Fact]
+    public async Task AutomaticNoShowAndLastMomentCheckInCannotBothWin()
+    {
+        var (store, context) = await Setup();
+        var booking = await store.InsertAsync(Booking(), default);
+        var staff = Service(store, context, new Clock { Now = booking.EndUtc.AddMilliseconds(-1) });
+        var worker = Service(store, context, new Clock { Now = booking.EndUtc.AddHours(1) });
+        var checkIn = staff.RecordAttendanceAsync(Command(booking.Id), "staff", default);
+        await Task.WhenAll(checkIn, worker.ProcessAutomaticNoShowsAsync(default));
+        var saved = (await store.ByIdAsync(booking.Id, default))!;
+        Assert.Equal(await checkIn == AttendanceResult.Applied ? "Checked-In" : "No-show", saved.Status);
+        Assert.Single(saved.History);
+    }
+
     [Fact]
     public async Task AttendanceCommandsSavedBeforeThisUpgradeRemainReplayable()
     {

@@ -518,10 +518,14 @@ public sealed partial class StaffPinAccessTests
             await new Migration_019_SystemSettings().UpAsync(context.Database, default);
             var policyFields = new Dictionary<string, string>
             {
-                ["Revision"] = "-1", ["CommandId"] = Guid.NewGuid().ToString("N"),
-                ["VenueName"] = "Test venue", ["ReviewEndMinutes"] = "1440",
-                ["PrivacyPolicy"] = "Test privacy wording", ["BookingPolicy"] = "Test terms wording",
-                ["VenueRules"] = "Test venue wording", ["PoliciesPublished"] = "true"
+                ["Revision"] = "-1",
+                ["CommandId"] = Guid.NewGuid().ToString("N"),
+                ["VenueName"] = "Test venue",
+                ["ReviewEndMinutes"] = "1440",
+                ["PrivacyPolicy"] = "Test privacy wording",
+                ["BookingPolicy"] = "Test terms wording",
+                ["VenueRules"] = "Test venue wording",
+                ["PoliciesPublished"] = "true"
             };
             using var publish = await SubmitAsync(admin, "/staff/settings", "/staff/settings/save", policyFields);
             Assert.Equal(HttpStatusCode.Redirect, publish.StatusCode);

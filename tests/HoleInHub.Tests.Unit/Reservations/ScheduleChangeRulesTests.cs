@@ -49,6 +49,7 @@ public sealed class ScheduleChangeRulesTests
         var now = new DateTime(2026, 11, 3, 4, 0, 0, DateTimeKind.Utc);
         var booking = new ReservationDto("id", "ref", service, status, now.AddMinutes(lead), now.AddMinutes(lead + 60),
             now, ["bay-2"], "Alex", "Santos", "09175550123", 1, []);
+        Assert.Equal(status == "Confirmed" && lead >= 60, ReservationService.CanRequestScheduleChange(booking with { ClassSessionId = "lesson" }, now));
         Assert.Equal(expected, ReservationService.CanRequestScheduleChange(booking, now));
         Assert.False(ReservationService.CanRequestScheduleChange(booking with { CancellationRequested = true }, now));
     }

@@ -5,7 +5,7 @@ const contact=root.querySelector('.contact-grid');if(contact){gsap.matchMedia().
 const reservation=root.querySelector('#reservation-form');if(reservation){const title=root.querySelector('h1');title?.classList.add('reservation-title');}
 const heritage=root.querySelector('.heritage-page');if(heritage){const container=document.createElement('div');container.className='heritage-horizontal-container';const track=heritage.querySelector('.heritage-track');track.before(container);container.append(track);track.querySelectorAll('.heritage-group > img').forEach(img=>{const frame=document.createElement('div');frame.className='heritage-image-frame';img.before(frame);frame.append(img);img.classList.add('heritage-parallax-img');});}
 root.querySelectorAll('.feature-grid article').forEach(article=>{const fig=document.createElement('figure');article.replaceWith(fig);fig.append(article);const img=article.querySelector('img'),frame=document.createElement('div');frame.className='photo-frame';img.before(frame);frame.append(img);});
-root.querySelectorAll('h1,h2').forEach(h=>{const walk=document.createTreeWalker(h,NodeFilter.SHOW_TEXT),texts=[];while(walk.nextNode())texts.push(walk.currentNode);texts.forEach(text=>{const fragment=document.createDocumentFragment();text.textContent.split(/(\s+)/).forEach(word=>{if(!word.trim()){fragment.append(document.createTextNode(word));return;}const wrap=document.createElement('span'),inner=document.createElement('span');wrap.className='split-word-wrap';inner.className='split-word';inner.textContent=word;wrap.append(inner);fragment.append(wrap);});text.replaceWith(fragment);});});
+root.querySelectorAll('h1,h2,.about-panel-copy p').forEach(h=>{const walk=document.createTreeWalker(h,NodeFilter.SHOW_TEXT),texts=[];while(walk.nextNode())texts.push(walk.currentNode);texts.forEach(text=>{const fragment=document.createDocumentFragment();text.textContent.split(/(\s+)/).forEach(word=>{if(!word.trim()){fragment.append(document.createTextNode(word));return;}const wrap=document.createElement('span'),inner=document.createElement('span');wrap.className='split-word-wrap';inner.className='split-word';inner.textContent=word;wrap.append(inner);fragment.append(wrap);});text.replaceWith(fragment);});});
 
 function initBackgroundVideo(video, preference) {
   if (video.controls) return () => {};
@@ -82,7 +82,7 @@ function animatePage(root) {
         }
       };
 
-      root.querySelectorAll('[data-venue-title]').forEach(element => revealHeading(element, true));
+      root.querySelectorAll('[data-venue-title]:not(.gallery-heading h1)').forEach(element => revealHeading(element, true));
 
       root.querySelectorAll('.venue-contact > section').forEach(section => {
         const entrance = gsap.timeline({
@@ -122,7 +122,7 @@ function animatePage(root) {
           scrollTrigger: { trigger: heading, start: 'top 90%', end: 'top 45%', scrub: .8 },
         })
           .from(heading.querySelectorAll('.split-word'), { yPercent: 110, duration: 1, stagger: .08 })
-          .from(heading.parentElement.querySelector('.button'), { y: 24, opacity: 0, duration: .7 }, .35);
+          .from(heading.parentElement.querySelectorAll('.button'), { y: 24, opacity: 0, duration: .7 }, .35);
       });
 
       root.querySelectorAll('.venue-contact-heading').forEach(heading => {
@@ -148,16 +148,16 @@ function animatePage(root) {
         const heroBottom = hero.querySelector('.hero-bottom');
         const heroWords = hero.querySelectorAll('.hero-content .split-word');
         const heroButton = hero.querySelector('.hero-content .button');
-        const heroTl = gsap.timeline({ defaults: { ease: 'power3.out' }, onComplete: () => finishHeroIntro(hero.querySelector('video')) })
+        const heroTl = gsap.timeline({ paused: true, defaults: { ease: 'power3.out' }, onComplete: () => finishHeroIntro(hero.querySelector('video')) })
           .from('.hero-image', { opacity: 0, duration: 1 }, 0)
-          .from('.hero-content .eyebrow', { y: 20, opacity: 0, duration: 0.7 }, 0.15);
+          .from('.hero-content .eyebrow', { y: 20, opacity: 0, duration: 0.7 }, 0);
 
         if (heroWords.length) {
-          heroTl.from(heroWords, { yPercent: 115, opacity: 0, duration: 0.9, stagger: 0.035, ease: 'power3.out' }, 0.28);
+          heroTl.from(heroWords, { yPercent: 115, opacity: 0, duration: 0.9, stagger: 0.035, ease: 'power3.out' }, 0);
         } else {
           const heroH1 = hero.querySelector('h1');
           if (heroH1) {
-            heroTl.from(heroH1, { y: 35, opacity: 0, duration: 0.85 }, 0.28);
+            heroTl.from(heroH1, { y: 35, opacity: 0, duration: 0.85 }, 0);
           }
         }
 
@@ -169,6 +169,8 @@ function animatePage(root) {
         }
 
         // Inner image parallax
+        window.afterPageArrival(() => { if (!reduced.matches && heroTl.parent) heroTl.play(); });
+
         gsap.to('.hero-image', {
           yPercent: 15,
           ease: 'none',
@@ -272,10 +274,9 @@ function animatePage(root) {
         }
       }
 
-      // Venue promotions: bring the cards in gently and let the poster images settle into place.
+      // Keep offer cards visible while the section heading enters.
       const venuePromos = root.querySelector('.venue-promotions');
-      const promoCards = venuePromos ? Array.from(venuePromos.querySelectorAll('.promotion-card')) : [];
-      if (venuePromos && promoCards.length) {
+      if (venuePromos) {
         const headerItems = venuePromos.querySelectorAll('.eyebrow, .promotion-note');
         if (headerItems.length) {
           gsap.from(headerItems, {
@@ -291,35 +292,6 @@ function animatePage(root) {
             }
           });
         }
-
-        promoCards.forEach((card, index) => {
-          const imageFrame = card.querySelector('.promotion-card-image-frame');
-          gsap.fromTo(card,
-            { y: 34, opacity: 0, scale: 0.985 },
-            {
-              y: 0,
-              opacity: 1,
-              scale: 1,
-              duration: 0.9,
-              delay: index * 0.12,
-              ease: 'power3.out',
-              scrollTrigger: { trigger: card, start: 'top 84%', once: true }
-            }
-          );
-          if (imageFrame) {
-            gsap.fromTo(imageFrame,
-              { scale: 1.02, yPercent: 0.5 },
-              {
-                scale: 1,
-                yPercent: 0,
-                duration: 0.9,
-                delay: index * 0.08 + 0.04,
-                ease: 'power2.out',
-                scrollTrigger: { trigger: card, start: 'top 82%', once: true }
-              }
-            );
-          }
-        });
       }
 
       // Home experience: reveal the floating mosaic one image at a time.
@@ -476,7 +448,7 @@ function animatePage(root) {
           const galleryTimeline = gsap.timeline({
             scrollTrigger: {
               trigger: galleryPanel,
-              start: 'top top+=104',
+              start: 'center center',
               end: () => `+=${getGalleryDistance()}`,
               pin: galleryPanel,
               scrub: 0.72,
@@ -1125,9 +1097,10 @@ let disposed = false;
 const disposeComponents = window.HoleInHubMotion.mount(root);
 const videoCleanup = [...root.querySelectorAll('video')].map(video => initBackgroundVideo(video, reduced));
 const refresh = () => ScrollTrigger.refresh();
+if (root.querySelector('.hero')) dispose = animatePage(root);
 document.fonts.ready.then(() => {
   if (disposed) return;
-  dispose = animatePage(root);
+  dispose ??= animatePage(root);
   refresh();
   document.dispatchEvent(new Event('holeinhub:motion-ready'));
 });

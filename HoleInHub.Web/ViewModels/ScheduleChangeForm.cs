@@ -12,6 +12,6 @@ public sealed class ScheduleChangeForm
     [Required] public DateOnly? Date { get; set; }
     [Required] public TimeOnly? StartTime { get; set; }
     [Range(30, 840)] public int DurationMinutes { get; set; }
-    [Required, StringLength(500)] public string Reason { get; set; } = "";
+    [StringLength(500)] public string? Reason { get; set; }
     [BindNever, ValidateNever] public ReservationDto Booking { get; set; } = null!;
 }
