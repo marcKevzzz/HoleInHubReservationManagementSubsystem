@@ -80,44 +80,91 @@
     }
     userMenu?.addEventListener('toggle', placeUserPopup);
 
-    const review = rail.querySelector('.staff-review-nav');
-    const summary = review?.querySelector('summary');
-    const pages = review?.querySelector('.staff-review-pages');
-    const popupTitle = pages?.querySelector('.staff-review-popup-title');
-    let reviewOpen = review?.open;
-    let dropdownTween;
-    function finishDropdown() {
-        if (!review) return;
-        dropdownTween?.kill();
-        review.open = !compact() && reviewOpen;
-        pages.inert = !review.open;
-        pages.style.removeProperty('height');
-        pages.style.removeProperty('overflow');
-    }
+    const menus = [...rail.querySelectorAll('.staff-review-nav')].map(review => {
+        const summary = review?.querySelector('summary');
+        const pages = review?.querySelector('.staff-review-pages');
+        const popupTitle = pages?.querySelector('.staff-review-popup-title');
+        let expanded = review?.open;
+        let dropdownTween;
+        function finishDropdown() {
+            if (!review) return;
+            dropdownTween?.kill();
+            review.open = !compact() && expanded;
+            pages.inert = !review.open;
+            pages.style.removeProperty('height');
+            pages.style.removeProperty('overflow');
+        }
 
-    function resetPopup() {
-        if (!pages?.hasAttribute('popover')) return;
-        pages.removeAttribute('popover');
-        pages.style.removeProperty('left');
-        pages.style.removeProperty('top');
-        popupTitle.hidden = true;
-        summary.setAttribute('aria-expanded', 'false');
-        finishDropdown();
-    }
-    function closePopup() {
-        if (pages?.matches(':popover-open')) pages.hidePopover();
-        resetPopup();
-    }
-    function placePopup() {
-        if (!pages?.matches(':popover-open')) return;
-        const anchor = summary.getBoundingClientRect();
-        const margin = 8;
-        if (anchor.bottom <= 0 || anchor.top >= window.innerHeight) { closePopup(); return; }
-        const left = Math.max(margin, Math.min(anchor.right + margin, window.innerWidth - pages.offsetWidth - margin));
-        const top = Math.max(margin, Math.min(anchor.top, window.innerHeight - pages.offsetHeight - margin));
-        pages.style.left = left + 'px';
-        pages.style.top = top + 'px';
-    }
+        function resetPopup() {
+            if (!pages?.hasAttribute('popover')) return;
+            pages.removeAttribute('popover');
+            pages.style.removeProperty('left');
+            pages.style.removeProperty('top');
+            popupTitle.hidden = true;
+            summary.setAttribute('aria-expanded', 'false');
+            finishDropdown();
+        }
+        function closePopup() {
+            if (pages?.matches(':popover-open')) pages.hidePopover();
+            resetPopup();
+        }
+        function placePopup() {
+            if (!pages?.matches(':popover-open')) return;
+            const anchor = summary.getBoundingClientRect();
+            const margin = 8;
+            if (anchor.bottom <= 0 || anchor.top >= window.innerHeight) { closePopup(); return; }
+            const left = Math.max(margin, Math.min(anchor.right + margin, window.innerWidth - pages.offsetWidth - margin));
+            const top = Math.max(margin, Math.min(anchor.top, window.innerHeight - pages.offsetHeight - margin));
+            pages.style.left = left + 'px';
+            pages.style.top = top + 'px';
+        }
+
+        pages?.addEventListener('toggle', event => {
+            if (event.newState === 'closed' && !pages.matches(':popover-open')) resetPopup();
+        });
+        let pressedOpen = false;
+        summary?.addEventListener('pointerdown', () => { pressedOpen = pages.matches(':popover-open'); });
+        summary?.addEventListener('click', event => {
+            event.preventDefault();
+            hideTooltip();
+            if (compact() && typeof pages.showPopover === 'function') {
+                if ((event.detail > 0 && pressedOpen) || pages.matches(':popover-open')) {
+                    pressedOpen = false;
+                    closePopup();
+                    return;
+                }
+                pressedOpen = false;
+                review.open = true;
+                pages.inert = false;
+                popupTitle.hidden = false;
+                pages.setAttribute('popover', 'auto');
+                pages.showPopover();
+                placePopup();
+                summary.setAttribute('aria-expanded', 'true');
+                if (event.detail === 0) (pages.querySelector('[aria-current="page"]') || pages.querySelector('a'))?.focus();
+                return;
+            }
+            if (compact()) {
+                toggle.click();
+                expanded = true;
+                finishDropdown();
+                return;
+            }
+            expanded = !expanded;
+            if (reduced.matches || !window.gsap) { finishDropdown(); return; }
+            dropdownTween?.kill();
+            const height = review.open ? pages.getBoundingClientRect().height : 0;
+            review.open = true;
+            pages.inert = !expanded;
+            pages.style.overflow = 'hidden';
+            pages.style.height = height + 'px';
+            dropdownTween = window.gsap.to(pages, {
+                height: expanded ? pages.scrollHeight : 0, duration: .28, ease: 'power3.out', onComplete: finishDropdown
+            });
+        });
+        reduced.addEventListener('change', () => { if (!pages?.matches(':popover-open')) finishDropdown(); });
+        return { summary, pages, closePopup, placePopup, finishDropdown };
+    });
 
     const tooltip = document.querySelector('[data-staff-tooltip]');
     let tooltipTimer;
@@ -127,7 +174,7 @@
     }
     function showTooltip(trigger) {
         hideTooltip();
-        if (!compact() || pages?.matches(':popover-open')) return;
+        if (!compact() || menus.some(menu => menu.pages.matches(':popover-open'))) return;
         tooltipTimer = setTimeout(() => {
             tooltip.textContent = trigger.dataset.railTooltip;
             tooltip.hidden = false;
@@ -151,12 +198,12 @@
     });
     rail.addEventListener('focusout', hideTooltip);
     rail.addEventListener('pointerdown', hideTooltip);
-    drawer.addEventListener('scroll', () => { hideTooltip(); placePopup(); placeUserPopup(); }, { passive: true });
-    window.addEventListener('resize', () => { hideTooltip(); placePopup(); placeUserPopup(); });
+    drawer.addEventListener('scroll', () => { hideTooltip(); menus.forEach(menu => menu.placePopup()); placeUserPopup(); }, { passive: true });
+    window.addEventListener('resize', () => { hideTooltip(); menus.forEach(menu => menu.placePopup()); placeUserPopup(); });
 
     function render(collapsed) {
         hideTooltip();
-        closePopup();
+        menus.forEach(menu => menu.closePopup());
         if (userMenu?.matches(':popover-open')) userMenu.hidePopover();
         const label = mobile.matches
             ? (collapsed ? 'Open staff navigation' : 'Close staff navigation')
@@ -173,9 +220,11 @@
         const localizedLabel = window.HoleInHubText?.t(label) ?? label;
         toggle.setAttribute('aria-label', localizedLabel);
         toggle.title = localizedLabel;
-        finishDropdown();
-        if (compact()) summary?.setAttribute('aria-expanded', 'false');
-        else summary?.removeAttribute('aria-expanded');
+        for (const menu of menus) {
+            menu.finishDropdown();
+            if (compact()) menu.summary.setAttribute('aria-expanded', 'false');
+            else menu.summary.removeAttribute('aria-expanded');
+        }
     }
 
     toggle.hidden = false;
@@ -193,50 +242,6 @@
         render(collapsed);
     });
 
-    pages?.addEventListener('toggle', event => {
-        if (event.newState === 'closed' && !pages.matches(':popover-open')) resetPopup();
-    });
-    let pressedOpen = false;
-    summary?.addEventListener('pointerdown', () => { pressedOpen = pages.matches(':popover-open'); });
-    summary?.addEventListener('click', event => {
-        event.preventDefault();
-        hideTooltip();
-        if (compact() && typeof pages.showPopover === 'function') {
-            if ((event.detail > 0 && pressedOpen) || pages.matches(':popover-open')) {
-                pressedOpen = false;
-                closePopup();
-                return;
-            }
-            pressedOpen = false;
-            review.open = true;
-            pages.inert = false;
-            popupTitle.hidden = false;
-            pages.setAttribute('popover', 'auto');
-            pages.showPopover();
-            placePopup();
-            summary.setAttribute('aria-expanded', 'true');
-            if (event.detail === 0) (pages.querySelector('[aria-current="page"]') || pages.querySelector('a'))?.focus();
-            return;
-        }
-        if (compact()) {
-            toggle.click();
-            reviewOpen = true;
-            finishDropdown();
-            return;
-        }
-        reviewOpen = !reviewOpen;
-        if (reduced.matches || !window.gsap) { finishDropdown(); return; }
-        dropdownTween?.kill();
-        const height = review.open ? pages.getBoundingClientRect().height : 0;
-        review.open = true;
-        pages.inert = !reviewOpen;
-        pages.style.overflow = 'hidden';
-        pages.style.height = height + 'px';
-        dropdownTween = window.gsap.to(pages, {
-            height: reviewOpen ? pages.scrollHeight : 0, duration: .28, ease: 'power3.out', onComplete: finishDropdown
-        });
-    });
-    reduced.addEventListener('change', () => { if (!pages?.matches(':popover-open')) finishDropdown(); });
     mobile.addEventListener('change', () => {
         if (mobile.matches && rail.contains(document.activeElement)) toggle.focus();
         render(mobile.matches || desktopCollapsed);
@@ -251,10 +256,11 @@
         }
         if (event.key !== 'Escape') return;
         hideTooltip();
-        if (pages?.matches(':popover-open')) {
+        const openMenu = menus.find(menu => menu.pages.matches(':popover-open'));
+        if (openMenu) {
             event.preventDefault();
-            closePopup();
-            summary.focus({ preventScroll: true });
+            menus.forEach(menu => menu.closePopup());
+            openMenu.summary.focus({ preventScroll: true });
         } else if (mobile.matches && toggle.getAttribute('aria-expanded') === 'true') {
             event.preventDefault();
             render(true);
@@ -286,7 +292,7 @@
         const template = main.querySelector('[data-staff-nav-template="' + link.dataset.navLayout + '"]');
         if (!template) return;
         if (userMenu?.matches(':popover-open')) userMenu.hidePopover();
-        closePopup();
+        menus.forEach(menu => menu.closePopup());
         hideTooltip();
         resetLoading();
         skeleton.replaceChildren(template.content.cloneNode(true));
@@ -304,7 +310,7 @@
     window.addEventListener('pagehide', () => {
         saveScroll();
         resetLoading();
-        closePopup();
+        menus.forEach(menu => menu.closePopup());
         hideTooltip();
     });
     window.addEventListener('pageshow', event => {
@@ -319,11 +325,13 @@
     document.getElementById('account-logout-form')?.addEventListener('submit', event => {
         if (!event.submitter?.hasAttribute('data-confirm-logout')) return;
         resetLoading();
-        closePopup();
+        menus.forEach(menu => menu.closePopup());
         hideTooltip();
         if (mobile.matches) render(true);
     });
 
+    const review = rail.querySelector('[data-counts-url]');
+    const summary = review?.querySelector('summary');
     const badges = [...rail.querySelectorAll('[data-request-count]')];
     const notificationBadge = badges.find(badge => badge.dataset.requestCount === 'notifications');
     function updateNotifications(count) {

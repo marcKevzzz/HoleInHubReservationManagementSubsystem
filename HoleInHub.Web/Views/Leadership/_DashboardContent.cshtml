@@ -12,7 +12,6 @@
     var bayHours = data.Services.Sum(x => x.Hours);
     var previous = data.Previous;
     var comparisonPeriod = data.From == data.To ? "previous day" : $"previous {data.To.DayNumber - data.From.DayNumber + 1} days";
-    var unavailableBays = data.Bays.Where(x => x.State != "Available").ToArray();
     var peak = trends ? data.Days.Max(x => (double)x.Booked) : hours.Max(x => x.Regular + x.Vip + x.Other);
     var periodLabel = !trends ? data.From == today ? "Today" : data.From.ToString("d MMM yyyy")
         : data.To == today && data.To.DayNumber - data.From.DayNumber == 6 ? "Last 7 days"
@@ -123,8 +122,15 @@
             @if (data.Bays.Count > 0)
             {
                 <section class="dashboard-bays"><div class="dashboard-section-heading"><h2>Bays now</h2></div>
-                    <div class="dashboard-bay-insight" aria-label="@(data.Bays.Count - unavailableBays.Length) of @data.Bays.Count bays available"><strong>@(data.Bays.Count - unavailableBays.Length)<span> / @data.Bays.Count</span></strong><span>available</span></div>
-                    @if (unavailableBays.Length > 0) { <ul>@foreach (var bay in unavailableBays) { <li data-bay-state="@bay.State"><span>@bay.Name</span><span>@bay.State</span></li> }</ul> }
+                    <ul class="dashboard-bay-pills" role="list" aria-label="Current bay availability">
+                        @foreach (var bay in data.Bays)
+                        {
+                            <li data-bay-state="@bay.State" tabindex="0" aria-label="@bay.Name" aria-describedby="bay-state-@bay.Id">
+                                <strong>@bay.Name</strong>
+                                <span class="bay-tooltip" role="tooltip" id="bay-state-@bay.Id">@(bay.State == "Available" ? "Open" : bay.State)</span>
+                            </li>
+                        }
+                    </ul>
                 </section>
             }
         </div>

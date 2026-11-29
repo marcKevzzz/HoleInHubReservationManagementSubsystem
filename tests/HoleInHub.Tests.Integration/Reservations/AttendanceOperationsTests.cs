@@ -8,6 +8,24 @@ namespace HoleInHub.Tests.Integration.Reservations;
 
 public sealed partial class AttendanceTests
 {
+    [Fact]
+    public async Task DashboardCountsBothBaysFromCheckInUntilDeparture()
+    {
+        var (store, context) = await Setup();
+        var booking = await store.InsertAsync(Booking(resources: ["bay-4", "bay-5"]), default);
+        var clock = new Clock { Now = Start.AddMinutes(-1) };
+        var service = Service(store, context, clock);
+        var day = new DateOnly(2026, 11, 10);
+        async Task<int> Available() => (await service.GetDashboardAsync(day, day, true, default)).Bays.Count(b => b.State == "Available");
+        Assert.Equal(7, await Available());
+        Assert.Equal(AttendanceResult.Applied, await service.RecordAttendanceAsync(Command(booking.Id), "staff", default));
+        Assert.Equal(5, await Available());
+        clock.Now = booking.EndUtc;
+        Assert.Equal(5, await Available());
+        Assert.Equal(AttendanceResult.Applied, await service.RecordAttendanceAsync(Command(booking.Id, "check-out", 1), "staff", default));
+        Assert.Equal(7, await Available());
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

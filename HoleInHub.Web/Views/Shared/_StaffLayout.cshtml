@@ -45,6 +45,13 @@
         try { notificationUnread = await Delivery.CountUnreadAsync(staffId, Context.RequestAborted, operational: !isAdmin); }
         catch (Exception error) when (ServiceAvailability.Translate(error) is not null) { }
     }
+    static string MenuFor(string label) => label switch
+    {
+        "Coaches" or "Team & access" => "Staff team",
+        "Resources" or "Services" or "Gallery Content" => "Venue content",
+        "API keys" or "Request logs" => "API access",
+        _ => ""
+    };
     var links = new (string Group, string Controller, string Action, string Icon, string Label, bool Visible)[]
     {
         ("Overview", "Leadership", "Dashboard", "dashboard", "Dashboard", true),
@@ -57,8 +64,9 @@
         ("People", "Leadership", "People", "roles", "Team & access", managesVenue),
         ("Administration", "Leadership", "Resources", "resources", "Resources", managesVenue),
         ("Administration", "ServiceManagement", "Index", "queue", "Services", isAdmin || User.IsInRole("Manager")),
-        ("API access", "ApiAccess", "Keys", "settings", "API keys", isAdmin),
-        ("API access", "ApiAccess", "Logs", "history", "Request logs", isAdmin),
+        ("Administration", "Settings", "GalleryContent", "resources", "Gallery Content", isAdmin),
+        ("Administration", "ApiAccess", "Keys", "settings", "API keys", isAdmin),
+        ("Administration", "ApiAccess", "Logs", "history", "Request logs", isAdmin),
         ("Administration", "Activity", "Index", "history", "Activity", true),
         ("Administration", notificationController, "Index", "notifications", "Notifications", true),
         ("Venue management", "Leadership", "Reports", "reports", "Reports", managesVenue),
@@ -96,6 +104,32 @@
                         <p class="staff-nav-heading staff-nav-label" aria-hidden="true">@T(group.Key)</p>
                         @foreach (var link in group)
                         {
+                            var menu = MenuFor(link.Label);
+                            if (menu.Length > 0)
+                            {
+                                var children = group.Where(item => MenuFor(item.Label) == menu).ToArray();
+                                if (children.Length > 1)
+                                {
+                                    if (link != children[0]) { continue; }
+                                    bool Current(string c, string a) => (c == "Leadership" && a == "People" && isTeamPage)
+                                        || (controller == c && (c is "Coaches" or "ServiceManagement" || action == a));
+                                    var selected = children.Any(item => Current(item.Controller, item.Action));
+                                    var menuId = $"staff-menu-{link.Controller}";
+                                    <details class="staff-review-nav" open="@selected" data-current-branch="@(selected ? "true" : null)">
+                                        <summary aria-label="@T(menu)" data-rail-tooltip="@T(menu)" aria-controls="@menuId">
+                                            <partial name="_StaffIcon" model="@link.Icon" /><span class="staff-nav-label">@T(menu)</span>
+                                        </summary>
+                                        <div class="staff-review-pages" id="@menuId"><p class="staff-review-popup-title" hidden>@T(menu)</p><div class="staff-review-page-links">
+                                            @foreach (var child in children)
+                                            {
+                                                var layout = child.Label switch { "Team & access" => "team", "Gallery Content" => "gallery-content", _ => child.Label.ToLowerInvariant() };
+                                                <a asp-controller="@child.Controller" asp-action="@child.Action" data-nav-layout="@layout" aria-current="@(Current(child.Controller, child.Action) ? "page" : null)">@T(child.Label)</a>
+                                            }
+                                        </div></div>
+                                    </details>
+                                    continue;
+                                }
+                            }
                             var isReservations = link.Controller == "BookingReview";
                             if (isReservations && link.Action == "Queue")
                             {
@@ -149,13 +183,6 @@
                                 {
                                     <span class="staff-nav-count" data-request-count="cancellations" aria-hidden="true" hidden="@(pendingCancellations == 0)">@(pendingCancellations > 99 ? "99+" : pendingCancellations.ToString())</span>
                                 }
-                            </a>
-                        }
-                        @if (isAdmin && group.Key == "Administration")
-                        {
-                            <a class="gallery-content-link" href="~/staff/gallery-content" data-rail-tooltip="Gallery Content" data-nav-layout="gallery-content"
-                               aria-current="@(Context.Request.Path.Equals("/staff/gallery-content", StringComparison.OrdinalIgnoreCase) ? "page" : null)">
-                                <partial name="_StaffIcon" model='"resources"' /><span class="staff-nav-label">Gallery Content</span>
                             </a>
                         }
                     </nav>
