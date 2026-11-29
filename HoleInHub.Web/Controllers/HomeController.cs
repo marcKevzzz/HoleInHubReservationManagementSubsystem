@@ -13,6 +13,19 @@ public class HomeController(IServiceCatalog catalog, HoleInHub.Business.Settings
     }
 
     public IActionResult About() => View();
+    [HttpGet("/venue/social/{network}")]
+    public async Task<IActionResult> Social(string network, CancellationToken ct)
+    {
+        var venue = settings is null ? new HoleInHub.Business.Settings.SettingsEdit() : await settings.GetAsync(ct);
+        return network switch
+        {
+            "facebook" => Redirect(venue.FacebookUrl),
+            "instagram" => Redirect(venue.InstagramUrl),
+            "tiktok" => Redirect(venue.TikTokUrl),
+            "grab" => Redirect(venue.GrabUrl),
+            _ => NotFound()
+        };
+    }
     public IActionResult Gallery() => View();
     public async Task<IActionResult> Contacts(CancellationToken ct)
     {

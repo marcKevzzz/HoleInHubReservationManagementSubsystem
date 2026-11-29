@@ -1,5 +1,5 @@
 @model HoleInHub.Business.Settings.SettingsEdit
-@{ ViewData["Title"] = "Contact Us"; var phone=string.IsNullOrWhiteSpace(Model?.ContactPhone)?"+63 969 265 4976":Model!.ContactPhone;var email=string.IsNullOrWhiteSpace(Model?.ContactEmail)?"holeinhub@gmail.com":Model!.ContactEmail; }
+@{ var venue = Model ?? new HoleInHub.Business.Settings.SettingsEdit(); ViewData["Title"] = "Contact Us"; var phone=string.IsNullOrWhiteSpace(Model?.ContactPhone)?"+63 969 265 4976":Model!.ContactPhone;var email=string.IsNullOrWhiteSpace(Model?.ContactEmail)?"holeinhub@gmail.com":Model!.ContactEmail; }
 <div class="page-content venue-page venue-contact-page">
     <header class="venue-heading venue-contact-heading">
         <img class="venue-contact-image" src="/media/facebook/venue-overview.webp" alt="" fetchpriority="high" />
@@ -12,8 +12,8 @@
         <section class="venue-hours" aria-labelledby="venue-hours-title">
             <h2 id="venue-hours-title">@T("Opening hours")</h2>
             <dl>
-                <div><dt>@T("Monday")</dt><dd>@T("11 AM–midnight")</dd></div>
-                <div><dt>@T("Tuesday–Sunday")</dt><dd>@T("10 AM–midnight")</dd></div>
+                <div><dt>@T("Monday")</dt><dd>@T(venue.MondayHours)</dd></div>
+                <div><dt>@T("Tuesday–Sunday")</dt><dd>@T(venue.OtherDaysHours)</dd></div>
             </dl>
             <p>@T("PH Manila Time")</p>
         </section>
@@ -22,24 +22,26 @@
             <h2 id="venue-location-title">@T("Find the clubhouse")</h2>
             <div class="venue-row">
                 <svg class="venue-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
-                <address>3rd Floor, EK Building<br />50 Holy Spirit Drive<br />Quezon City, Metro Manila, Philippines</address>
+                <address>@venue.CompanyAddress</address>
             </div>
-            <a class="button" href="https://www.google.com/maps/search/?api=1&amp;query=EK+Building+50+Holy+Spirit+Drive+Quezon+City" rel="noreferrer" target="_blank">@T("Get directions")</a>
+            <a class="button" href="https://www.google.com/maps/search/?api=1&amp;query=@Uri.EscapeDataString(venue.CompanyAddress)" rel="noreferrer" target="_blank">@T("Get directions")</a>
             </div>
         </section>
         <section class="venue-reach" aria-labelledby="venue-inquiries-title">
             <h2 id="venue-inquiries-title">@T("Get in touch")</h2>
             <ul class="venue-social">
                 <li>
-                    <a class="venue-social-link" href="https://www.facebook.com/profile.php?id=61589175118662" target="_blank" rel="noopener noreferrer" aria-label="Hole In Hub on Facebook" title="Facebook">
+                    <a class="venue-social-link" href="@venue.FacebookUrl" target="_blank" rel="noopener noreferrer" aria-label="Hole In Hub on Facebook" title="Facebook">
                         <svg class="venue-social-filled" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M24 12a12 12 0 1 0-13.875 11.855V15.47H7.078V12h3.047V9.356c0-3.007 1.792-4.669 4.533-4.669 1.313 0 2.686.235 2.686.235v2.953h-1.513c-1.49 0-1.956.925-1.956 1.874V12h3.328l-.532 3.469h-2.796v8.386A12 12 0 0 0 24 12Z"/></svg>
                     </a>
                 </li>
                 <li>
-                    <a class="venue-social-link" href="https://www.instagram.com/holeinhub_golf_lounge/?fbclid=IwY2xjawVo--RleHRuA2FlbQIxMABwZG9mBWJyaWQRMWloRTZPcVhRNVVVWk5iV3NzcnRjBmFwcF9pZBAyMjIwMzkxNzg4MjAwODkyAAEftz1aVwGA14Fj5Z6V1suuSLzF-1fTsruUK4A_hSm8PieSf1ehKVR4ErvxxlQ_aem_ePn5rLYyxzXbBuiwOlSZXA" target="_blank" rel="noopener noreferrer" aria-label="Hole In Hub on Instagram" title="Instagram">
+                    <a class="venue-social-link" href="@venue.InstagramUrl" target="_blank" rel="noopener noreferrer" aria-label="Hole In Hub on Instagram" title="Instagram">
                         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect width="20" height="20" x="2" y="2" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r=".6"/></svg>
                     </a>
                 </li>
+                <li><a class="venue-social-link" href="@venue.TikTokUrl" target="_blank" rel="noopener noreferrer" aria-label="TikTok"><img src="~/media/brand/tiktok.svg" alt="" width="20" height="20" /></a></li>
+                <li><a class="venue-social-link" href="@venue.GrabUrl" target="_blank" rel="noopener noreferrer" aria-label="Grab"><img src="~/media/brand/grab.svg" alt="" width="20" height="20" /></a></li>
                 <li>
                     <a class="venue-social-link" href="tel:@phone.Replace(" ", "")" aria-label="@T("Call") @phone" title="@phone">
                         <svg class="venue-social-filled" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6.6 10.8a15.5 15.5 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.24c1.1.36 2.3.55 3.6.55a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1C10.6 21 3 13.4 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.3.19 2.5.55 3.6a1 1 0 0 1-.24 1Z"/></svg>

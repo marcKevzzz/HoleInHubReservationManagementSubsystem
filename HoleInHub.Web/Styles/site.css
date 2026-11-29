@@ -1011,7 +1011,7 @@ html:is(.mvc-arriving,.mvc-leaving) { overflow:hidden; overscroll-behavior:none;
 .account-menu h2{margin:0 0 24px}
 .logout-confirmation{position:fixed;inset:0;margin:auto;max-height:calc(100svh - 32px);overflow:auto;width:min(420px,calc(100vw - 32px));padding:32px;border:0;background:var(--paper);color:var(--ink)}
 .logout-confirmation::backdrop{background:rgb(16 17 15 / 35%)}
-html:has(dialog:modal),body:has(dialog:modal){overflow:hidden}
+html:has(dialog:modal),body:not(.staff-shell):has(dialog:modal){overflow:hidden}
 .logout-confirmation h2{font-size:32px;margin:0 0 16px;letter-spacing:0}
 .logout-confirmation p{font-size:14px;line-height:1.7;color:var(--muted);margin:0 0 24px}
 .logout-actions{display:grid;gap:12px}

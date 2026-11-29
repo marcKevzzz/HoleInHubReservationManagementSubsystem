@@ -30,6 +30,18 @@ public sealed class SettingsController(OperationalSettings settings) : Controlle
             return Json(new { ready = false, checkedUtc = DateTime.UtcNow });
         }
     }
+    [Authorize(Roles = StaffRoles.Admin), HttpPost("/staff/settings/publish"), RequestSizeLimit(100000)]
+    public async Task<IActionResult> Publish(string field, string text, long revision, CancellationToken ct)
+    {
+        if (!ModelState.IsValid) { return BadRequest("Check the policy text before publishing."); }
+        try
+        {
+            var published = await settings.PublishAsync(field, text, revision, User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "", ct);
+            return Json(new { revision = revision + 1, publishedUtc = published });
+        }
+        catch (ArgumentException error) { return BadRequest(error.Message); }
+        catch (InvalidOperationException error) { return Conflict(error.Message); }
+    }
     [Authorize(Roles = StaffRoles.Admin), HttpPost("/staff/settings/save"), RequestSizeLimit(100000)]
     public async Task<IActionResult> Save(SettingsForm form, CancellationToken ct)
     {
@@ -38,12 +50,15 @@ public sealed class SettingsController(OperationalSettings settings) : Controlle
             try
             {
                 await settings.SaveAsync(form.Command(), User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "", ct);
-                new ToastNotice("success", "Settings saved", "New requests use the updated review policy.").Store(TempData);
+                new ToastNotice("success", "Settings saved", "Your settings and policy drafts are saved.").Store(TempData);
                 return RedirectToAction(nameof(Index));
             }
             catch (Exception error) when (error is ArgumentException or InvalidOperationException)
             { ModelState.AddModelError("", error.Message); }
         }
+        var saved = await settings.GetAsync(ct);
+        form.Publications = saved.Publications;
+        form.UpdatedUtc = saved.UpdatedUtc;
         new ToastNotice("error", "Settings not saved", "Review the highlighted fields.").Store(TempData);
         return View("Index", form);
     }
@@ -57,7 +72,7 @@ public sealed class VenuePoliciesController(OperationalSettings settings, ILogge
         try
         {
             var current = await settings.GetAsync(ct);
-            return View("~/Views/Settings/Policies.cshtml", current.PoliciesPublished ? current : null);
+            return View("~/Views/Settings/Policies.cshtml", current);
         }
         catch (Exception error) when (!ct.IsCancellationRequested && ServiceAvailability.Translate(error) is not null)
         {

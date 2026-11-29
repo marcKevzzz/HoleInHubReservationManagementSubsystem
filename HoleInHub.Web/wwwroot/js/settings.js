@@ -58,10 +58,43 @@
    window.addEventListener('pageshow', scheduleUpdate);
    scheduleUpdate();
  }
+ const errors = form.querySelector?.('[data-settings-errors]');
+ if (errors) {
+   errors.focus();
+   errors.addEventListener('click', event => {
+     const link = event.target.closest('a[href^="#"]');
+     const field = link && document.getElementById(link.hash.slice(1));
+     if (!field) return;
+     const editor = field.closest('details');
+     if (editor) editor.open = true;
+     field.focus();
+   });
+ }
+ const statuses = [...document.querySelectorAll('[data-save-status]')];
+ if (statuses.length && !errors && form.elements) {
+   const label = statuses[0].textContent;
+   const values = () => new URLSearchParams(new FormData(form)).toString();
+   const baseline = new URLSearchParams(values());
+   function updateStatus() {
+     const message = values() === baseline.toString() ? label : 'Unsaved changes · ' + label;
+     for (const status of statuses) if (status.textContent !== message) status.textContent = message;
+   }
+   form.addEventListener('policy-published', ({detail}) => {
+     baseline.set('Revision', form.elements.Revision.value);
+     baseline.set(detail.field, detail.text);
+     updateStatus();
+   });
+   form.addEventListener('input', updateStatus);
+   form.addEventListener('change', updateStatus);
+ }
+ form.addEventListener('invalid', event => {
+   const editor = event.target.closest('details');
+   if (editor) editor.open = true;
+ }, true);
  let confirmed=false;
  form.addEventListener('submit',event=>{
-   if(!confirmed && dialog.showModal){event.preventDefault();dialog.showModal();return;}
-   form.setAttribute('aria-busy','true');document.querySelectorAll('[form="settings-form"][type=submit]').forEach(button=>{button.disabled=true;window.HoleInHubButtons?.setLabel(button,'Saving…');});
+   if(!confirmed && !event.submitter?.hasAttribute('data-settings-inline-save') && dialog.showModal){event.preventDefault();dialog.showModal();return;}
+   form.setAttribute('aria-busy','true');document.querySelectorAll('[form="settings-form"][type=submit], [data-settings-inline-save]').forEach(button=>{button.disabled=true;window.HoleInHubButtons?.setLabel(button,'Saving…');});
  });
  dialog.querySelector('[data-settings-cancel]').addEventListener('click',()=>dialog.close());
  dialog.querySelector('[data-settings-save]').addEventListener('click',()=>{confirmed=true;dialog.close();form.requestSubmit();});
