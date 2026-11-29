@@ -1,10 +1,12 @@
 using HoleInHub.Data.Context;
+using MongoDB.Bson;
 using MongoDB.Bson.Serialization.Attributes;
 using MongoDB.Driver;
 namespace HoleInHub.Data.Settings;
 
 public sealed class SystemSettingsRecord
 {
+    [BsonExtraElements] public BsonDocument? ExtraElements { get; set; }
     [BsonId] public string Id { get; set; } = "venue";
     [BsonElement("settings_id")] public string SettingsId => BusinessIdentifier.Format("SET", Id);
     public long Revision { get; set; }
@@ -49,6 +51,7 @@ public sealed class SystemSettingsPersistence(IMongoDbContext context)
         }
         else
         {
+            record.ExtraElements = prior?.ExtraElements;
             var result = await Records.ReplaceOneAsync(x => x.Id == "venue" && x.Revision == expectedRevision, record, cancellationToken: ct);
             if (result.ModifiedCount != 1) { throw new InvalidOperationException("Settings changed. Reload before saving."); }
         }

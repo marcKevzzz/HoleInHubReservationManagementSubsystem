@@ -1307,14 +1307,24 @@ details.booking-cancellation > form {
 }
 
 .booking-status-page .booking-cancel-confirmation { padding: 0; border: 0; background: none; }
-.booking-status-page :is(.booking-detail-action, .booking-cancel-confirmation > summary) {
-    display: flex;
-    justify-content: center;
+.booking-status-page .button.booking-detail-action {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 10px;
     width: 100%;
+    height: auto;
     min-height: 46px;
     margin: 0;
     padding: 10px 14px;
+    font: 400 .75rem/1.5 var(--display);
+    letter-spacing: .06em;
+    text-transform: none;
+    white-space: normal;
 }
+.booking-status-page .booking-detail-action :is(.button-icon, svg) { width: 18px; height: 18px }
+.booking-with-icon { display: flex; align-items: center; gap: 6px }
+.booking-with-icon .staff-icon { width: 16px; height: 16px; flex: none; color: var(--color-green) }
 .booking-cancel-confirmation > summary::after { display: none; }
 .booking-status-page .booking-danger {
     background: var(--color-error);
@@ -1325,8 +1335,93 @@ details.booking-cancellation > form {
     background: var(--color-paper);
     color: var(--color-error);
 }
+.booking-status-page .booking-detail-action.booking-danger:is(:hover, :focus-visible) {
+    background: color-mix(in srgb, var(--color-error) 88%, var(--color-ink));
+    color: var(--color-paper);
+}
 
 .booking-cancel-dialog .logout-actions .button-tertiary { border: 0; box-shadow: none; }
+.booking-status-sidebar[data-status] .booking-current-status { color:var(--reservation-status-color,var(--color-green)) }
+.booking-status-page .booking-status-sidebar{border:0;background:transparent}
+.booking-status-page .booking-status-sidebar h2{color:var(--reservation-status-color,var(--color-green));text-transform:uppercase}
+.booking-status-page .booking-current-status{text-transform:uppercase}
+.booking-status-main .booking-facts .booking-total-fact{display:grid;align-content:start;gap:6px}
+.booking-status-main .booking-facts .booking-total-amount{font-family:var(--body);font-size:24px;font-weight:600;line-height:1.5;margin:0;color:var(--color-green);font-variant-numeric:tabular-nums}
+.booking-history-disclosure>summary{display:flex;align-items:center;justify-content:flex-start;gap:12px;list-style:none;min-height:44px;padding:0}
+.booking-history-disclosure>summary::-webkit-details-marker{display:none}
+.booking-history-disclosure>summary h2{margin:0}
+.booking-history-disclosure>summary:focus-visible{outline:2px solid var(--color-green);outline-offset:4px}
+.booking-history-toggle{display:block;position:relative;width:24px;height:24px;color:var(--color-green)}
+.booking-history-toggle::before,.booking-history-toggle::after{content:'';position:absolute;background:currentColor;left:5px;top:11px;width:14px;height:2px}
+.booking-history-toggle::after{transform:rotate(90deg)}
+.booking-history-disclosure[open] .booking-history-toggle::after{transform:rotate(0)}
+@media (prefers-reduced-motion: no-preference) {
+  .booking-history-toggle::after { transition: transform .2s ease }
+  .booking-history-disclosure[open] .review-history {
+    animation: booking-history-reveal .28s ease-out;
+  }
+  @keyframes booking-history-reveal {
+    from { opacity: 0; clip-path: inset(0 0 20% 0) }
+    to { opacity: 1; clip-path: inset(0) }
+  }
+  @supports (interpolate-size: allow-keywords) and selector(details::details-content) {
+    .booking-history-disclosure::details-content {
+      block-size: 0;
+      overflow: clip;
+      interpolate-size: allow-keywords;
+      transition: block-size .2s ease-in, content-visibility .2s allow-discrete;
+    }
+    .booking-history-disclosure[open]::details-content {
+      block-size: auto;
+      transition-duration: .3s;
+      transition-timing-function: cubic-bezier(.16, 1, .3, 1);
+    }
+    .booking-history-disclosure[open] .review-history { animation: none }
+  }
+}
+.booking-status-page .booking-history{position:relative;margin-top:24px;padding-left:28px}
+.booking-status-page .booking-history::before{content:'';position:absolute;left:5px;top:8px;bottom:8px;width:2px;background:var(--color-green)}
+.booking-status-page .booking-history li{position:relative;display:flex;flex-direction:column-reverse;align-items:flex-start;gap:8px;padding:0 0 32px;border:0}
+.booking-status-page .booking-history li:last-child{padding-bottom:0}
+.booking-status-page .booking-history li::before{content:'';position:absolute;left:-28px;top:4px;width:12px;height:12px;border-radius:50%;background:var(--color-green);box-shadow:0 0 0 4px var(--color-paper)}
+.booking-status-page .booking-history time{color:var(--color-green)}
+.booking-status-page .booking-history strong{font-weight:600;color:var(--color-green)}
+:is(.booking-status-sidebar,.account-reservation):is([data-status="Cancelled"],[data-status="Rejected"],[data-status="No-show"]) { --reservation-status-color:var(--color-error) }
+:is(.booking-status-sidebar,.account-reservation):is([data-status="Pending"],[data-status="Expired"]) { --reservation-status-color:var(--color-chart-pending) }
+:is(.booking-status-sidebar,.account-reservation):is([data-status="Completed"],[data-status="Checked-In"]) { --reservation-status-color:var(--color-chart-arrived) }
+@media(max-width:700px){.booking-status-layout > .booking-status-sidebar{grid-row:1}.booking-status-layout > .booking-status-main{grid-row:2}}
+
+.family-learner-detail { display:grid; gap:10px; padding-block:16px; border-top:1px solid var(--color-line); overflow-wrap:anywhere }
+.family-learner-detail :is(header span, dt), .booking-detail-section .learner-session-label { font-size:.75rem; color:var(--color-muted) }
+.family-learner-detail header h3 { margin:6px 0 0; color:var(--color-green); font-size:1.125rem; font-weight:600 }
+.family-learner-detail p { margin:0 }
+.learner-guardian-details { display:flex; align-items:baseline; flex-wrap:wrap; gap:12px 32px }
+.learner-guardian-details dl { margin:0 }
+.learner-guardian-details dd { margin:6px 0 0 }
+.learner-session-dates {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  row-gap: 16px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.learner-session-dates li { display:grid; align-content:start; gap:6px; padding-inline:12px }
+.learner-session-dates li:nth-child(even) { border-inline-start:1px solid var(--color-line) }
+.learner-session-dates li:nth-child(odd) { padding-inline-start:0 }
+.learner-session-dates time { display:grid; gap:6px; font-variant-numeric:tabular-nums }
+.learner-session-dates time span { display:flex; align-items:flex-start; gap:6px }
+.learner-session-dates .staff-icon { width:16px; height:16px; flex:none; margin-top:2px; color:var(--color-green) }
+.learner-session-date { color:var(--color-green); font-weight:600 }
+.learner-session-state { color:var(--color-muted); font-size:.8rem }
+@media (min-width: 850px) {
+  .learner-session-dates { grid-template-columns:repeat(4, minmax(0, 1fr)) }
+  .learner-session-dates li:nth-child(n) { padding-inline:12px; border-inline-start:1px solid var(--color-line) }
+  .learner-session-dates li:nth-child(4n + 1) { padding-inline-start:0; border-inline-start:0 }
+}
+.booking-reason{display:grid;gap:6px;margin-block:16px;color:var(--color-green)} .booking-reason textarea{padding:10px;border:1px solid var(--color-line);font:inherit;resize:vertical}
+
+.booking-history-disclosure .history-count{margin-left:auto;color:var(--color-muted)}
 .booking-confirmation .booking-status-heading { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem 1rem; }
 .booking-confirmation .booking-status-heading h1 { margin:0; font-size:clamp(2rem,4.5vw,3.35rem); }
 .booking-confirmation .booking-status-heading p:last-child { flex-basis:100%; margin:0; font-size:.875rem; color:var(--color-muted); }
