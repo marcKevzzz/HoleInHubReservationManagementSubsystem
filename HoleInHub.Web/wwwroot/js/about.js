@@ -6,8 +6,72 @@
     const track = viewport.querySelector('.about-stories');
     const panels = [...track.children];
 
+    gsap.matchMedia().add('(prefers-reduced-motion: no-preference)', () => {
+        function reveal(target) {
+            if (target.tagName === 'IMG') {
+                if (target.closest('.about-panel-inset')) {
+                    return gsap.fromTo(target, { scale: .78 }, {
+                        scale: 1, duration: .95, ease: 'power2.in', paused: true,
+                    });
+                }
+                return gsap.fromTo(target, { opacity: .45, clipPath: 'inset(0 8% 0 0)' }, {
+                    opacity: 1, clipPath: 'inset(0 0% 0 0)', duration: .85, ease: 'power3.out', paused: true,
+                });
+            }
+            const words = target.querySelectorAll('.split-word');
+            if (words.length) {
+                return gsap.fromTo(words, { yPercent: 110 }, {
+                    yPercent: 0, duration: .68, stagger: { amount: Math.min(.48, words.length * .055) },
+                    ease: 'power3.out', paused: true,
+                });
+            }
+            return gsap.fromTo(target, { opacity: .2, y: 14 }, {
+                opacity: 1, y: 0, duration: .65, ease: 'power2.out', paused: true,
+            });
+        }
+        const intro = panels[0];
+        const entrance = gsap.timeline({ paused: true });
+        for (const [selector, at] of [['img', 0], ['h1', .12], ['p', .28]]) {
+            entrance.add(reveal(intro.querySelector(selector)).paused(false), at);
+        }
+        let active = true;
+        window.afterPageArrival(() => { if (active) entrance.play(); });
+
+        const reveals = new Map();
+        const observer = new IntersectionObserver(entries => {
+            for (const { target, isIntersecting, intersectionRatio } of entries) {
+                if (!isIntersecting || intersectionRatio < .12) continue;
+                observer.unobserve(target);
+                reveals.get(target).play();
+            }
+        }, { threshold: .12 });
+
+        for (const panel of panels.slice(1)) {
+            for (const target of panel.querySelectorAll('.about-panel-inset img,h2,p,.about-ending a')) {
+                reveals.set(target, reveal(target));
+                observer.observe(target);
+            }
+        }
+        const showFocused = event => reveals.get(event.target)?.progress(1);
+        viewport.addEventListener('focusin', showFocused);
+        return () => {
+            active = false;
+            observer.disconnect();
+            viewport.removeEventListener('focusin', showFocused);
+        };
+    });
+
     gsap.matchMedia().add('(min-width: 801px) and (min-height: 600px) and (prefers-reduced-motion: no-preference)', () => {
         viewport.classList.add('about-scroll-active');
+        const frames = [];
+        for (const panel of panels.filter(panel => !panel.matches('.about-panel-inset,.about-panel-full'))) {
+            const image = panel.querySelector(':scope > img');
+            const frame = document.createElement('div');
+            frame.className = 'about-parallax-frame';
+            image.before(frame);
+            frame.append(image);
+            frames.push(frame);
+        }
         const distance = () => track.scrollWidth - viewport.clientWidth;
         const story = gsap.timeline({
             defaults: { ease: 'none' },
@@ -23,26 +87,17 @@
         });
 
         story.to(track, { x: () => -distance(), duration: panels.length - 1 }, 0);
-        panels.slice(1).forEach((panel, index) => {
-            const heading = panel.querySelector('h2');
-            const description = panel.querySelector('.about-panel-copy p');
-            const support = panel.querySelector('.about-support-photo');
-            if (support) {
-                const primary = panel.querySelector(':scope > img');
-                const openFrame = 'inset(0% 0% 0% 0%)';
-                story
-                    .fromTo(primary, { xPercent: -9, clipPath: 'inset(0% 32% 0% 9%)' },
-                        { xPercent: 0, clipPath: openFrame, duration: 1 }, index)
-                    .fromTo(heading, { x: 28 }, { x: 0, duration: 0.72, ease: 'power2.out' }, index + 0.16)
-                    .fromTo(description, { x: 16 }, { x: 0, duration: 0.64, ease: 'power2.out' }, index + 0.3)
-                    .fromTo(support, { xPercent: -15, clipPath: 'inset(0% 46% 0% 15%)' },
-                        { xPercent: 0, clipPath: openFrame, duration: 0.72 }, index + 0.28);
-                return;
+        panels.forEach((panel, index) => {
+            const start = Math.max(0, index - 1);
+            const end = Math.min(panels.length - 1, index + 1);
+            for (const image of panel.querySelectorAll('img')) {
+                const drift = image.classList.contains('about-support-photo') ? 32 : 15;
+                if (image.closest('.about-parallax-frame,.about-panel-full')) gsap.set(image, { scale: 1.32 });
+                story.fromTo(image, { xPercent: index === 0 ? 0 : -drift }, {
+                    xPercent: index === panels.length - 1 ? 0 : drift,
+                    duration: end - start, ease: 'none',
+                }, start);
             }
-            story
-                .fromTo(panel.querySelector('img'), { scale: 1.08, xPercent: 2 }, { scale: 1, xPercent: 0, duration: 1 }, index)
-                .fromTo(heading, { y: 32, opacity: 0.25 }, { y: 0, opacity: 1, duration: 0.55, ease: 'power3.out' }, index + 0.25)
-                .fromTo(description, { y: 16, opacity: 0.25 }, { y: 0, opacity: 1, duration: 0.5, ease: 'power3.out' }, index + 0.45);
         });
 
         function revealFocusedPanel(event) {
@@ -65,6 +120,7 @@
         return () => {
             viewport.classList.remove('about-scroll-active');
             track.style.removeProperty('transform');
+            for (const frame of frames) frame.replaceWith(frame.firstElementChild);
             viewport.removeEventListener('focusin', revealFocusedPanel);
             viewport.removeEventListener('load', refreshAfterImageLoad, true);
         };

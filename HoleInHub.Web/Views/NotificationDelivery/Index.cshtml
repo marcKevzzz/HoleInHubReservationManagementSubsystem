@@ -8,6 +8,8 @@
 }
 <section class="staff-workspace people-page notification-delivery">
     <header class="staff-workspace-heading"><h1>@T("Notifications")</h1></header>
+    @{ var reminders = ViewData["AttendanceReminders"] as IReadOnlyList<AttendanceReminder> ?? []; }
+    <partial name="_AttendanceReminders" model="reminders" />
     @if (Model.Items.Any(item => item.Unread))
     {
         <form asp-action="MarkVisibleRead" method="post" data-read-visible hidden></form>

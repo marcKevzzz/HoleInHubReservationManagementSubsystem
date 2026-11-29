@@ -10,10 +10,32 @@
         track.scrollBy({ left: track.clientWidth * Number(button.dataset.galleryDirection),
             behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
     });
+    if (window.gsap) gsap.matchMedia().add('(prefers-reduced-motion: no-preference)', () => {
+        const heading = page.querySelector('h1');
+        const words = heading.querySelectorAll('.split-word');
+        const intro = gsap.from(words.length ? words : heading, { yPercent: 110, duration: .65,
+            stagger: .045, ease: 'power3.out', paused: true });
+        window.afterPageArrival(() => { if (intro.parent) intro.play(); });
+    });
+
+    function mountRows() {
+        if (!window.gsap || !window.ScrollTrigger) return;
+        const media = gsap.matchMedia();
+        media.add('(prefers-reduced-motion: no-preference)', () => {
+            for (const row of catalog.querySelectorAll('.service-entry')) {
+                const timeline = gsap.timeline({ paused: true, defaults: { ease: 'power3.out' } })
+                    .from(row.querySelector('.service-gallery'), { clipPath: 'inset(8% 0 0 0)', opacity: .35, duration: .55 })
+                    .from(row.querySelector('.service-entry-copy').children, { y: 14, opacity: 0, stagger: .045, duration: .42 }, .08);
+                ScrollTrigger.create({ trigger: row, start: 'top 92%', once: true,
+                    onEnter: () => window.afterPageArrival(() => { if (timeline.parent) timeline.play(); }) });
+            }
+        });
+        return () => media.revert();
+    }
     let refreshing = false;
     let lastHtml = null;
     let disposeButtons = () => {};
-    let disposeMotion = window.HoleInHubMotion?.mount(catalog);
+    let disposeMotion = mountRows();
     async function refresh() {
         if (document.hidden || refreshing || catalog.contains(document.activeElement)) return;
         refreshing = true;
@@ -30,7 +52,7 @@
                 catalog.innerHTML = html;
                 lastHtml = html;
                 disposeButtons = window.HoleInHubButtons?.mount(catalog) || (() => {});
-                disposeMotion = window.HoleInHubMotion?.mount(catalog);
+                disposeMotion = mountRows();
                 window.ScrollTrigger?.refresh();
             }
             status.textContent = '';

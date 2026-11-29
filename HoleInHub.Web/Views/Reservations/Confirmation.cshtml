@@ -1,20 +1,24 @@
 @using HoleInHub.Business.Reservations
 @using HoleInHubReservationManagementSubsystem.ViewModels
 @model ReservationDto
+@inject TimeProvider Clock
 @{
 	Layout = "_VerificationLayout";
-	ViewData["Title"] = "Reservation request received";
+	ViewData["Title"] = "Your reservation";
+	var now = Clock.GetUtcNow().UtcDateTime;
 	var token = ViewData["AccessToken"] as string;
 	var start = TimeZoneInfo.ConvertTimeFromUtc(Model.StartUtc, ReservationRules.Manila);
 	var end = TimeZoneInfo.ConvertTimeFromUtc(Model.EndUtc, ReservationRules.Manila);
 	var pending = Model.Status == "Pending";
+	var overdue = ReservationService.IsReviewOverdue(Model, now) && Model.PackageId == null && Model.ClassSessionId == null;
 	var wholeShop = Model.Service == "WholeShop";
 	var canDeposit = pending && wholeShop && Model.DepositAmount.HasValue &&
-		Model.ReviewDeadlineUtc > DateTime.UtcNow && ViewData["DemoPayments"] is true;
+		Model.ReviewDeadlineUtc > now && ViewData["DemoPayments"] is true;
 }
 <div class="booking-status-page booking-confirmation">
 	<header class="booking-status-heading">
-		<h1>@(Model.Status == "Confirmed" ? "RESERVATION CONFIRMED" : "REQUEST RECEIVED")</h1>
+		<h1>@T("Your reservation")</h1>
+		<p class="receipt-state" data-state="@Model.Status">@(overdue ? T("Pending � Overdue") : T(Model.Status))</p>
 		<p>@T("Reservation ID") <strong class="booking-reference">@Model.Reference</strong></p>
 	</header>
 	<section class="booking-receipt" aria-labelledby="receipt-selection">
@@ -41,10 +45,14 @@
                 @if (Model.RentalTotal is decimal rentalTotal)
                 { <div><dt>@T("Remaining balance")</dt><dd>₱@((rentalTotal - deposit).ToString("N2"))</dd></div> }
 			}
-			@if (Model.ClassSessionId is null && !wholeShop && ReservationLabels.IndicativeRate(Model.Service) is string rate)
-			{
-				<div><dt>Indicative rate</dt><dd>@rate</dd></div>
-			}
+            @if (!string.IsNullOrWhiteSpace(Model.FirstName) || !string.IsNullOrWhiteSpace(Model.LastName))
+            {
+                <div><dt>@T("Booking contact")</dt><dd>@Model.FirstName @Model.LastName</dd></div>
+            }
+            @if (!string.IsNullOrWhiteSpace(Model.Phone))
+            {
+                <div><dt>@T("Phone")</dt><dd>@Model.Phone</dd></div>
+            }
 		</dl>
         <partial name="_FamilyLearners" model="Model" />
         @if (ViewData["SharedClassesEnabled"] is true && Model.PackageId == null && Model.ClassSessionId != null && (Model.Status is "Pending" or "Confirmed" or "Checked-In" or "Completed"))
@@ -66,14 +74,18 @@
         }
 		<div class="booking-receipt-next">
 			<div class="booking-receipt-status-copy">
-				<h2 id="receipt-status">Reservation status</h2>
+
 				@if (Model.CoachName != null) { <p>@T("Assigned coach"): @Model.CoachName</p> }
-                <p class="booking-current-status">@Model.Status</p>
+
 				@if (canDeposit)
 				{
 					<p>Complete your deposit to confirm your reservation.</p>
 					<a class="button" asp-action="Checkout" asp-route-id="@Model.Id" asp-route-token="@token">@T("Review deposit")</a>
 				}
+				else if (overdue)
+                {
+                    <p>@T("The bay hold has been released. Staff can still review this request before the session starts. Confirmation depends on availability.")</p>
+                }
 				else if (pending)
 				{
 					<p>@(wholeShop ? "Check the reservation for the latest deposit status." : "Your request is awaiting staff approval.")</p>
@@ -91,7 +103,7 @@
                             {
                                 <text>Your seats in every lesson are held for one hour while staff review your registration.</text>
                             }
-                            else if (Model.ReviewStartsUtc is { } begins && begins > DateTime.UtcNow)
+                            else if (Model.ReviewStartsUtc is { } begins && begins > now)
 							{
 								<text>Staff review begins @TimeZoneInfo.ConvertTimeFromUtc(begins, ReservationRules.Manila).ToString("ddd, d MMM, h:mm tt") Manila time. @(Model.ClassSessionId is null ? "Your selected bays are held until the review deadline." : "Your learner seats are held until the review deadline.")</text>
 							}

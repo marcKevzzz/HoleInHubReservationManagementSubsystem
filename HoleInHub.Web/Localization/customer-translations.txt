@@ -951,3 +951,5 @@ We couldn’t reach the account service to complete sign-in. Please try again in
 We couldn’t load the reservation data for your dashboard. Please try again in a moment.|대시보드에 표시할 예약 정보를 불러올 수 없습니다. 잠시 후 다시 시도해 주세요.
 Return to sign-in|로그인으로 돌아가기
 If this continues, share this reference with support.|문제가 계속되면 이 참조 번호를 고객 지원팀에 알려 주세요.
+Your reservation|예약 내역
+Booking contact|예약자

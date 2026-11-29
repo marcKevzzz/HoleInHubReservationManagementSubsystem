@@ -37,9 +37,10 @@
                         </fieldset>
                         <p class="attendance-note">Availability is checked when you approve.</p>
                         }
-                        <div class="auth-input-wrap change-decision-notes">
-                        <textarea id="change-decision-reason" name="reason" maxlength="500" rows="2" placeholder=" "></textarea>
-                        <label for="change-decision-reason">Decision notes (required to decline)</label></div>
+                        <div class="review-note-field">
+                            <label for="change-decision-reason">Decision notes (required to decline)</label>
+                            <textarea id="change-decision-reason" name="reason" maxlength="500" rows="3"></textarea>
+                        </div>
                         @if (canApprove)
                         {
                             <details class="review-action"><summary class="button">Approve change</summary>

@@ -1,9 +1,8 @@
 @model IReadOnlyList<HoleInHub.Business.Services.ServiceCatalogItem>
 @{ ViewData["Title"] = "Services and packages"; }
 <div class="page-content services-page" data-services-page data-refresh-url="@Url.Action("ServiceCatalog", "Home")">
-    <header class="services-heading">
-        <h1 data-venue-title>@T("MORE WAYS")<br />@T("TO PLAY")</h1>
-        <div data-motion="stagger"><p>@T("Find your next round, make time for a lesson, or bring the whole group.")</p></div>
+    <header class="gallery-heading">
+        <h1>@T("MORE WAYS TO PLAY")</h1>
     </header>
     <div class="services-update" role="status" aria-live="polite" data-services-status>@(ViewData["CatalogUnavailable"] is true ? T("Services are temporarily unavailable. We’ll try again shortly, or contact the venue for current offerings.") : null)</div>
     <section class="services-catalog" aria-label="Services and packages" data-services-catalog data-motion-scope>
