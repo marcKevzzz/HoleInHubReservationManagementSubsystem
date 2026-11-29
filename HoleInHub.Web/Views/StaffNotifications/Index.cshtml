@@ -6,12 +6,14 @@
     <header class="staff-workspace-heading"><h1>Notifications</h1>
     @if (User.IsInRole(StaffRoles.Admin)) { <a class="staff-hover-link" asp-controller="NotificationDelivery" asp-action="Index" asp-route-status="all">Email delivery</a> }
     </header>
+    @{ var reminders = ViewData["AttendanceReminders"] as IReadOnlyList<AttendanceReminder> ?? []; }
+    <partial name="_AttendanceReminders" model="reminders" />
     @if (Model.Items.Any(item => item.Unread)) { <form asp-action="MarkVisibleRead" method="post" data-read-visible hidden></form> }
-    @if (Model.Items.Count == 0)
+    @if (Model.Items.Count == 0 && reminders.Count == 0)
     {
         <partial name="_StaffEmptyState" model='("notifications", "You’re all caught up", "Reservation updates will appear here.", (string?)null, (string?)null)' />
     }
-    else
+    else if (Model.Items.Count > 0)
     {
         <ul class="staff-notification-list">
         @foreach (var item in Model.Items)

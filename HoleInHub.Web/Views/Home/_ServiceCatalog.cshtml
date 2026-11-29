@@ -6,7 +6,7 @@
 @foreach (var item in Model)
 {
     <article class="service-entry">
-        <div class="service-gallery" data-service-gallery data-motion="reveal">
+        <div class="service-gallery" data-service-gallery>
             <div class="service-gallery-track" tabindex="0" role="region" aria-label="@($"{item.Title} photos")">
                 @foreach (var path in item.Images.Length > 0 ? item.Images : new[] { item.ImagePath })
                 {
@@ -18,7 +18,7 @@
                 <div class="service-gallery-controls"><span>@item.Images.Length photos</span><div><button type="button" data-gallery-direction="-1" aria-label="@($"Previous photo of {item.Title}")"><partial name="_StaffIcon" model='"arrow-left"' /></button><button type="button" data-gallery-direction="1" aria-label="@($"Next photo of {item.Title}")"><partial name="_StaffIcon" model='"arrow-right"' /></button></div></div>
             }
         </div>
-        <div class="service-entry-copy" data-motion="reveal">
+        <div class="service-entry-copy">
             <h2>@T(item.Title)</h2>
             @if (item.MaxPax.HasValue) { <p class="service-entry-capacity">Up to @item.MaxPax guests</p> }
             <p class="service-entry-summary">@T(item.Summary)</p>

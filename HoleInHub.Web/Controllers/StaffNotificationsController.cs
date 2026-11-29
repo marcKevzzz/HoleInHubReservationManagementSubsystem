@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using HoleInHub.Business.Reservations;
 using HoleInHub.Business.Accounts;
 using HoleInHub.Web.Accounts;
 using Microsoft.AspNetCore.Authorization;
@@ -11,10 +12,11 @@ namespace HoleInHubReservationManagementSubsystem.Controllers;
 public sealed class StaffNotificationsController(NotificationDeliveryService notifications) : Controller
 {
     [HttpGet("")]
-    public async Task<IActionResult> Index(int page, CancellationToken ct)
+    public async Task<IActionResult> Index(int page, [FromServices] ReservationService reservations, CancellationToken ct)
     {
         var model = await notifications.ListAsync(User.FindFirstValue(ClaimTypes.NameIdentifier)!, null, page, ct, operational: true, compact: User.IsInRole(StaffRoles.Admin));
         ViewData["NotificationUnread"] = model.Unread;
+        ViewData["AttendanceReminders"] = await reservations.AttendanceRemindersAsync(ct);
         return View(model);
     }
 

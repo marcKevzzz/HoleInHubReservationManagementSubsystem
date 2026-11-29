@@ -11,11 +11,12 @@ Reviewed against the working tree on 2026-11-04, including uncommitted feature w
 | Customer account | My Reservations, profile/contact editing and transactions navigation | Transactions show owned whole-shop demo payment state/history, not a financial ledger or receipts |
 | Guest booking | Protected draft, email code, availability recheck, atomic Pending submission and secure status link | Drafts hold no capacity; references alone grant no access |
 | Account booking | Verified accounts submit directly; profile contact defaults with legacy reservation fallback | Booking contact edits do not update the saved profile |
-| Allocation | Multi-bay and whole-shop booking, schedule blocks, persisted guards and idempotency | No separate allocation collection or named-coach scheduling model |
-| Staff review | Queue decisions, attendance, manual no-show, attendance corrections and guarded Regular/VIP extensions | Extensions exclude coaching/whole-shop and do not process additional payments |
+| Allocation | Multi-bay and whole-shop booking, schedule blocks, persisted guards and idempotency | Allocations are stored with the booking |
+| Coach scheduling | Staff manage named coaches, individual weekly hours and date exceptions in Manila time. When scheduling is enabled, Philippine Coach and KPGA Pro bookings require an eligible coach and a bay for the full session. | Verified locally with different shifts and a day off. Venue activation awaits the actual roster, availability, future booking assignments and confirmation of the scheduling setting. |
+| Staff review | Queue decisions, attendance, manual and automatic no-show, attendance corrections and guarded Regular/VIP extensions | Extensions exclude coaching/whole-shop and do not process additional payments |
 | Notifications | Durable SMTP outbox, verification, booking events, Pending alerts and expiry, 15-minute reminders for eligible confirmed bookings, admin delivery tracking and retry | Delivery status records SMTP acceptance. Retrying after an interrupted send can duplicate email. |
 | Whole-shop checkout | Explicitly enabled Development/Demo simulation and 50% demonstration deposit | No real collection, authenticated live POS exchange or production payment confirmation |
-| Reports/inquiries | Public contact information | No operational reporting dashboard or predefined-answer chatbot |
+| Reports/inquiries | Staff operational dashboard at `/staff/dashboard`, management reports with CSV and Excel exports at `/manager/reports`, and public contact information | Public inquiries use the published contact channels. |
 
 ## Booking rules currently enforced
 
@@ -76,7 +77,7 @@ This slice handles proposed changes before arrival. Whole-shop/coaching changes 
 
 ## Attendance and extensions — 15 November 2026
 
-Staff may mark an unattended Confirmed booking No-show after follow-up at the earlier of one hour after start or scheduled end. Reasons and confirmation are required. Attendance corrections preserve before/after actual times and status, rechecking capacity atomically when restoring an active booking. Regular/VIP sessions can be extended in 30-minute increments while ongoing, within operating hours and subject to all booked bays remaining available. Extra charges remain venue/POS-managed; the customer page identifies the original quote.
+Staff may mark an unattended Confirmed booking No-show after follow-up at the earlier of one hour after start or scheduled end. Manual decisions require a reason and follow-up confirmation. During the hour after scheduled end, Staff Notifications links to each eligible booking and displays its Manila deadline. After that hour the background worker also marks eligible unattended bookings No-show, with System as the actor. It catches up on earlier ended bookings, skips pending changes and cancellations, and excludes shared classes. Attendance corrections preserve before/after actual times and status, rechecking capacity atomically when restoring an active booking. Regular/VIP sessions can be extended in 30-minute increments while ongoing, within operating hours and subject to all booked bays remaining available. Extra charges remain venue/POS-managed; the customer page identifies the original quote.
 
 Migration 020 adds optional audit snapshots and event types. It must run explicitly before these actions become available. Existing check-in/checkout command hashes remain replayable. See the [implementation plan and verification record](plans/2026-11-15-attendance-and-extensions.md).
 

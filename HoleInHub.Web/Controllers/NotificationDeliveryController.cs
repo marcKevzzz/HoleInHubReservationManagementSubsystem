@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using HoleInHub.Business.Reservations;
 using HoleInHub.Business.Accounts;
 using HoleInHub.Web.Accounts;
 using HoleInHubReservationManagementSubsystem.Localization;
@@ -14,10 +15,11 @@ namespace HoleInHubReservationManagementSubsystem.Controllers;
 public sealed class NotificationDeliveryController(NotificationDeliveryService delivery) : Controller
 {
     [HttpGet("")]
-    public async Task<IActionResult> Index(string? status, int page, CancellationToken ct)
+    public async Task<IActionResult> Index(string? status, int page, [FromServices] ReservationService reservations, CancellationToken ct)
     {
         var model = await delivery.ListAsync(User.FindFirstValue(ClaimTypes.NameIdentifier)!, status, page, ct);
         ViewData["NotificationUnread"] = model.Unread;
+        ViewData["AttendanceReminders"] = await reservations.AttendanceRemindersAsync(ct);
         return View(model);
     }
 

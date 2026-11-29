@@ -1,0 +1,27 @@
+@using HoleInHub.Business.Reservations
+@model IEnumerable<(DateTime StartUtc, string? State)>
+@{
+    var sessions = Model.ToArray();
+}
+@if (sessions.Length > 0)
+{
+    <div>
+        <p class="learner-session-label">@T("Session schedule")</p>
+        <ul class="learner-session-dates" aria-label="@T("Session schedule")">
+            @foreach (var session in sessions)
+            {
+                var local = DashboardMetrics.Local(session.StartUtc);
+                <li>
+                    <time datetime="@session.StartUtc.ToString("O")">
+                        <span class="learner-session-date"><partial name="_StaffIcon" model="@("calendar")" />@local.ToString("ddd, d MMM yyyy")</span>
+                        <span><partial name="_StaffIcon" model="@("clock")" />@local.ToString("h:mm tt")</span>
+                    </time>
+                    @if (session.State is not null)
+                    {
+                        <span class="learner-session-state">@T(session.State)</span>
+                    }
+                </li>
+            }
+        </ul>
+    </div>
+}

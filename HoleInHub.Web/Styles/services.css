@@ -1,33 +1,9 @@
 .page-content.services-page {
   max-width: 1280px;
   margin-inline: auto;
+  padding-top: clamp(100px, 7vw, 120px);
   padding-bottom: 100px;
 }
-
-.services-heading {
-  display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-  gap: clamp(24px, 5vw, 64px);
-  align-items: end;
-  margin-bottom: 48px;
-}
-
-  .services-heading h1 {
-    font-size: clamp(48px, 7vw, 88px);
-    line-height: 1.05;
-    letter-spacing: -0.02em;
-    margin: 0;
-  }
-
-  .services-heading > div {
-    max-width: 56ch;
-  }
-
-    .services-heading > div > p:first-child {
-      font-size: 20px;
-      line-height: 1.6;
-      margin-bottom: 20px;
-    }
 
 .services-update,
 .service-entry-details {
@@ -47,8 +23,8 @@
   display: grid;
   grid-template-columns: minmax(0, 1.1fr) minmax(320px, .9fr);
   gap: clamp(32px, 5vw, 72px);
-  padding: clamp(48px, 6vw, 80px) 0;
-  border-bottom: 1px solid var(--color-line);
+  padding: clamp(28px, 4vw, 52px) 0;
+
   align-items: center;
 }
 
@@ -75,13 +51,14 @@
 .service-entry-summary {
   max-width: 52ch;
   margin-bottom: 24px;
-  font-size: clamp(17px, 1.3vw, 19px);
+  font-size: clamp(16px, 1.2vw, 18px);
   line-height: 1.65;
 }
 
 .service-entry-rate {
-  font-size: clamp(24px, 2vw, 27px);
+  font-size: clamp(20px, 1.65vw, 24px);
   color: var(--color-green);
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
   line-height: 1.4;
   margin-bottom: 16px;
@@ -90,7 +67,7 @@
   .service-entry-rate span {
     display: block;
     color: var(--color-muted);
-    font-size: 11px;
+    font-size: .8125rem;
     margin-top: 4px;
   }
 
@@ -98,7 +75,7 @@
   white-space: pre-line;
   font-size: 0.95rem;
   line-height: 1.8;
-  max-width: 60ch;
+  max-width: 52ch;
   margin-bottom: 24px;
 }
 
@@ -195,10 +172,6 @@
   }
 
 @media (min-width: 761px) and (max-width: 1000px) {
-  .services-heading {
-    gap: 28px;
-  }
-
   .service-entry {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 28px;
@@ -216,26 +189,7 @@
 
 @media (max-width: 760px) {
   .page-content.services-page {
-    padding: 125px 20px 64px;
-  }
-
-  .services-heading {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 18px;
-    align-items: start;
-    margin-bottom: 30px;
-  }
-
-  .services-heading h1 {
-    max-width: 12ch;
-    font-size: clamp(38px, 10vw, 58px);
-    line-height: 1.02;
-  }
-
-  .services-heading > div > p:first-child {
-    margin-bottom: 12px;
-    font-size: 17px;
-    line-height: 1.55;
+    padding: 100px 20px 64px;
   }
 
   .services-update {
@@ -308,7 +262,7 @@
     gap: 16px;
     margin-top: 40px;
     padding-top: 28px;
-    border-top: 1px solid var(--color-line);
+
   }
 
   .services-contact h2 {

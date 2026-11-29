@@ -46,16 +46,16 @@
 .attendance-help .staff-icon {width:14px;height:14px}
 .staff-shell :is(.staff-workspace,dialog) .schedule-change-review .button.review-danger {background:var(--color-error);border:0;color:var(--color-paper)}
 .staff-shell :is(.staff-workspace,dialog) .schedule-change-review .button.review-danger:is(:hover,:focus-visible):not(:disabled) {background:var(--color-ink);color:var(--color-paper)}
-.staff-shell .schedule-change-review .change-decision-notes {position:relative;margin-top:4px}
-.staff-shell .schedule-change-review .change-decision-notes textarea {display:block;min-height:100px;padding:30px 0 8px;margin:0}
-.staff-shell .schedule-change-review .change-decision-notes label {
-    position:absolute;inset:0 auto auto 0;margin:0;transform:translateY(32px);
-    transform-origin:left top;font-size:.85rem;line-height:1.5;color:var(--color-muted);font-weight:400;pointer-events:none;
+.staff-shell .review-confirmation .review-facts {gap:0;align-items:stretch}
+.staff-shell .review-confirmation .review-facts :is(dt,dd) {margin:0;padding-block:10px}
+.staff-shell .review-note-field {display:grid;gap:6px;min-width:0}
+.staff-shell .review-note-field label {margin:0;font:400 .8rem/1.5 var(--body)}
+.staff-shell .review-note-field textarea {
+    display:block;width:100%;min-width:0;margin:0;padding:4px 0 8px;resize:vertical;
+    border:0;border-bottom:1px solid var(--color-control-line);border-radius:0;
+    background:transparent;color:var(--color-ink);font:400 .875rem/1.5 var(--body);
 }
-.staff-shell .schedule-change-review .change-decision-notes:focus-within label,
-.staff-shell .schedule-change-review .change-decision-notes textarea:not(:placeholder-shown) + label {
-    transform:translateY(4px);font-size:.72rem;
-}
+.staff-shell .review-note-field textarea:focus-visible {outline:2px solid var(--color-green);outline-offset:2px}
 .staff-shell :is(.logout-close,.dashboard-close,.dialog-close,.service-viewer-close,
     .staff-icon-button,[data-close-search],[data-row-merge-close],[data-activity-close]) {border-radius:0}
 .staff-shell .staff-side-panel > header .staff-icon-button,
@@ -65,7 +65,6 @@
 .staff-shell .customer-row-merge .merge-field-options,
 .staff-shell .staff-workspace .customer-row-merge .merge-field-options label {border-radius:0}
 @media(prefers-reduced-motion:no-preference) {
-    .schedule-change-review .change-decision-notes label {transition:transform .2s var(--ease),font-size .2s var(--ease)}
 }
 .staff-shell :is(.staff-view-row,.review-request,.customer-directory-item,.activity-row[data-activity-row]):is(:hover,:focus-within),
 .staff-shell .content-table tr[data-index]:is(:hover,:focus-within) {
