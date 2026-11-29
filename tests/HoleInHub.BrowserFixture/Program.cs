@@ -52,8 +52,15 @@ try
         LastName = "Manager"
     };
     var accounts = new AccountService(new AccountPersistence(context), TimeProvider.System);
-    var consentCustomer = new AccountUser { Email = "customer@browser.example.test", NormalizedEmail = "CUSTOMER@BROWSER.EXAMPLE.TEST",
-        FirstName = "Ana", LastName = "Cruz", Phone = "09175550123", EmailConfirmed = true };
+    var consentCustomer = new AccountUser
+    {
+        Email = "customer@browser.example.test",
+        NormalizedEmail = "CUSTOMER@BROWSER.EXAMPLE.TEST",
+        FirstName = "Ana",
+        LastName = "Cruz",
+        Phone = "09175550123",
+        EmailConfirmed = true
+    };
     var password = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
     consentCustomer.PasswordHash = new PasswordHasher<AccountUser>().HashPassword(consentCustomer, password);
     if (!await accounts.CreateAsync(consentCustomer.ToDetails(), default)) { throw new InvalidOperationException("Could not seed browser customer."); }
@@ -61,8 +68,14 @@ try
     string[] permissions = [HoleInHub.Business.Services.IntegrationAccess.ReadCustomerProfile];
     var ordering = await integrations.IssueAsync("Ordering", 30, permissions, default);
     var other = await integrations.IssueAsync("POS", 30, permissions, default);
-    await File.WriteAllTextAsync(Path.Combine(directory.FullName, "consent.json"), System.Text.Json.JsonSerializer.Serialize(new {
-        consentCustomer.Email, password, ordering, other, accountId = HoleInHub.Business.BusinessIds.Account(consentCustomer.Id) }));
+    await File.WriteAllTextAsync(Path.Combine(directory.FullName, "consent.json"), System.Text.Json.JsonSerializer.Serialize(new
+    {
+        consentCustomer.Email,
+        password,
+        ordering,
+        other,
+        accountId = HoleInHub.Business.BusinessIds.Account(consentCustomer.Id)
+    }));
     var access = new StaffPinAccess { Pepper = pepper };
     var hashed = new PasswordHasher<AccountUser>().HashPassword(account, access.PinInput(account, pin));
     var pins = new StaffPinService(new StaffPinPersistence(context), TimeProvider.System);
@@ -73,11 +86,21 @@ try
     var store = new ReservationPersistence(context);
     if (Environment.GetEnvironmentVariable("HIH_BROWSER_EXPIRY") == "1")
     {
-        var admin = new AccountUser { Email = "admin@browser.example.test", NormalizedEmail = "ADMIN@BROWSER.EXAMPLE.TEST",
-            EmailConfirmed = true, Roles = [StaffRoles.Admin] };
+        var admin = new AccountUser
+        {
+            Email = "admin@browser.example.test",
+            NormalizedEmail = "ADMIN@BROWSER.EXAMPLE.TEST",
+            EmailConfirmed = true,
+            Roles = [StaffRoles.Admin]
+        };
         admin.PasswordHash = new PasswordHasher<AccountUser>().HashPassword(admin, password);
-        var staff = new AccountUser { Email = "staff@browser.example.test", NormalizedEmail = "STAFF@BROWSER.EXAMPLE.TEST",
-            EmailConfirmed = true, Roles = [StaffRoles.Staff] };
+        var staff = new AccountUser
+        {
+            Email = "staff@browser.example.test",
+            NormalizedEmail = "STAFF@BROWSER.EXAMPLE.TEST",
+            EmailConfirmed = true,
+            Roles = [StaffRoles.Staff]
+        };
         var staffPin = (int.Parse(pin) + 1).ToString("D6")[^6..];
         var staffHash = new PasswordHasher<AccountUser>().HashPassword(staff, access.PinInput(staff, staffPin));
         if (!await accounts.CreateAsync(admin.ToDetails(), default) || !await accounts.CreateAsync(staff.ToDetails(), default)

@@ -1,6 +1,6 @@
 using System.Security.Claims;
-using HoleInHub.Business.Reservations;
 using HoleInHub.Business.Accounts;
+using HoleInHub.Business.Reservations;
 using HoleInHub.Web.Accounts;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;

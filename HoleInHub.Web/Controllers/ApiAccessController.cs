@@ -1,16 +1,16 @@
-using HoleInHub.Business.Services;
-using HoleInHub.Business.Accounts;
-using HoleInHub.Web.Accounts;
-using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Mvc;
+using System.ComponentModel.DataAnnotations;
 using System.Diagnostics;
 using System.Security.Claims;
-using Microsoft.Extensions.Caching.Memory;
-using System.ComponentModel.DataAnnotations;
+using HoleInHub.Business.Accounts;
 using HoleInHub.Business.Customers;
 using HoleInHub.Business.Reservations;
+using HoleInHub.Business.Services;
+using HoleInHub.Web.Accounts;
 using HoleInHub.Web.ViewModels;
 using HoleInHubReservationManagementSubsystem.ViewModels;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace HoleInHubReservationManagementSubsystem.Controllers;
 
@@ -22,7 +22,7 @@ public sealed class ApiAccessController(IntegrationAccess access, StaffPinAccess
     [HttpGet("keys")]
     public async Task<IActionResult> Keys(CancellationToken ct) => View(await access.KeysAsync(ct));
     [HttpGet("logs")]
-    public async Task<IActionResult> Logs(string? key, CancellationToken ct) => View(await access.LogsAsync(key,ct));
+    public async Task<IActionResult> Logs(string? key, CancellationToken ct) => View(await access.LogsAsync(key, ct));
     [HttpGet("keys/new")]
     public IActionResult Create() => View();
     [HttpPost("keys/new")]
@@ -119,7 +119,8 @@ public sealed class IntegrationRatesController(IntegrationAccess access, IServic
             var pricing = PricingRules.Default(request.BookingService);
             var draft = new ServiceEdit(id, 0, command.ToString("N"), true, request.Title, request.Summary,
                 PricingRules.Summary(request.BookingService, pricing), request.Details, request.BookingService,
-                "Book", "Request a booking", 0, false, "None", 0, []) { Pricing = pricing };
+                "Book", "Request a booking", 0, false, "None", 0, [])
+            { Pricing = pricing };
             var cover = await System.IO.File.ReadAllBytesAsync(Path.Combine(environment.WebRootPath, "media", "facebook", "venue-overview.webp"), ct);
             try { await services.SaveAsync(draft, [cover], "integration:" + caller, ct); }
             catch (ArgumentException error) { return BadRequest(error.Message); }
@@ -132,8 +133,11 @@ public sealed class IntegrationRatesController(IntegrationAccess access, IServic
         => WithKeyAsync(IntegrationAccess.UpdateRates, "GET /api/v1/services/{id}/rate", async _ =>
         {
             var item = await services.GetAsync(id, ct);
-            return item is null ? NotFound("Unknown service.") : Ok(new { item.Revision,
-                baseRate = (item.Pricing ?? PricingRules.Default(item.BookingService)).BaseRate });
+            return item is null ? NotFound("Unknown service.") : Ok(new
+            {
+                item.Revision,
+                baseRate = (item.Pricing ?? PricingRules.Default(item.BookingService)).BaseRate
+            });
         }, ct);
 
     [HttpPut("/api/v1/services/{id}/rate")]
@@ -141,15 +145,24 @@ public sealed class IntegrationRatesController(IntegrationAccess access, IServic
         => ChangeServiceAsync(IntegrationAccess.UpdateRates, "PUT /api/v1/services/{id}/rate", id, services,
             (item, command, actor) =>
             {
-                return services.SaveAsync(ServiceCatalog.WithBaseRate(item, request.BaseRate!.Value) with {
-                    Revision = request.Revision!.Value, CommandId = command }, [], actor, ct);
+                return services.SaveAsync(ServiceCatalog.WithBaseRate(item, request.BaseRate!.Value) with
+                {
+                    Revision = request.Revision!.Value,
+                    CommandId = command
+                }, [], actor, ct);
             }, ct);
 
     [HttpPut("/api/v1/services/{id}/details")]
     public Task<IActionResult> UpdateDetails(string id, IntegrationServiceDetails request, [FromServices] ServiceCatalog services, CancellationToken ct)
         => ChangeServiceAsync(IntegrationAccess.UpdateServices, "PUT /api/v1/services/{id}/details", id, services,
-            (item, command, actor) => services.SaveAsync(item with { Revision = request.Revision!.Value, CommandId = command,
-                Title = request.Title, Summary = request.Summary, Details = request.Details }, [], actor, ct), ct);
+            (item, command, actor) => services.SaveAsync(item with
+            {
+                Revision = request.Revision!.Value,
+                CommandId = command,
+                Title = request.Title,
+                Summary = request.Summary,
+                Details = request.Details
+            }, [], actor, ct), ct);
 
     [HttpPut("/api/v1/services/{id}/publication")]
     public Task<IActionResult> UpdatePublication(string id, IntegrationPublication request, [FromServices] ServiceCatalog services, CancellationToken ct)
@@ -270,7 +283,7 @@ public sealed class IntegrationRatesController(IntegrationAccess access, IServic
         catch { status = 500; throw; }
         finally
         {
-            await access.LogAsync(new(HttpContext.TraceIdentifier, caller, route, status, DateTime.UtcNow, (long)Stopwatch.GetElapsedTime(start).TotalMilliseconds),ct);
+            await access.LogAsync(new(HttpContext.TraceIdentifier, caller, route, status, DateTime.UtcNow, (long)Stopwatch.GetElapsedTime(start).TotalMilliseconds), ct);
         }
     }
 }
