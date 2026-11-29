@@ -27,7 +27,7 @@ public sealed class AccountHubController(UserManager<AccountUser> users, Reserva
         if (!ModelState.IsValid) { return BadRequest(); }
         var accountId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
         if (operation == "read-all") { await reservations.MarkAllCustomerNotificationsReadAsync(accountId, ct); }
-        else if (!string.IsNullOrEmpty(id) && activityTicks > 0 && operation is "read" or "delete")
+        else if (!string.IsNullOrEmpty(id) && activityTicks > 0 && operation is "read" or "delete" or "archive")
         {
             var row = new NotificationReadRow(id, activityTicks);
             if (operation == "read") { await reservations.MarkCustomerNotificationsReadAsync(accountId, [row], ct); }
@@ -94,7 +94,7 @@ public sealed class AccountHubController(UserManager<AccountUser> users, Reserva
 
         ViewData["ProfileEditing"] = edit;
         ViewData["Email"] = user.Email;
-        return View(new AccountProfileModel { FirstName = user.FirstName, LastName = user.LastName, Phone = HoleInHub.Business.Accounts.ContactRules.PhoneDigits(user.Phone), Age = user.Age, Address = user.Address });
+        return View(new AccountProfileModel { FirstName = user.FirstName, LastName = user.LastName, Phone = HoleInHub.Business.Accounts.ContactRules.PhoneDigits(user.Phone), Birthdate = user.Birthdate, Address = user.Address });
     }
 
     [HttpPost("/my-profile"), ValidateAntiForgeryToken]
@@ -117,7 +117,7 @@ public sealed class AccountHubController(UserManager<AccountUser> users, Reserva
             return View(model);
         }
 
-        user.Age = model.Age;
+        user.Birthdate = model.Birthdate;
         user.Address = string.IsNullOrWhiteSpace(model.Address) ? null : model.Address.Trim();
         user.FirstName = model.FirstName.Trim();
         user.LastName = model.LastName.Trim();

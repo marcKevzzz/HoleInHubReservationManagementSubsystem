@@ -25,7 +25,7 @@
             </div>
             <div><label asp-for="DurationMinutes">@T("Duration in minutes")</label><input asp-for="DurationMinutes" type="number" min="30" max="840" step="30" required /></div>
             </div></div>
-            <div><label asp-for="Reason">@T("Reason for the change")</label><textarea asp-for="Reason" rows="3" maxlength="500" required></textarea></div>
+            <div><label asp-for="Reason">@T("Reason for rescheduling (optional)")</label><textarea asp-for="Reason" rows="3" maxlength="500"></textarea></div>
         </fieldset>
         <p>Requests must be made at least one hour before your current session. The proposed start must allow @(BookingRules.ReviewMinutes(Model.Booking.Service)) minutes of staff review during operating hours.</p>
         <p>@T("Your current booking stays reserved. The proposed time is subject to availability and staff approval.")</p>

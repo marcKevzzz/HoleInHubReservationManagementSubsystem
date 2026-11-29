@@ -29,18 +29,18 @@ function setup(reduced = false, extras = false, locked = false) {
     const first = input('Joshua'), last = input('Andres'), shown = input('09171234567'), country = input('PH');
     const rule = fs.readFileSync(require.resolve('../HoleInHub.Business/Accounts/ContactRules.cs'), 'utf8').match(/PhonePattern = @"([^"]+)"/)[1];
     shown.dataset = { phonePattern: rule };
-    const age=input(''),address=input('');address.pattern='[^\\p{C}]{3,300}';
-    const fields = { '[name="FirstName"]': first, '[name="LastName"]': last, '#PhoneDisplay': shown, '#PhoneCountry': country, '[name="Age"]': extras?age:null, '[name="Address"]':extras?address:null };
+    const birthdate=input(''),address=input('');birthdate.max='2026-11-28';address.pattern='[^\\p{C}]{3,300}';
+    const fields = { '[name="FirstName"]': first, '[name="LastName"]': last, '#PhoneDisplay': shown, '#PhoneCountry': country, '[name="Birthdate"]': extras?birthdate:null, '[name="Address"]':extras?address:null };
     const gate = { disabled: true }, edit = input(''), save = { hidden: true };
     if (locked) Object.assign(fields, { '[data-profile-fields]': gate, '[data-profile-edit]': edit, '[data-profile-save]': save });
     const form = { events: {}, querySelector: key => fields[key], addEventListener(name, fn) { this.events[name] = fn; } };
-    const errors = Object.fromEntries(['FirstName-error', 'LastName-error', 'Phone-error','Age-error','Address-error'].map(id => [id, {}]));
+    const errors = Object.fromEntries(['FirstName-error', 'LastName-error', 'Phone-error','Birthdate-error','Address-error'].map(id => [id, {}]));
     const shakes = [];
     vm.runInNewContext(fs.readFileSync(require.resolve('../HoleInHub.Web/wwwroot/js/profile-contact.js'), 'utf8'), {
         document: { querySelector: () => form, getElementById: id => errors[id] }, Event: class {},
         window: { matchMedia: () => ({ matches: reduced }), gsap: { fromTo: (...args) => shakes.push(args) }, addEventListener() {} },
     });
-    return { first, last, shown, country, form, errors, shakes, age, address, gate, edit, save };
+    return { first, last, shown, country, form, errors, shakes, birthdate, address, gate, edit, save };
 }
 
 test('profile stays locked until Edit information is selected', () => {
@@ -128,4 +128,4 @@ test('each country blocks extra typed or pasted digits without truncating a save
     }
 });
 
-test('optional age and address reject invalid ranges and control characters',()=>{for(const [age,address,valid] of [['','','true'],['25','50 Holy Spirit Drive','true'],['0','AB','false'],['121','123 Main Street','false'],['2.5','123 Main Street','false'],['25','A\u0000B','false']]){const ui=setup(false,true);ui.age.value=age;ui.address.value=address;let blocked=false;ui.form.events.submit({preventDefault(){blocked=true;}});assert.equal(!blocked,valid==='true',age+' '+address);}});
+test('optional birthdate and address reject invalid ranges and control characters',()=>{for(const [birthdate,address,valid] of [['','','true'],['2000-02-29','50 Holy Spirit Drive','true'],['0','AB','false'],['2027-01-01','123 Main Street','false'],['2026-11-29','123 Main Street','false'],['2000-02-29','A\u0000B','false']]){const ui=setup(false,true);ui.birthdate.value=birthdate;ui.address.value=address;let blocked=false;ui.form.events.submit({preventDefault(){blocked=true;}});assert.equal(!blocked,valid==='true',birthdate+' '+address);}});

@@ -164,8 +164,16 @@
 .account-navigation > a { display: flex; justify-content: center; align-items: center; min-height: 56px; padding-inline: 12px; width: 100%; text-align: center; box-sizing: border-box }
 .account-navigation > a { white-space: normal; min-width: 0 }
 .account-navigation[data-hover-indicator]{position:sticky}
+@media(max-width:700px){.page-content.account-hub{padding-top:100px}.account-navigation{width:calc(100% + 2 * var(--gutter));margin-inline:calc(-1 * var(--gutter))}}
 @media(max-width:700px){.account-navigation > a{padding-inline:4px;font-size:11px;line-height:1.4;overflow-wrap:anywhere}}
-.account-navigation .account-notification-link .account-unread-badge { inset-inline-start: auto; inset-inline-end: 4px }
+.account-navigation .account-tab-label{display:inline-flex;align-items:center;gap:8px}
+.account-navigation .account-notification-link .account-unread-badge{position:static;inset:auto;pointer-events:none}
+.account-navigation .account-notification-link[aria-current=page] .account-unread-dot{background:var(--color-paper)}
+.account-navigation>a[aria-current=page]{transition:none}
+.account-navigation>a{position:relative}
+.account-navigation>a:not([aria-current=page])::after{content:'';position:absolute;bottom:0;left:0;right:0;height:1px;background:var(--color-ink);transform:scaleX(0);transform-origin:right}
+.account-navigation>a:not([aria-current=page]):is(:hover,:focus-visible)::after{transform:scaleX(1);transform-origin:left}
+@media(prefers-reduced-motion:no-preference){.account-navigation>a:not([aria-current=page])::after{transition:transform .22s ease}}
 .account-inbox-item[data-unread-id]:not([data-unread-id=""]) .account-inbox-link { background: var(--color-green); color: var(--color-paper) }
 .account-inbox-item[data-unread-id]:not([data-unread-id=""]) :is(.account-inbox-copy>span,.account-inbox-copy>small,.account-inbox-side,.account-inbox-side time) { color: var(--color-kpi-on-primary) }
 .account-inbox-item[data-unread-id]:not([data-unread-id=""]) .account-inbox-icon { background: color-mix(in srgb,var(--color-paper) 15%,var(--color-green)); color: var(--color-paper) }
@@ -180,6 +188,15 @@
 .account-inbox-options { position: absolute; top: 12px; right: 8px; z-index: 2 }
 .account-inbox-options summary { list-style: none; width: 44px; height: 44px; display: grid; place-items: center; cursor: pointer; color: var(--color-ink) }
 .account-inbox-options summary::-webkit-details-marker { display: none }
+.account-inbox-options{border:0;padding:0}
+.account-inbox-options form button .staff-icon{width:16px;height:16px;display:inline-block;vertical-align:middle;margin-inline-end:8px}
+.account-inbox-side{flex-direction:column;align-self:stretch;align-items:flex-end;justify-content:space-between;gap:4px;text-align:right}
+.account-inbox-side time{display:block;white-space:nowrap}
+.account-notification-age{font-size:12px;color:var(--color-muted)}
+.account-inbox-item[data-unread-id]:not([data-unread-id=""]) .account-notification-age{color:var(--color-kpi-on-primary)}
+.account-reservation .account-reservation-status strong{font-size:20px;line-height:1.5;text-transform:uppercase}
+@media(max-width:700px){.account-reservation .account-reservation-status strong{font-size:18px}}
+@media(max-width:540px){.account-inbox-link{grid-template-columns:32px minmax(0,1fr)}.account-inbox-side{grid-column:2}}
 .account-inbox-options summary svg { width: 20px; height: 20px; fill: currentColor }
 .account-inbox-item[data-unread-id]:not([data-unread-id=""]) .account-inbox-options summary { color: var(--color-paper) }
 .account-inbox-options form { position: absolute; right: 0; min-width: 180px; padding: 4px; background: var(--color-paper); border: 1px solid var(--color-line); box-shadow: 0 8px 20px rgb(16 17 15 / 10%) }
@@ -222,9 +239,9 @@
 .account-reservation-overview dt{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--color-green)}
 .account-reservation-overview dd{margin:0;font-size:11px;line-height:1;color:var(--color-green)}
 .account-reservation-overview .staff-icon{width:18px;height:18px;flex:none}
-.account-reservations{display:grid;gap:16px;padding-top:24px}
-.account-reservation{grid-template-columns:130px minmax(0,1fr) auto;gap:24px;padding:0 24px 0 0;border:1px solid var(--color-line);background:var(--color-paper);border-radius:8px}
-.account-reservation .account-date{display:flex;align-items:center;justify-content:center;padding:24px 12px;background:var(--color-green);color:var(--color-paper);align-self:stretch;text-align:center;border-radius:7px 0 0 7px}
+.account-reservations{display:grid;gap:8px;padding-top:24px}
+.account-reservation{grid-template-columns:130px minmax(0,1fr) 220px;gap:24px;padding:0 24px 0 0;border:1px solid var(--color-line);background:var(--color-paper);border-radius:0;color:var(--color-ink);text-decoration:none}
+.account-reservation .account-date{display:flex;align-items:center;justify-content:center;padding:24px 12px;background:var(--color-green);color:var(--color-paper);align-self:stretch;text-align:center;border-radius:0}
 .account-reservation-copy,.account-reservation-status{padding-block:24px}
 .account-reservation .account-date span{font-size:40px}
 .account-hub .account-reservation h2{display:flex;align-items:center;gap:10px;font-weight:700;color:var(--color-green);font-size:20px}
@@ -243,7 +260,25 @@
 @media(max-width:700px){.account-skeleton-overview{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}}
 @media(max-width:700px){.account-reservation-overview{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}.account-reservation-overview dt{font-size:12px}.account-reservation{grid-template-columns:76px minmax(0,1fr);gap:0 16px;padding:0 16px 0 0}.account-reservation .account-date{grid-row:1/3;padding:12px 4px;font-size:10px}.account-reservation .account-date span{font-size:32px}.account-hub .account-reservation h2{font-size:18px}.account-reservation-status{grid-column:2;grid-row:2;justify-self:stretch;max-width:none;flex-direction:row;align-items:center;flex-wrap:wrap;justify-content:space-between;padding-top:0;padding-bottom:16px}.account-reservation-copy{padding-block:16px}.account-reservation-status .button{margin-top:0;min-width:0;width:100%}.account-reservation-status p{width:100%}}
 .account-past-empty{padding-top:24px}
+.account-reservation-tools{display:flex;align-items:center;justify-content:space-between;gap:16px;border-bottom:1px solid var(--color-line)}
+.account-reservation-tools>.account-reservation-tabs{border:0}
+.account-reservation-tools>.account-reservation-tabs>a{min-width:84px;text-align:center}
+.account-filter-menu{position:relative;z-index:5;padding:0;border:0;color:var(--color-green);min-width:0}
+.account-filter-menu:not([open])>nav{display:none}
+.account-filter-menu>summary>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.account-filter-menu>summary{display:flex;align-items:center;gap:8px;min-height:48px;padding:10px 12px;list-style:none;cursor:pointer;font:inherit;font-size:14px}
+.account-filter-menu>summary::-webkit-details-marker{display:none}
+.account-filter-menu .staff-icon{width:18px;height:18px;flex:none}
+.account-filter-menu>summary{background:var(--color-green);color:var(--color-paper)}
+.account-filter-menu>nav{position:absolute;right:0;top:calc(100% + 8px);width:220px;max-width:calc(100vw - 32px);padding:4px;background:var(--color-paper);border:1px solid var(--color-line)}
+.account-filter-menu>nav>a{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:44px;padding:10px 12px;color:var(--color-green);font-size:14px}
+.account-filter-menu>nav>a:is(:hover,:focus-visible,[aria-current=page]){background:var(--color-staff-surface)}
+.account-filter-menu>summary:focus-visible{outline:2px solid var(--color-green);outline-offset:2px}
+@media(prefers-reduced-motion:no-preference){.account-filter-menu[open]>nav{animation:account-options-enter .16s ease-out}}
+@media(max-width:540px){.account-filter-menu>summary{font-size:12px;padding-inline:8px}.account-inbox-side time{font-size:11px}}
 .account-reservation-status{align-items:flex-start;min-width:170px}
+.account-reservation .account-reservation-status{justify-self:stretch;max-width:none;min-width:0}
+.account-reservation .account-reservation-status strong{font-family:var(--display);font-weight:400;letter-spacing:.5px;overflow-wrap:anywhere;text-align:left}
 .account-reservation-status strong{background:transparent;padding:0;border-radius:0}
 .account-reservation:focus-within{border-color:var(--color-green);background:var(--color-staff-surface)}
 @media(hover:hover) and (pointer:fine){.account-reservation:hover{border-color:var(--color-green);background:var(--color-staff-surface);box-shadow:0 4px 16px color-mix(in srgb,var(--color-green) 10%,transparent)}}
@@ -251,14 +286,30 @@
 .account-navigation>a,.account-reservation-tabs>a{color:var(--color-green)}
 .account-navigation>a[aria-current=page]{background:var(--color-green);color:var(--color-paper)}
 .account-hub .account-navigation a[aria-current=page]:is(:hover,:focus-visible){color:var(--color-paper)}
+@media (prefers-reduced-motion: no-preference) {
+    .account-navigation > a[data-account-tab-arrival]::before {
+        content: "";
+        position: absolute;
+        inset: auto 0 0;
+        height: 3px;
+        background: var(--color-green);
+        pointer-events: none;
+        animation: account-tab-arrival .28s cubic-bezier(.16, 1, .3, 1) both;
+    }
+    @keyframes account-tab-arrival {
+        from { transform: translateX(var(--account-tab-travel)) }
+        to { transform: translateX(0) }
+    }
+}
 .account-booking-filters{gap:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
 .account-booking-filters>a{display:flex;align-items:center;justify-content:center;gap:8px;text-align:center;padding:14px 8px;min-height:56px;font-family:var(--display);font-size:12px;letter-spacing:.5px;text-transform:uppercase}
-.account-booking-filters>a>span{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:1em;height:1em;padding-inline:2px;border-radius:50%;background:var(--color-green);color:var(--color-paper);font-size:inherit;line-height:1;letter-spacing:0;margin:0;font-variant-numeric:tabular-nums}
+.account-booking-filters>a>span{color:var(--color-green);font-size:inherit;letter-spacing:0;margin:0;font-variant-numeric:tabular-nums}
 .account-booking-filters[data-hover-indicator]::after{background:var(--color-green);height:2px}
 @media(max-width:700px){.account-booking-filters>a{gap:6px;padding-inline:2px}.account-reservation-status{min-width:0}}
 .account-hub .account-booking-filters>a[aria-current=page],.account-hub .account-booking-filters>a[aria-current=page]:is(:hover,:focus-visible){background:transparent;color:var(--color-green)}
 .account-inbox-tools .account-reservation-tabs>a{display:flex;justify-content:center;align-items:center;flex:0 0 84px;min-height:48px}
 @media(max-width:700px){.account-booking-filters{grid-template-columns:repeat(3,minmax(0,1fr))}.account-booking-filters[data-hover-indicator]::after{display:none}.account-booking-filters[data-hover-indicator]>a[aria-current=page]{border-bottom-color:var(--color-green)}}
+@media(max-width:700px){.account-booking-filters{grid-auto-rows:52px;align-items:stretch}.account-booking-filters>a{height:100%;min-height:0;margin:0;padding:12px 4px;white-space:nowrap;line-height:1.25;box-sizing:border-box;align-self:stretch}.account-booking-filters>a:nth-child(-n+3){border-bottom:1px solid var(--color-line)}.account-booking-filters[data-hover-indicator]>a[aria-current=page]{border-bottom:2px solid var(--color-green)}}
 @media(prefers-reduced-motion:no-preference) {
  .account-skeleton-block::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, color-mix(in srgb,var(--color-paper) 65%,transparent), transparent); transform: translateX(-100%); animation: account-skeleton-shimmer 1.4s ease-in-out infinite }
  @keyframes account-skeleton-shimmer { to { transform: translateX(100%) } }

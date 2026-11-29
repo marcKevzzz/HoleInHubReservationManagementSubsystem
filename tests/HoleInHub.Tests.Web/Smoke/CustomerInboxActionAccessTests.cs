@@ -13,6 +13,7 @@ public sealed partial class StaffBlockHttpTests
     [InlineData("read")]
     [InlineData("read-all")]
     [InlineData("delete")]
+    [InlineData("archive")]
     public async Task CustomerInboxWritesRequireAuthenticationAndAntiforgery(string operation)
     {
         await using var factory = Factory("test_customer_inbox_access").WithWebHostBuilder(builder =>

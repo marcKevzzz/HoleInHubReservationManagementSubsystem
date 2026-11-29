@@ -22,9 +22,10 @@ public sealed class ProfileDetailsTests
     [Fact]
     public void NewDetailsRoundTripAndLegacyAccountsNeedNoInventedValues()
     {
-        var record = new AccountRecord { Age = 25, Address = "50 Holy Spirit Drive" };
+        var record = new AccountRecord { Age = 25, Birthdate = new DateOnly(2000, 2, 29), Address = "50 Holy Spirit Drive" };
         var restored = BsonSerializer.Deserialize<AccountRecord>(record.ToBson());
         Assert.Equal(record.Age, restored.Age);
+        Assert.Equal(record.Birthdate, restored.Birthdate);
         Assert.Equal(record.Address, restored.Address);
         var legacy = new AccountRecord().ToBsonDocument();
         Assert.False(legacy.Contains("Age"));

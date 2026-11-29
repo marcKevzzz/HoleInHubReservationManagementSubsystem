@@ -48,8 +48,8 @@
                             <small>@T("Reservation ID") @item.Reference</small>
                         </span>
                         <span class="account-inbox-side">
-                            <time datetime="@item.AtUtc.ToString("O")" title="@local.ToString("g") · Manila">@local.ToString("d MMM")</time>
-                            <partial name="_StaffIcon" model='"arrow-up-right-compact"' />
+                            <time datetime="@item.AtUtc.ToString("O")" title="@T("PH Manila Time")">@local.ToString("h:mm tt") · @local.ToString("d MMM yyyy")</time>
+                            <span class="account-notification-age" data-received-at="@item.AtUtc.ToString("O")"></span>
                         </span>
                     </a>
                     <details class="account-inbox-options">
@@ -57,7 +57,7 @@
                         <form method="post" asp-action="NotificationAction" class="account-inbox-action">
                             <input type="hidden" name="id" value="@item.Id" /><input type="hidden" name="activityTicks" value="@item.AtUtc.Ticks" /><input type="hidden" name="filter" value="@filter" />
                             @if (item.Unread) { <button type="submit" name="operation" value="read">@T("Mark as read")</button> }
-                            <button type="submit" name="operation" value="delete">@T("Delete notification")</button>
+                            <button type="submit" name="operation" value="archive"><partial name="_StaffIcon" model='"archive"' />@T("Archive")</button>
                         </form>
                     </details>
                 </li>
@@ -74,4 +74,5 @@
 </div>
 @section Scripts {
     <script src="~/js/notification-read.js" asp-append-version="true"></script>
+    <script src="~/js/notification-time.js" asp-append-version="true"></script>
 }

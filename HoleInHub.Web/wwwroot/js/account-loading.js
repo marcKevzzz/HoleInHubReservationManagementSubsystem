@@ -35,13 +35,14 @@
         timeout = setTimeout(reset, 8000);
     }
     document.addEventListener('click', event => {
-        const link = event.target.closest('.account-navigation a, .account-reservation-tabs a, .account-inbox-pager a');
+        const link = event.target.closest('.account-navigation a, .account-reservation-tabs a, .account-filter-menu a, .account-inbox-pager a');
         if (!link || event.defaultPrevented || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey ||
             link.hasAttribute('download') || (link.target && link.target !== '_self')) return;
         const url = new URL(link.href, location.href);
         if (url.origin !== location.origin || url.href === location.href || url.hash) return;
         show(url.pathname);
-        try { sessionStorage.setItem('holeinhub-account-loading', JSON.stringify({ path: url.pathname, at: Date.now() })); } catch { /* Skeletons still work without storage. */ }
+        const fromTab = link.matches?.('.account-navigation a:not([aria-current="page"])') ? location.pathname : undefined;
+        try { sessionStorage.setItem('holeinhub-account-loading', JSON.stringify({ path: url.pathname, at: Date.now(), fromTab })); } catch { /* Skeletons still work without storage. */ }
     });
     document.addEventListener('submit', event => {
         if (!event.defaultPrevented && event.target.matches('.account-profile-form')) show();

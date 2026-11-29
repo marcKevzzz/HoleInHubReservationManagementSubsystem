@@ -34,16 +34,25 @@
                     <div class="account-date"><time datetime="@Model.StartUtc.ToString("O")"><span>@start.ToString("dd")</span>@start.ToString("MMM yyyy")</time></div>
                     <div>
                         <h2 id="booking-experience">@T((Model.RentalTitle ?? ReservationLabels.Service(Model.Service)))</h2>
-                        <p>@start.ToString("h:mm tt")–@end.ToString("h:mm tt")</p>
+                        <p class="booking-with-icon">
+                            <partial name="_StaffIcon" model="@("clock")" />
+                            <span>@start.ToString("h:mm tt")–@end.ToString("h:mm tt")</span>
+                        </p>
                         <p class="booking-muted">@T("All times are Asia/Manila.")</p>
                     </div>
                 </div>
                 <dl class="booking-facts">
-                    @if (Model.ClassSessionId is null && Model.Service != "WholeShop" && ReservationLabels.IndicativeRate(Model.Service) is string rate)
+                    @if (Model.Service != "WholeShop" && Model.RentalTotal is decimal bookingTotal)
                     {
-                        <div><dt>@T("Indicative rate")</dt><dd>@rate</dd></div>
+                        <div class="booking-total-fact"><dt>@T(Model.History.Any(item => item.Status == "Session extended") ? "Original booking amount" : "Booking price")</dt><dd class="booking-total-amount">₱@bookingTotal.ToString("N2")</dd></div>
                     }
-                    <div><dt>@T("Bays")</dt><dd>@string.Join(", ", Model.ResourceIds.Select(id => Model.ResourceNames.GetValueOrDefault(id, id)))</dd></div>
+                    <div>
+                        <dt>@T("Bays")</dt>
+                        <dd class="booking-with-icon">
+                            <partial name="_StaffIcon" model='@(Model.Service == "VIP" ? "vip-bay" : "regular-bay")' />
+                            <span>@string.Join(", ", Model.ResourceIds.Select(id => Model.ResourceNames.GetValueOrDefault(id, id)))</span>
+                        </dd>
+                    </div>
                     <div><dt>@(Model.ClassSessionId is not null ? T("Learner seats") : Model.PolicyVersion == 0 ? T("Attendees (legacy total)") : T("Number of guests"))</dt><dd>@Model.Attendees</dd></div>
                     <div><dt>@T(Model.ClassSessionId is null ? "Contact" : "Booked by")</dt><dd>@Model.FirstName @Model.LastName · @Model.Phone</dd></div>
                     @if (!string.IsNullOrWhiteSpace(Model.Notes))
@@ -51,6 +60,7 @@
                         <div class="booking-fact-wide"><dt>@T("Notes")</dt><dd class="booking-notes">@Model.Notes</dd></div>
                     }
                 </dl>
+                @if (Model.Service != "WholeShop" && Model.RentalTotal.HasValue && Model.History.Any(item => item.Status == "Session extended")) { <p class="booking-muted">@T("Contact the venue for additional time charges.")</p> }
             </section>
             <partial name="~/Views/Reservations/_FamilyLearners.cshtml" model="Model" />
             @if (Model.Service == "WholeShop")
@@ -62,14 +72,6 @@
                         <div><dt>@T("Rental total")</dt><dd>₱@Model.RentalTotal?.ToString("N2")</dd></div>
                         <div><dt>@T("Deposit")</dt><dd>₱@Model.DepositAmount?.ToString("N2")</dd></div>
                     </dl>
-                </section>
-            }
-            else if (Model.RentalTotal is decimal total)
-            {
-                <section class="booking-detail-section" aria-labelledby="booking-price">
-                    <h2 id="booking-price">@T(Model.History.Any(item => item.Status == "Session extended") ? "Original booking amount" : "Booking total")</h2>
-                    <p>₱@total.ToString("N2")</p>
-                    @if (Model.History.Any(item => item.Status == "Session extended")) { <p>@T("Contact the venue for additional time charges.")</p> }
                 </section>
             }
             @if (BookingRules.IsCoaching(Model.Service))
@@ -92,18 +94,19 @@
                     </ul>
                 </section>
             }
-            <section class="booking-detail-section" aria-labelledby="booking-history">
-                <h2 id="booking-history">@T("History")</h2>
-                <ol class="booking-history">
-                    @foreach (var entry in Model.History)
+            <details class="booking-detail-section booking-history-disclosure">
+                <summary><h2 id="booking-history">@T("History")</h2><span class="booking-history-toggle" aria-hidden="true"></span><small class="history-count">@Model.History.Count @T("events")</small></summary>
+                <ol class="review-history">
+                    @foreach (var entry in Model.History.OrderByDescending(item => item.AtUtc))
                     {
                         <li>
-                            <div><strong>@T(ReservationLabels.History(entry.Status))</strong>@if (!string.IsNullOrWhiteSpace(entry.Reason)) { <p>@entry.Reason</p> }</div>
+                            <strong>@T(ReservationLabels.History(entry.Status)) <small>· @T(entry.Actor is "Customer" or "System" ? entry.Actor : "Staff")</small></strong>
                             <time datetime="@entry.AtUtc.ToString("O")">@TimeZoneInfo.ConvertTimeFromUtc(entry.AtUtc, ReservationRules.Manila).ToString("dd MMM yyyy h:mm tt")</time>
+                            @if (!string.IsNullOrWhiteSpace(entry.Reason)) { <p>@entry.Reason</p> }
                         </li>
                     }
                 </ol>
-            </section>
+            </details>
         </div>
         <aside class="booking-status-sidebar" data-status="@Model.Status" aria-labelledby="booking-status">
             <h2 id="booking-status">@T("Reservation status")</h2>
@@ -164,12 +167,18 @@
             @if (ReservationService.CanRequestScheduleChange(Model, DateTime.UtcNow))
             {
                 <a class="button button-secondary booking-detail-action" asp-controller="Reservations" asp-action="Change" asp-route-id="@Model.Id" asp-route-token="@ViewData["AccessToken"]"
-                   asp-route-guest="@(ViewData["GuestAccess"] is true ? "true" : null)">@T("Request schedule change")</a>
+                   asp-route-guest="@(ViewData["GuestAccess"] is true ? "true" : null)">
+                    <span>@T("Request schedule change")</span>
+                    <partial name="_StaffIcon" model="@("arrow-right")" />
+                </a>
             }
             @if (ReservationService.CanCancelOnline(Model, now))
             {
                 <details class="booking-cancellation booking-cancel-confirmation" data-booking-cancel>
-                    <summary class="button booking-detail-action booking-danger">@(Model.Service == "WholeShop" ? T("Request cancellation") : T("Cancel reservation"))</summary>
+                    <summary class="button booking-detail-action booking-danger">
+                        <span>@(Model.Service == "WholeShop" ? T("Request cancellation") : T("Cancel reservation"))</span>
+                        <partial name="_StaffIcon" model="@("arrow-right")" />
+                    </summary>
                     <form asp-controller="Reservations" asp-action="RequestCancellation" asp-route-id="@Model.Id"
                           asp-route-guest="@(ViewData["GuestAccess"] is true ? "true" : null)" method="post">
                         <input type="hidden" name="token" value="@ViewData["AccessToken"]" />
@@ -181,6 +190,7 @@
                         {
                             <p>@T("This cancels your reservation immediately and releases any remaining bay hold.")</p>
                         }
+                        <label class="booking-reason">@T("Reason for cancelling (optional)")<textarea name="reason" rows="3" maxlength="500"></textarea></label>
                         <button class="button booking-danger" type="submit">@(Model.Service == "WholeShop" ? T("Send cancellation request") : T("Confirm cancellation"))</button>
                     </form>
                 </details>

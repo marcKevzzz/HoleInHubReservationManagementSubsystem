@@ -8,7 +8,7 @@ public sealed class MyReservationsViewModel
     public string Filter { get; init; } = "all";
     public IReadOnlyList<ReservationDto> Items => Filter switch
     {
-        "past" => Past,
+        "pending" => Upcoming.Concat(Past).Where(booking => booking.Status == "Pending").ToArray(),
         "upcoming" => Upcoming,
         "completed" => Upcoming.Concat(Past).Where(booking => booking.Status == "Completed").ToArray(),
         "cancelled" => Upcoming.Concat(Past).Where(booking => booking.Status == "Cancelled").ToArray(),

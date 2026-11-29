@@ -8,6 +8,7 @@ public sealed class ReservationFilterTests
 {
     [Theory]
     [InlineData("upcoming", "Pending")]
+    [InlineData("pending", "Pending")]
     [InlineData("completed", "Completed")]
     [InlineData("cancelled", "Cancelled")]
     [InlineData("expired", "Expired")]
@@ -19,7 +20,14 @@ public sealed class ReservationFilterTests
             Past = [Booking("Completed"), Booking("Cancelled"), Booking("Expired")],
         };
         Assert.Equal(expected, Assert.Single(model.Items).Status);
-        Assert.Equal(3, new MyReservationsViewModel { Filter = "past", Past = model.Past }.Items.Count);
+    }
+
+    [Fact]
+    public void PendingIncludesPendingRequestsFromBothDateGroups()
+    {
+        var model = new MyReservationsViewModel { Filter = "pending", Upcoming = [Booking("Pending")], Past = [Booking("Pending"), Booking("Expired")] };
+        Assert.Equal(2, model.Items.Count);
+        Assert.All(model.Items, booking => Assert.Equal("Pending", booking.Status));
     }
 
     [Theory]

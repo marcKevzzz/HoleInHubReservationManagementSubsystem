@@ -8,6 +8,7 @@ public sealed class AccountRecord
     public string LastName { get; set; } = "";
     public string Phone { get; set; } = "";
     [BsonIgnoreIfNull] public int? Age { get; set; }
+    [BsonIgnoreIfNull] public DateOnly? Birthdate { get; set; }
     [BsonIgnoreIfNull] public string? Address { get; set; }
     [BsonIgnoreIfNull] public string? GoogleSubject { get; set; }
     [BsonId] public string Id { get; set; } = Guid.NewGuid().ToString("N");

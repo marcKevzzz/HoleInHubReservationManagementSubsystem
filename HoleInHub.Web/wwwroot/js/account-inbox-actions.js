@@ -24,6 +24,7 @@
             if (!next?.querySelector(content)) throw new Error();
             hub.querySelectorAll(content).forEach(node => node.remove());
             next.querySelectorAll(content).forEach(node => hub.append(node));
+            document.dispatchEvent(new CustomEvent('notifications:updated'));
             hub.querySelectorAll('.account-inbox-options[open]').forEach(menu => menu.open = false);
             const focus = hub.querySelector('.account-inbox-options summary, .account-inbox-empty h2');
             if (focus) {

@@ -194,6 +194,8 @@ Back to your reservations|내 예약으로 돌아가기
 Back to reservation|예약으로 돌아가기
 Back to booking|예약 작성으로 돌아가기
 Date|날짜
+Dates|날짜
+Session schedule|세션 일정
 Time|시간
 Duration|이용 시간
 Duration in minutes|이용 시간(분)
@@ -969,3 +971,11 @@ We couldn’t reach the account service to complete sign-in. Please try again in
 We couldn’t load the reservation data for your dashboard. Please try again in a moment.|대시보드에 표시할 예약 정보를 불러올 수 없습니다. 잠시 후 다시 시도해 주세요.
 Return to sign-in|로그인으로 돌아가기
 If this continues, share this reference with support.|문제가 계속되면 이 참조 번호를 고객 지원팀에 알려 주세요.
+Archive|보관
+Filter|필터
+Reservation filters|예약 필터
+Booking price|예약 금액
+Birthdate (optional)|생년월일 (선택 사항)
+Learner name|학습자 이름
+Relationship to the learner|학습자와의 관계
+Package dates · Manila|패키지 일정 · 마닐라

@@ -4,7 +4,7 @@
     <a href="/transactions" aria-current="@(current == "transactions" ? "page" : null)">@T("Transactions")</a>
     @if (!HoleInHub.Business.Accounts.StaffRoles.Workspace.Any(User.IsInRole))
     {
-        <a href="/notifications" class="account-notification-link" aria-current="@(current == "notifications" ? "page" : null)">@T("Notifications")<partial name="_CustomerUnreadDot" /></a>
+        <a href="/notifications" class="account-notification-link" aria-current="@(current == "notifications" ? "page" : null)"><span class="account-tab-label">@T("Notifications")<partial name="_CustomerUnreadDot" /></span></a>
     }
     <a href="/my-profile" aria-current="@(current == "profile" ? "page" : null)">@T("My profile")</a>
 </nav>

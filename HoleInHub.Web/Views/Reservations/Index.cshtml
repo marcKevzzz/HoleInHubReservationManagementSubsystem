@@ -2,15 +2,33 @@
 @using HoleInHubReservationManagementSubsystem.ViewModels
 @model MyReservationsViewModel
 @{ViewData["Title"]="My reservations";ViewData["AccountPage"]="reservations";var bookings=Model.Items;var all=Model.Upcoming.Concat(Model.Past).ToArray();
-var filters = new[] { (Key:"all",Label:"All",Count:all.Length), (Key:"upcoming",Label:"Upcoming",Count:Model.Upcoming.Count), (Key:"past",Label:"Past",Count:Model.Past.Count), (Key:"completed",Label:"Completed",Count:all.Count(booking => booking.Status == "Completed")), (Key:"cancelled",Label:"Cancelled",Count:all.Count(booking => booking.Status == "Cancelled")), (Key:"expired",Label:"Expired",Count:all.Count(booking => booking.Status == "Expired")) };}
+var filters = new[] { (Key:"all",Label:"All",Count:all.Length), (Key:"upcoming",Label:"Upcoming",Count:Model.Upcoming.Count), (Key:"pending",Label:"Pending",Count:all.Count(booking => booking.Status == "Pending")), (Key:"completed",Label:"Completed",Count:all.Count(booking => booking.Status == "Completed")), (Key:"cancelled",Label:"Cancelled",Count:all.Count(booking => booking.Status == "Cancelled")), (Key:"expired",Label:"Expired",Count:all.Count(booking => booking.Status == "Expired")) };}
 <div class="page-content account-hub">
 <partial name="_AccountNavigation" />
 <header class="account-heading"><h1>@T("MY RESERVATIONS")</h1><p class="account-muted">@T("View your upcoming sessions and past reservations.")</p></header>
-<nav class="account-reservation-tabs account-booking-filters" aria-label="@T("Reservation views")">
-@foreach (var filter in filters) { <a asp-action="Index" asp-route-view="@(filter.Key == "all" ? null : filter.Key)" aria-current="@(Model.Filter == filter.Key ? "page" : null)">@T(filter.Label)@if (filter.Count > 0) { <span>@filter.Count</span> }</a> }
-</nav>
+<div class="account-reservation-tools">
+    <nav class="account-reservation-tabs" aria-label="@T("Reservation views")"><a asp-action="Index" aria-current="@(Model.Filter == "all" ? "page" : null)">@T("All")@if (all.Length > 0) { <span>@all.Length</span> }</a></nav>
+    <details class="account-filter-menu" data-filtered="@(Model.Filter != "all" ? "true" : null)">
+        <summary><partial name="_StaffIcon" model='"filter"' />@T("Filter")@if (Model.Filter != "all") { <span>· @T(filters.First(filter => filter.Key == Model.Filter).Label)</span> }<partial name="_StaffIcon" model='"chevron-down"' /></summary>
+        <nav aria-label="@T("Reservation filters")">
+            @foreach (var filter in filters.Where(filter => filter.Key != "all")) { <a asp-action="Index" asp-route-view="@filter.Key" aria-current="@(Model.Filter == filter.Key ? "page" : null)">@T(filter.Label)@if (filter.Count > 0) { <span>@filter.Count</span> }</a> }
+        </nav>
+    </details>
+</div>
 
 @if(bookings.Count>0){<div class="account-reservations">@foreach(var booking in bookings){<partial name="_ReservationRow" model="booking" />}</div>}
-else if(Model.Filter != "upcoming"){<p class="account-muted account-past-empty">@T("No reservations in this view.")</p>}
+else
+{
+    var (title, description) = Model.Filter switch
+    {
+        "upcoming" => ("No upcoming reservations.", "Your future sessions will appear here."),
+        "pending" => ("No pending reservations.", "Requests awaiting staff review will appear here."),
+        "completed" => ("No completed reservations.", "Your finished sessions will appear here."),
+        "cancelled" => ("No cancelled reservations.", "Bookings that have been cancelled will appear here."),
+        "expired" => ("No expired reservations.", "Requests that expired before confirmation will appear here."),
+        _ => ("No reservations yet.", "Your bookings will appear here once you reserve a session.")
+    };
+    <div class="account-empty"><h2>@T(title)</h2><p>@T(description)</p></div>
+}
 <div class="account-empty account-reservation-empty venue-next"><h2>@T("Your next round is waiting.")</h2><p>@T("Choose a time and plan your next visit.")</p><a class="button" asp-action="Create">@T("Explore availability")</a></div>
 </div>
