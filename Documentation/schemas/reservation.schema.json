@@ -205,7 +205,6 @@
         }
       }
     },
-    "CustomerDismissedHistory": { "bsonType": "array", "items": { "bsonType": "int", "minimum": 0 } },
     "History": {
       "bsonType": "array",
       "items": {
