@@ -31,6 +31,42 @@
 
     showCategory('All');
     const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
+    if (window.gsap && window.IntersectionObserver) {
+        const seen = new WeakSet();
+        gsap.matchMedia().add('(prefers-reduced-motion: no-preference)', context => {
+            const pending = [...cards].filter(card => !seen.has(card));
+            const frameOf = card => card.querySelector('.gallery-frame');
+            const words = gallery.querySelectorAll('.gallery-heading .split-word');
+            gsap.set(pending.map(frameOf), { clipPath: 'inset(100% 0% 0% 0%)' });
+            const heading = gsap.fromTo(words, { yPercent: 110 }, {
+                yPercent: 0, duration: .7, ease: 'power3.out', paused: true,
+            });
+            context.add('reveal', frames => gsap.to(frames, {
+                clipPath: 'inset(0% 0% 0% 0%)', duration: .38, stagger: .035,
+                ease: 'power1.in', clearProps: 'clipPath',
+            }));
+            const observer = new IntersectionObserver(entries => {
+                const frames = [];
+                for (const entry of entries) {
+                    if (!entry.isIntersecting) continue;
+                    observer.unobserve(entry.target);
+                    seen.add(entry.target);
+                    frames.push(frameOf(entry.target));
+                }
+                if (frames.length) context.reveal(frames);
+            });
+            let active = true;
+            window.afterPageArrival(() => {
+                if (!active) return;
+                heading.play();
+                pending.forEach(card => observer.observe(card));
+            });
+            return () => {
+                active = false;
+                observer.disconnect();
+            };
+        });
+    }
     let opener, timeline, closing = false;
     const bounds = element => {
         const { top, left, width, height } = element.getBoundingClientRect();
@@ -97,8 +133,7 @@
         if (window.ResizeObserver) cards.forEach(fitMasonryCard);
         window.ScrollTrigger?.refresh();
 
-        const images = gallery.querySelectorAll('.gallery-group:not([hidden]) .gallery-frame');
-        window.HoleInHubMotion?.enter(images, { y: 16, opacity: 1 });
+
     });
 
     gallery.addEventListener('click', event => {

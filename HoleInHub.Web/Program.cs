@@ -71,6 +71,7 @@ if (app.Environment.IsDevelopment()
         if ((HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method))
             && request.Host.Host is ("localhost" or "127.0.0.1" or "[::1]")
             && request.Path.StartsWithSegments("/staff")
+            && !context.RequestServices.GetRequiredService<StaffPinAccess>().IsLocalHttp(context)
             && (!request.IsHttps || !context.RequestServices.GetRequiredService<StaffPinAccess>().Enabled)
             && (!request.IsHttps || request.Host != new HostString(staffWorkspace.Host, staffWorkspace.Port))
             && await StaffPinAccess.ReadPasswordAdminAsync(context) is null)
@@ -82,7 +83,8 @@ if (app.Environment.IsDevelopment()
     });
 }
 
-app.UseHttpsRedirection();
+app.UseWhen(context => !context.RequestServices.GetRequiredService<StaffPinAccess>().IsLocalHttp(context),
+    branch => branch.UseHttpsRedirection());
 
 // Correlation identifier middleware
 app.Use(async (context, next) =>

@@ -22,6 +22,7 @@ public sealed class StaffPinAccess
     public const string SecurityStampClaim = "hih:staff-security-stamp";
 
     public bool Enabled { get; init; }
+    public bool AllowLocalHttp { get; init; }
     public bool RequireDesktopCertificate { get; init; } = true;
     public string Host { get; init; } = "";
     public string Pepper { get; init; } = "";
@@ -34,8 +35,16 @@ public sealed class StaffPinAccess
     public bool IsStaffHost(HttpRequest request) =>
         Enabled && string.Equals(Host, request.Host.Host, StringComparison.OrdinalIgnoreCase);
 
+    public bool IsLocalHttp(HttpContext context) =>
+        AllowLocalHttp && Enabled && !context.Request.IsHttps
+        && context.Request.Host.Host == "localhost" && context.Request.Host.Port == 5275
+        && context.Connection.LocalPort == 5275
+        && context.Connection.LocalIpAddress is { } local && IPAddress.IsLoopback(local)
+        && context.Connection.RemoteIpAddress is { } remote && IPAddress.IsLoopback(remote);
+
     public async Task<string?> GetDesktopAsync(HttpContext context, DateTimeOffset now)
     {
+        if (IsLocalHttp(context)) { return "local-http"; }
         if (!IsStaffHost(context.Request) || !context.Request.IsHttps)
         {
             return null;
@@ -101,14 +110,17 @@ public sealed class StaffPinAccess
     {
         services.AddOptions<StaffPinAccess>().BindConfiguration("StaffPin")
             .Validate(settings => !settings.Enabled || (Uri.CheckHostName(settings.Host) != UriHostNameType.Unknown
-                && settings.Pepper.Length >= 32 && (settings.IsPresentation
+                && settings.Pepper.Length >= 32 && (settings.AllowLocalHttp || (settings.IsPresentation
                     ? environment.IsDevelopment()
                     : !settings.RequireDesktopCertificate || (settings.DesktopFingerprints.Length > 0 && settings.DesktopFingerprints.All(
-                        fingerprint => fingerprint.Length == 64 && fingerprint.All(Uri.IsHexDigit))))),
+                        fingerprint => fingerprint.Length == 64 && fingerprint.All(Uri.IsHexDigit)))))),
                 "Staff PIN requires a staff hostname, a secret pepper of at least 32 characters, and an approved desktop unless desktop certificates are explicitly disabled or a development presentation account is configured.")
             .Validate(settings => !settings.Enabled || !settings.HasLeadershipPresentation ||
                 (environment.IsDevelopment() && settings.IsPresentation && settings.Host == "localhost"),
                 "Manager presentation PINs require a localhost development workspace.")
+            .Validate(settings => !settings.AllowLocalHttp ||
+                (environment.IsDevelopment() && settings.Enabled && settings.Host == "localhost" && !settings.IsPresentation),
+                "Local HTTP PIN access requires Development and the localhost staff host.")
             .ValidateOnStart();
         services.AddSingleton(provider => provider.GetRequiredService<IOptions<StaffPinAccess>>().Value);
         services.AddScoped<StaffPinService>();
@@ -144,6 +156,11 @@ public sealed class StaffPinAccess
         });
         services.AddOptions<CookieAuthenticationOptions>(Scheme).Configure<StaffPinAccess, IConfiguration>((options, access, config) =>
         {
+            if (access.AllowLocalHttp)
+            {
+                options.Cookie.Name = "HihLocalStaffPin";
+                options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+            }
             if (access.HasLeadershipPresentation && config["MongoDb:DatabaseName"]?.StartsWith("hih_role_demo_", StringComparison.Ordinal) == true)
             {
                 options.Cookie.Name = "__Host-HihRoleDemoPin";

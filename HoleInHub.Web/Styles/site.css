@@ -1710,7 +1710,7 @@ button.flow-back{border:0;background:transparent;cursor:pointer}
 .issued-key-value {display:block;white-space:normal;overflow-wrap:anywhere;padding:12px;border:1px solid var(--color-line);user-select:all}
 .api-key-dialog .issued-key-actions {grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);margin:20px 0}
 .staff-shell #issued-key {width:min(540px,calc(100vw - 32px))}
-.site-footer.venue-footer { display:block; border:0; padding:clamp(2rem,6vw,6rem) var(--gutter) 0; background:var(--color-green); color:var(--color-paper); overflow:hidden; text-align:left; }
+.site-footer.venue-footer { display:block; border:0; padding:clamp(2rem,6vw,6rem) var(--gutter) 0; background:radial-gradient(ellipse 78% 100% at 50% 0%,var(--color-green) 20%,var(--color-black,black) 100%); color:var(--color-paper); overflow:hidden; text-align:left; }
 .venue-footer-grid { display:grid; grid-template-columns:2.5fr repeat(3, minmax(0, 1fr)); gap:2rem; align-items:start; }
 .venue-footer .footer-phrase { margin:0; font:500 clamp(1.8rem,3.4vw,3.8rem)/1.1 var(--font-display); }
 .venue-footer details { border:0; margin:0; padding:0; }
@@ -1765,3 +1765,15 @@ button.flow-back{border:0;background:transparent;cursor:pointer}
 .service-outage p { line-height:1.6; margin:.75rem 0; }
 .service-outage .outage-actions { display:flex; flex-wrap:wrap; align-items:center; gap:1.5rem; margin:1.5rem 0; }
 .service-outage .outage-reference { padding-top:1rem; border-top:1px solid var(--line); color:var(--muted); overflow-wrap:anywhere; }
+.site-header details[open] .menu-panel {
+  inset:0 0 auto; height:auto; min-height:0; max-height:100dvh;
+  justify-content:flex-start; overflow-y:auto;
+}
+.menu-panel .menu-top { flex:0 0 auto; align-items:start; }
+.menu-panel .menu-navigation { align-self:start; justify-content:flex-start; }
+.menu-panel .menu-photo { height:min(52vh,560px); }
+.menu-panel .menu-photo img { object-position:center 58%; }
+.menu-panel .menu-bottom p:last-child { display:block; font:400 12px/1.5 var(--body); }
+.menu-panel .social-links a[aria-label="Grab"] svg { width:34px; }
+.menu-panel .menu-top { padding-block:clamp(10px,2vh,22px); }
+.site-header .menu-panel .menu-links { gap:clamp(3px,.8vh,9px); }

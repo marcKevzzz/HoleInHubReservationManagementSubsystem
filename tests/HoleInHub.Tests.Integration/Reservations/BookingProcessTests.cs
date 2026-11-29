@@ -231,6 +231,39 @@ public sealed class BookingProcessTests(MongoDbFixture fixture) : IClassFixture<
     }
 
     [Fact]
+    public async Task LateApprovalCannotPartiallyReclaimAnOverdueMultiBayBooking()
+    {
+        var (store, _, context) = await Setup();
+        var original = Request();
+        original.ResourceIds = ["bay-2", "bay-3"];
+        original.Participants = original.ResourceIds.Select(id => new ParticipantRecord { ResourceId = id, Players = 1 }).ToArray();
+        original.Attendees = 2;
+        await store.InsertAsync(original, default);
+        var deadline = original.ReviewDeadlineUtc;
+        const string staff = "staff@example.test";
+        var service = new ReservationService(store, new OutboxPersistence(context),
+            Microsoft.Extensions.Options.Options.Create(new ReservationPolicy { StaffEmails = [staff] }),
+            new ReviewTime { Now = deadline });
+        await service.ProcessPendingAsync(default);
+        Assert.Empty(await store.OccupiedAsync(original.StartUtc, original.EndUtc, default, deadline));
+
+        var replacement = Request();
+        replacement.CreatedUtc = deadline;
+        replacement.ReviewDeadlineUtc = deadline.AddMinutes(30);
+        await store.InsertAsync(replacement, default);
+        await Assert.ThrowsAsync<AllocationConflictException>(() =>
+            store.TransitionAsync(original.Id, "approve", staff, deadline, [], default));
+        await service.ProcessPendingAsync(default);
+
+        Assert.Equal("bay-2", Assert.Single(await store.OccupiedAsync(original.StartUtc, original.EndUtc, default, deadline)));
+        Assert.Equal(original.Id, Assert.Single(await store.ReviewQueueAsync("overdue", deadline, null, false, default)).Id);
+        Assert.Equal("Pending", (await store.OwnedAsync(original.AccountId, original.Id, default))!.Status);
+        Assert.Equal("Pending", (await store.OwnedAsync(replacement.AccountId, replacement.Id, default))!.Status);
+        var notices = await context.Database.GetCollection<OutboxRecord>("outbox")
+            .Find(x => x.Subject == "Overdue review: " + original.Reference).ToListAsync();
+        Assert.Equal(new[] { original.Email, staff }.Order(), notices.Select(x => x.Recipient).Order());
+    }
+    [Fact]
     public async Task SelectedDayFindsOverdueRequestsBeyondTheUnfilteredQueueLimit()
     {
         var (store, _, context) = await Setup();

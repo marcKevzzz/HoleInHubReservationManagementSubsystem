@@ -28,7 +28,7 @@ Multi-bay group appointments and consolidated POS billing are distinct: sequenti
 | Submission | Successful submission creates Pending and immediately holds all requested allocations; browsing alone holds nothing |
 | Ordinary online Pending | Owner-approved provisional review deadlines: Regular 30 minutes (alerts 15/25); VIP/coaching 60 minutes (alerts 30/50) |
 | Overdue review | An ordinary online Pending request releases its bay hold at the review deadline. It stays Pending, shows an Overdue flag, and notifies the customer and staff. Staff can confirm before the session starts if they can reserve the bays atomically, decline the request, or email a rebooking link if the slot is unavailable. Undecided requests expire at session start. |
-| Online cancellation | Customers can cancel ordinary Pending and Confirmed bookings directly at least one hour before start, including exactly one hour before. Cancellation releases any remaining bay hold and notifies staff. Whole-shop cancellation requests follow the separate deposit workflow. |
+| Online cancellation | Customers can cancel ordinary Pending and Confirmed bookings directly at least one hour before start, including exactly one hour before. Cancellation immediately releases any remaining bay hold and notifies staff. Whole-shop cancellation requests follow the separate deposit workflow. |
 | Review coverage | Owner directs review during operating hours only; review minutes pause outside operating hours and resume at the next staffed opening. The full review window must finish by the booked start. Existing operating hours remain authoritative |
 | Confirmation | Staff approve Regular/VIP; coaching requires recorded coach confirmation plus venue approval. Whole-shop confirms automatically after a verified 50% deposit; currently demonstrated with simulated POS only |
 | Whole shop | Exclusive allocation of all active bays. Provisional 60-minute deposit deadline; simulated 50% deposit confirms automatically. Live collection remains POS-owned and disabled |
@@ -41,7 +41,7 @@ Multi-bay group appointments and consolidated POS billing are distinct: sequenti
 | Staff timeline VIP upgrade | Owner-approved 12 November 2026. Staff may upgrade an upcoming Confirmed single-bay Regular reservation to an available VIP bay after explicitly acknowledging customer agreement to VIP pricing. Preserve duration and guest count, recheck revision and allocation conflicts atomically, update the service and bay together, and record the upgrade in history. Multi-bay cross-service moves and VIP downgrades remain unavailable. |
 | Attendance | Authorized staff record arrival, cancellation, completion, and no-show outcomes; no hardware occupancy detection |
 | Grace period | Confirmed allocations protected for one hour after start, capped at scheduled end; flag unattended bookings at the earlier deadline |
-| No-show | Staff follow up and may mark No-show, releasing remaining allocations; no automatic no-show decision |
+| No-show | Staff may mark No-show after follow-up. Staff Notifications shows the booking and its Manila deadline during the hour after session end. Once that hour has elapsed the worker marks a Confirmed reservation No-show if neither check-in nor checkout was recorded and no cancellation or schedule change is pending. Shared classes retain their separate attendance workflow. |
 | Late arrival | No automatic end-time extension; extension requires availability check and staff approval |
 | Communication | Email confirmation after staff approval; automated reminder approximately 15 minutes before reservation; manual staff contact remains separate |
 | Chatbot | Predefined responses to basic inquiries; cannot independently approve bookings or resolve complex concerns |
@@ -59,7 +59,7 @@ Acceptance shall cover Korean- and English-preferred browsers, an unsupported br
 
 ## Reservation lifecycle and access
 
-Submission, approval, arrival, completion, cancellation, expiry, and no-show are distinct events. Expired applies to unresolved ordinary online Pending requests when the session starts. No-show applies to confirmed unattended bookings after staff follow-up. Payment/deposit statuses remain separate from reservation status. A deposit or payment response alone does not establish attendance or completion.
+Submission, approval, arrival, completion, cancellation, expiry, and no-show are distinct events. Expired applies to unresolved ordinary online Pending requests when the session starts. No-show records a confirmed unattended booking after staff follow-up or the automatic check one hour after session end. Payment/deposit statuses remain separate from reservation status. A deposit or payment response alone does not establish attendance or completion.
 
 Record actor, timestamp, reason, and relevant changes in history. Exact status identifiers, exceptional transitions, and completion criteria must be specified during feature design; the paper does not establish a complete transition matrix.
 
@@ -115,7 +115,7 @@ Still requiring agreement:
 - Client validation of the owner-approved provisional review/deposit deadlines; review coverage uses operating minutes with carryover to the next staffed opening.
 - Live POS payment evidence/contract, authoritative prices (including holidays), late-payment reconciliation and deposit refunds. The owner sets a 50% deposit and provisional 60-minute deadline for the demo.
 - Change-request approval criteria and late-arrival exceptions.
-- Client confirmation of remaining package sessions and rescheduling. Implemented ordinary sessions use a 30-minute minimum and half-hour increments; the customer enters one total guest count including non-players, with eight total people per Regular bay or ten per VIP. Staff checks the six-player-per-bay limit because a total count does not identify players. Cancellation requests require one hour of notice and staff approval, with no cancellation fee.
+- Client confirmation of remaining package sessions and rescheduling. Implemented ordinary sessions use a 30-minute minimum and half-hour increments; the customer enters one total guest count including non-players, with eight total people per Regular bay or ten per VIP. Staff checks the six-player-per-bay limit because a total count does not identify players. There is no cancellation fee. The Online cancellation rule above covers ordinary bookings and directs whole-shop requests to their deposit workflow.
 - Detailed permissions, status transitions/completion criteria, reporting inclusion, notification provider/channel, and short-notice reminder behavior.
 - POS exchange contract and test arrangements with the participating team.
 

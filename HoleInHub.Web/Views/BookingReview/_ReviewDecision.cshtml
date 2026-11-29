@@ -70,8 +70,10 @@
                             }
                             @if (needsReason)
                             {
-                                <label for="reason-@action.Key">@(action.Key == "reject" ? "Details (required for Other)" : "Reason")</label>
-                                <textarea id="reason-@action.Key" name="reason" rows="3" maxlength="@(action.Key == "reject" ? 970 : 1000)" required="@(action.Key == "keep")"></textarea>
+                                <div class="review-note-field">
+                                    <label for="reason-@action.Key">@(action.Key == "reject" ? "Details (required for Other)" : "Reason")</label>
+                                    <textarea id="reason-@action.Key" name="reason" rows="3" maxlength="@(action.Key == "reject" ? 970 : 1000)" required="@(action.Key == "keep")"></textarea>
+                                </div>
                             }
                             <button class="button @(destructive ? "review-danger" : "")" name="decision" value="@action.Key" type="submit">@(canReviewCancellation ? action.Label : $"Confirm {action.Label.ToLowerInvariant()}")</button>
                         </form>

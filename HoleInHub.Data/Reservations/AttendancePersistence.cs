@@ -12,6 +12,18 @@ public sealed partial class ReservationPersistence
     public Task<bool> AttendanceOperationsInstalledAsync(CancellationToken ct) => context.Database
         .GetCollection<MongoDB.Bson.BsonDocument>("allocation_guards")
         .Find(new MongoDB.Bson.BsonDocument("_id", "attendance-operations")).AnyAsync(ct);
+    public Task<List<ReservationRecord>> EndedWithoutAttendanceAsync(DateTime through, CancellationToken ct,
+        DateTime? after = null)
+    {
+        var filter = Builders<ReservationRecord>.Filter.Where(x => x.Status == "Confirmed" && x.EndUtc <= through
+            && x.ClassSessionId == null && x.CheckedInUtc == null && x.CheckedOutUtc == null
+            && !x.CancellationRequested && x.ScheduleChange!.Status != "Pending");
+        if (after.HasValue) { filter &= Builders<ReservationRecord>.Filter.Gt(x => x.EndUtc, after.Value); }
+        var query = Reservations.Find(filter).SortBy(x => x.EndUtc).ThenBy(x => x.Id);
+        if (!after.HasValue) { query.Limit(50); }
+        return query.Project(x => new ReservationRecord { Id = x.Id, Revision = x.Revision, Reference = x.Reference, EndUtc = x.EndUtc }).ToListAsync(ct);
+    }
+
     private static FilterDefinition<ReservationRecord> AtRevision(long revision)
     {
         var filter = Builders<ReservationRecord>.Filter;

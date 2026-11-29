@@ -2,7 +2,18 @@ function venueTopic(input) {
     const q = input.toLowerCase().trim();
     if (/\b(?:restart(?: the chat)?|start over|reset (?:the )?chat)\b/.test(q)) return 'Restart';
     if (/\b(?:main menu|menu|show options)\b/.test(q)) return 'Menu';
-    if (/\b(staff|human|agent|contact|support)\b/.test(q)) return 'Staff';
+    if (/\b(cancel(?:led|ed|ling|ing|lation|lations)?|call off)\b/.test(q)) return 'Cancel a booking';
+    if (/\b(reschedul\w*|postpone|rebook for|(?:move|change|switch) (?:my |our |the |a |to )?(?:booking|reservation|session|slot|date|time|another day)|schedule change)\b/.test(q)) return 'Reschedule a booking';
+    if (/\b(running late|arriv\w* late|minutes? late|going to be late|late arrival|i.m late)\b/.test(q)) return 'Running late';
+    if (/\b(lost|missing|recover|find|forgot|resend|never received|didn.t get)\b/.test(q) && /\b(link|booking|reservation|confirmation|email)\b/.test(q)) return 'Lost booking link';
+    if (/\b(pending|awaiting approval|under review|hold expired|hold ended)\b/.test(q)) return 'Pending bookings';
+    if (/\b(group|spectators?|players?|watching|which bay|choose a bay|people|non-players?)\b/.test(q)) return 'Choose a bay';
+    if (/\b(phone|call|contact number|email|facebook|instagram|tiktok|socials?|contacts?)\b/.test(q)) return 'Contacts';
+    if (/\b(address|directions|located|location|where are you|where is hole in hub)\b/.test(q)) return 'Directions';
+    if (/\b(opening hours|business hours|what time .*open|what time .*close|when .*open|when .*close|are you open|closing time)\b/.test(q)) return 'Hours';
+    if (/\b(simulated golf|golf simulation|simulator golf|how .*simulator|what .*simulator|first time|beginner)\b/.test(q)) return 'Simulator';
+    if (/\b(about the venue|about (?:the company|hole in hub)|what is hole in hub|purpose|who are you|company details)\b/.test(q)) return 'About the venue';
+    if (/\b(staff|human|agent|support)\b/.test(q)) return 'Staff';
     if (/\b(ratings?|reviews?|stars?)\b/.test(q)) return 'Ratings';
     if (/\b(popular|busiest|favorites?|favourites?|best bay|most booked)\b/.test(q)) return /\bbays?\b/.test(q) ? 'Popular bays' : 'Popular services';
     if (/\b(promo\w*|discounts?|deals?|offers|special offer)\b/.test(q)) return 'Promos';
@@ -54,7 +65,7 @@ if (typeof document !== 'undefined') (() => {
     const get = selector => chat.querySelector(selector);
     const log = get('[role=log]'), options = get('[data-options]'), slots = get('[data-slots]');
     const compose = get('[data-compose]'), input = compose.elements.message;
-    const topics = ['Check dates', 'Services', 'Rates', 'Packages', 'Promos', 'Popular bays', 'Popular services', 'Ratings'];
+    const topics = ['Check dates', 'Services', 'Rates', 'Packages', 'Promos', 'Popular bays', 'Popular services', 'Ratings', 'About the venue', 'Contacts', 'Cancel a booking', 'Reschedule a booking', 'Pending bookings', 'Choose a bay', 'Lost booking link', 'Running late'];
     let generation = 0, services = [], lastBooking = null;
     const tags = new Set();
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -126,29 +137,37 @@ if (typeof document !== 'undefined') (() => {
         link('Service details', '/Home/Services');
         link('Booking options', item.actionUrl);
     }
-    function handoff() {
-        say('Open an email draft with this chat, or save the conversation to share with staff. You can review it before sending.');
+    async function handoff(turn) {
+        say('Reach Hole In Hub directly on social media.');
+        link('Facebook', 'https://www.facebook.com/profile.php?id=61589175118662');
+        link('Instagram', 'https://www.instagram.com/holeinhub_golf_lounge/');
+        link('TikTok', 'https://www.tiktok.com/@hole.in.hub.golf');
+        let email;
+        try {
+            const response = await fetch('/Home/Contacts', { cache: 'no-store' });
+            if (!response.ok) throw new Error();
+            const contacts = new DOMParser().parseFromString(await response.text(), 'text/html');
+            if (turn !== generation) return;
+            for (const scheme of ['tel', 'mailto']) {
+                const anchor = contacts.querySelector('.venue-contact a[href^="' + scheme + ':"]');
+                if (!anchor) continue;
+                const href = anchor.getAttribute('href');
+                link(anchor.title || href.slice(scheme.length + 1), href);
+                if (scheme === 'mailto') email = href;
+            }
+        } catch {
+            if (turn !== generation) return;
+            say('I couldn’t load the current phone number and email. You can still reach the venue through the social links above.');
+        }
         const transcript = () => ['Topics: ' + [...tags].join(', '), ...[...log.querySelectorAll('p')].map(p =>
             (p.classList.contains('chat-question') ? 'Customer: ' : 'Assistant: ') + p.textContent)].join('\n\n');
-        choice('Draft email with chat', async () => {
-            const turn = generation;
-            try {
-                const response = await fetch('/Home/Contacts', { cache: 'no-store' });
-                if (!response.ok) throw new Error();
-                const contacts = new DOMParser().parseFromString(await response.text(), 'text/html');
-                const email = contacts.querySelector('.venue-contact a[href^="mailto:"]')?.getAttribute('href');
-                if (!email || !/^mailto:[^\s?#]+@[^\s?#]+$/i.test(email)) throw new Error();
-                if (turn !== generation) return;
-                const body = encodeURIComponent(transcript());
-                if (body.length > 1600) {
-                    say('This chat is long. Save the conversation and attach the file to your email.');
-                    link('Open staff email', email);
-                } else {
-                    link('Review email draft', email + '?subject=Venue%20chat%20enquiry&body=' + body);
-                }
-                scroll();
-            } catch {
-                if (turn === generation) say('Use Open staff contacts to reach the venue team.');
+        if (email) choice('Draft email with chat', () => {
+            const body = encodeURIComponent(transcript());
+            if (body.length > 1600) {
+                say('This chat is long. Save the conversation and attach the file to your email.');
+                link('Open staff email', email);
+            } else {
+                link('Review email draft', email + '?subject=Venue%20chat%20enquiry&body=' + body);
             }
         });
         choice('Save conversation', () => {
@@ -159,9 +178,6 @@ if (typeof document !== 'undefined') (() => {
             a.click();
             setTimeout(() => URL.revokeObjectURL(url), 1000);
         });
-        const contact = link('Open staff contacts', '/Home/Contacts');
-        contact.target = '_blank';
-        contact.rel = 'noopener';
     }
     async function ask(question, display = question) {
         clearOptions();
@@ -180,7 +196,47 @@ if (typeof document !== 'undefined') (() => {
         else if (topic === 'Restart') {
             say('Start a fresh conversation?');
             choice('Restart chat', () => { log.replaceChildren(); tags.clear(); services = []; slots.reset(); compose.reset(); menu(); input.focus(); });
-        } else if (topic === 'Staff') handoff();
+        } else if (topic === 'Staff' || topic === 'Contacts') await handoff(turn);
+        else if (topic === 'Pending bookings') {
+            say('Pending means staff are reviewing your request. Wait for Confirmed before counting on the session. Ordinary bookings hold capacity immediately. Review time counts during staff coverage: 30 minutes for Regular, 60 for VIP or coaching. At the deadline the hold ends; staff can still approve if they secure capacity again. An undecided request expires at session start. Whole-shop deposits and class packages have separate deadlines.');
+            link('My reservations', '/my-reservations');
+            link('Find a guest booking', '/guest/reservations/find');
+        } else if (topic === 'Lost booking link') {
+            say('Booked as a guest? Choose Find a guest booking and enter the email used for the reservation. Enter the emailed code on the verification page to see your bookings. If you booked with an account, sign in and open My reservations.');
+            link('Find a guest booking', '/guest/reservations/find');
+            link('My reservations', '/my-reservations');
+        } else if (topic === 'Running late') {
+            say('Call the venue now with your booking reference and expected arrival time. Staff can check whether you can still play and how much session time remains.');
+            await handoff(turn);
+        } else if (topic === 'Choose a bay') {
+            say('Count everyone coming, including people who will only watch. If up to six people will play, choose Regular for up to eight guests total, or VIP for up to ten. For example, four players and three spectators fit in one Regular bay. With seven or more players or over ten guests, plan for multiple bays. Tell staff how many will play so they can check the layout.');
+            choice('Check Regular availability', () => ask('Regular availability'));
+            choice('Check VIP availability', () => ask('VIP availability'));
+            choice('Plan multiple bays with staff', () => ask('Contacts'));
+        }
+        else if (topic === 'Cancel a booking' || topic === 'Reschedule a booking') {
+            if (topic === 'Cancel a booking') {
+                say('For a Pending or Confirmed ordinary booking, open your booking details and choose “Cancel reservation”. You can cancel without a fee up to and including exactly one hour before your start time. If less than an hour remains, contact staff. For a whole-shop booking, choose “Request cancellation” when available so staff can review the deposit.');
+            } else {
+                say('Open your confirmed booking and choose “Request schedule change” if available, at least one hour before the original start. Submit your preferred time for staff review. Keep your original time until staff approve the change. If the option is unavailable, contact staff.');
+            }
+            say('Signed in? Open My reservations below. If you booked as a guest, use your private booking link.');
+            link('My reservations', '/my-reservations');
+            choice('Contact staff', () => ask('Contacts'));
+        } else if (topic === 'About the venue') {
+            say('Hole In Hub Golf & Lounge is an indoor golf venue in Quezon City. You can practice, take a lesson, play a round with friends, or book the space for a private event.');
+            choice('How does simulator golf work?', () => ask('How does the simulator work?'));
+            choice('Get directions', () => ask('Directions'));
+        } else if (topic === 'Simulator') {
+            say('You swing a real club and hit a ball toward a screen. The simulator tracks the shot and shows where it lands on a virtual course. You can practice shots or take turns playing a round. New to golf? A coaching session can start with grip and setup.');
+            choice('Explore coaching', () => ask('Coaching'));
+            choice('Check dates', () => ask('Check dates'));
+        } else if (topic === 'Directions') {
+            say('Find us on the 3rd floor of the EK Building, 50 Holy Spirit Drive, Quezon City, Metro Manila.');
+            link('Get directions', 'https://www.google.com/maps/search/?api=1&query=EK+Building+50+Holy+Spirit+Drive+Quezon+City');
+        } else if (topic === 'Hours') {
+            say('The lounge opens at 11 AM on Mondays and 10 AM Tuesday through Sunday. We close at midnight every day, Manila time.');
+        }
         else if (topic === 'Greeting' || topic === 'Thanks') {
             say(topic === 'Greeting' ? 'Hi! Planning a visit? Choose a topic or ask me a question.' : 'Thank you! What else can I help with?');
             menu();
@@ -220,7 +276,7 @@ if (typeof document !== 'undefined') (() => {
             choice('Check dates', () => ask('Check dates'));
         } else if (topic === 'Ratings') {
             say('The venue hasnâ€™t published a verified guest rating in its catalog. You can ask staff about guest feedback.');
-            link('Contact the venue', '/Home/Contacts');
+            choice('Contact the venue', () => ask('Contacts'));
         } else if (['Services', 'Rates', 'Packages', 'Promos'].includes(topic)) {
             try {
                 const response = await fetch('/Home/ChatServices', { cache: 'no-store' });
