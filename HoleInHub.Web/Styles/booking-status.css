@@ -1422,3 +1422,18 @@ details.booking-cancellation > form {
 .booking-reason{display:grid;gap:6px;margin-block:16px;color:var(--color-green)} .booking-reason textarea{padding:10px;border:1px solid var(--color-line);font:inherit;resize:vertical}
 
 .booking-history-disclosure .history-count{margin-left:auto;color:var(--color-muted)}
+.booking-confirmation .booking-status-heading { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem 1rem; }
+.booking-confirmation .booking-status-heading h1 { margin:0; font-size:clamp(2rem,4.5vw,3.35rem); }
+.booking-confirmation .booking-status-heading p:last-child { flex-basis:100%; margin:0; font-size:.875rem; color:var(--color-muted); }
+.booking-confirmation .booking-status-heading .receipt-state { margin:0; padding:.28rem .72rem; border-radius:2rem; font:600 .875rem/1.5 var(--font-body); color:var(--color-muted); background:color-mix(in srgb,currentColor 10%,white); }
+.booking-confirmation .booking-status-heading .receipt-state[data-state="Pending"] { color:#795110; }
+.booking-confirmation .booking-status-heading .receipt-state:is([data-state="Confirmed"],[data-state="Completed"]) { color:var(--color-green); }
+.booking-confirmation .booking-status-heading .receipt-state[data-state="Checked-In"] { color:#245575; }
+.booking-confirmation .booking-status-heading .receipt-state:is([data-state="Rejected"],[data-state="No-show"]) { color:var(--color-error); }
+.booking-confirmation .booking-receipt .booking-visit { grid-template-columns:auto minmax(0,1fr); gap:clamp(1.25rem,4vw,3rem); }
+.booking-confirmation .booking-receipt .booking-visit h2 { font-weight:500; }
+.booking-confirmation .booking-receipt .booking-facts dt { font-size:.8125rem; letter-spacing:normal; text-transform:none; color:var(--color-muted); }
+.booking-confirmation .booking-receipt .booking-facts dd { font-size:1rem; font-weight:500; overflow-wrap:anywhere; }
+@media (max-width:700px) {
+  .booking-confirmation .booking-pending-tooltip:not(.is-floating) { max-width:min(100%,calc(100vw - 5rem)); }
+}

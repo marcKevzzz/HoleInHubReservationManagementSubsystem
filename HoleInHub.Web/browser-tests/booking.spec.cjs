@@ -21,7 +21,7 @@ test('guest receives a receipt and the approved reservation is visible to the gu
     await page.getByRole('tab', { name: 'Afternoon' }).click();
     await page.locator('#time-slots [data-minute="840"]').click();
     const availableBay = page.locator('.resource-option:has(input:enabled)').first();
-    await expect(availableBay.locator('.resource-status')).toHaveText('Available for your session');
+    await expect(availableBay.locator('input')).toBeEnabled();
     await page.locator('#step-next').click();
     await availableBay.click();
     await expect(page.locator('[name=QuoteKey]')).toHaveValue(/.+/);
@@ -49,7 +49,7 @@ test('guest receives a receipt and the approved reservation is visible to the gu
     await page.getByLabel('Verification code').fill(await verificationCode(request, email));
     async function submitVerifiedBooking() {
         await page.locator('.verification-actions button[type=submit]').first().click();
-        await expect(page.getByRole('heading', { name: 'REQUEST RECEIVED' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Your reservation' })).toBeVisible();
     }
     if (process.env.HIH_REPORT_BENCHMARK === '1') {
         const manager = await browser.newPage({ baseURL: info.project.use.baseURL, ignoreHTTPSErrors: true });
@@ -62,7 +62,7 @@ test('guest receives a receipt and the approved reservation is visible to the gu
     } else {
         await submitVerifiedBooking();
     }
-    await expect(page.locator('.booking-current-status')).toHaveText('Pending');
+    await expect(page.locator('.receipt-state')).toHaveText('Pending');
     const reference = await page.locator('.booking-reference').innerText();
     expect(reference).toMatch(/^HIH-[A-F0-9]{10}$/);
 
@@ -80,7 +80,7 @@ test('guest receives a receipt and the approved reservation is visible to the gu
         await staffContext.close();
     }
     await page.reload();
-    await expect(page.getByRole('heading', { name: 'RESERVATION CONFIRMED' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Your reservation' })).toBeVisible();
     await expect(page.locator('.booking-reference')).toHaveText(reference);
-    await expect(page.locator('.booking-current-status')).toHaveText('Confirmed');
+    await expect(page.locator('.receipt-state')).toHaveText('Confirmed');
 });

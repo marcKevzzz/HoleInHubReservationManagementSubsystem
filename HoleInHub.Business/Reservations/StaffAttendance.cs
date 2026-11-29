@@ -6,10 +6,36 @@ namespace HoleInHub.Business.Reservations;
 
 public sealed record AttendanceCommand(string ReservationId, string Action, long ExpectedRevision, string CommandId, string? Reason,
     string? CorrectedStatus = null, DateTime? ArrivalUtc = null, DateTime? DepartureUtc = null, int ExtensionMinutes = 0);
+public sealed record AttendanceReminder(string BookingId, string Reference, DateTime DeadlineUtc);
 public enum AttendanceResult { Applied, AlreadyApplied, Stale, NotFound, NotEligible }
 
 public sealed partial class ReservationService
 {
+    private static readonly TimeSpan NoShowGracePeriod = TimeSpan.FromHours(1);
+
+    public async Task<IReadOnlyList<AttendanceReminder>> AttendanceRemindersAsync(CancellationToken ct)
+    {
+        if (!await persistence.AttendanceOperationsInstalledAsync(ct)) { return []; }
+        var now = (clock ?? TimeProvider.System).GetUtcNow().UtcDateTime;
+        var bookings = await persistence.EndedWithoutAttendanceAsync(now, ct, now - NoShowGracePeriod);
+        return bookings.Select(x => new AttendanceReminder(x.Id, x.Reference, x.EndUtc + NoShowGracePeriod)).ToArray();
+    }
+
+    public async Task ProcessAutomaticNoShowsAsync(CancellationToken ct)
+    {
+        if (!await persistence.AttendanceOperationsInstalledAsync(ct)) { return; }
+        var now = (clock ?? TimeProvider.System).GetUtcNow().UtcDateTime;
+        var cutoff = now - NoShowGracePeriod;
+        const string reason = "Automatically marked No-show: no check-in recorded one hour after session end.";
+        foreach (var booking in await persistence.EndedWithoutAttendanceAsync(cutoff, ct))
+        {
+            var commandId = Guid.NewGuid().ToString("N");
+            var hash = Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(reason)));
+            await persistence.RecordAttendanceAsync(booking.Id, booking.Revision, commandId, hash, "System", reason,
+                record => record.EndUtc <= cutoff ? AttendanceRules.Decide(record, "no-show", reason, now) : null, ct);
+        }
+    }
+
     public async Task<AttendanceResult> RecordAttendanceAsync(AttendanceCommand command, string actor, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(actor) || string.IsNullOrWhiteSpace(command.ReservationId) || command.ExpectedRevision < 0

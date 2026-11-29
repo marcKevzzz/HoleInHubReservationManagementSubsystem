@@ -979,3 +979,5 @@ Birthdate (optional)|생년월일 (선택 사항)
 Learner name|학습자 이름
 Relationship to the learner|학습자와의 관계
 Package dates · Manila|패키지 일정 · 마닐라
+Your reservation|예약 내역
+Booking contact|예약자

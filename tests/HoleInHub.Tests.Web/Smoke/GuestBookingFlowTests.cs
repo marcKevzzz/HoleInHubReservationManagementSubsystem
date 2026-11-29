@@ -220,8 +220,8 @@ public sealed class GuestBookingFlowTests
             form["RentalTotal"] = "1"; form["DepositAmount"] = "0";
             var submitted = await Verify(client, context, scope.ServiceProvider, form); Assert.Equal(HttpStatusCode.Redirect, submitted.StatusCode);
             var confirmation = await client.GetStringAsync(submitted.Headers.Location);
-            Assert.Contains("id=\"receipt-status\">Reservation status</h2>", confirmation);
-            Assert.Contains("class=\"booking-current-status\">Pending</p>", confirmation);
+            Assert.Contains("<h1>Your reservation</h1>", confirmation);
+            Assert.Contains("data-state=\"Pending\">Pending</p>", confirmation);
             var location = WebUtility.HtmlDecode(Regex.Match(confirmation, "href=\"([^\"]*Checkout[^\"]*)\"").Groups[1].Value);
             Assert.DoesNotContain("No real money", confirmation);
             Assert.Contains("Review deposit", confirmation);
@@ -231,13 +231,36 @@ public sealed class GuestBookingFlowTests
             var token = WebUtility.HtmlDecode(Regex.Match(checkout, "name=\"token\" value=\"([^\"]*)\"").Groups[1].Value);
             var paid = await client.PostAsync(location, new FormUrlEncodedContent(new Dictionary<string, string> { ["__RequestVerificationToken"] = Csrf(checkout), ["token"] = token, ["outcome"] = "failure" })); Assert.Equal(HttpStatusCode.Redirect, paid.StatusCode);
             var receipt = await client.GetStringAsync(paid.Headers.Location);
-            Assert.Contains("RESERVATION CONFIRMED", receipt);
+            Assert.Contains("data-state=\"Confirmed\">Confirmed</p>", receipt);
             Assert.DoesNotContain("site-footer", receipt);
             var saved = await context.Database.GetCollection<ReservationRecord>("reservations").Find(FilterDefinition<ReservationRecord>.Empty).SingleAsync();
             Assert.Equal("Confirmed", saved.Status); Assert.Equal("DepositReceived", saved.PaymentStatus); var quote = BookingRules.DemoRentalTotal(DateOnly.Parse(form["Date"]), 360); Assert.Equal(quote, saved.RentalTotal); Assert.Equal(quote / 2, saved.DepositAmount); Assert.Equal(7, saved.ResourceIds.Length);
         }
         finally { await context.Client.DropDatabaseAsync(database); }
     }
+    [Fact]
+    public async Task GuestReceiptExplainsReleasedHoldAtReviewDeadline()
+    {
+        var database = "hih_overdue_receipt_" + Guid.NewGuid().ToString("N");
+        await using var factory = Factory(database);
+        using var scope = factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<IMongoDbContext>();
+        try
+        {
+            await Seed(context);
+            using var guest = Client(factory);
+            var form = Form(await guest.GetStringAsync("/Reservations/Create"));
+            var submitted = await Verify(guest, context, scope.ServiceProvider, form);
+            var reservations = context.Database.GetCollection<ReservationRecord>("reservations");
+            await reservations.UpdateOneAsync(x => x.IdempotencyKey == form["IdempotencyKey"],
+                Builders<ReservationRecord>.Update.Set(x => x.ReviewDeadlineUtc, TestNow.UtcDateTime));
+            var receipt = await guest.GetStringAsync(submitted.Headers.Location);
+            Assert.Contains("The bay hold has been released.", receipt);
+            Assert.DoesNotContain("Your selected bays are held", receipt);
+        }
+        finally { await context.Client.DropDatabaseAsync(database); }
+    }
+
     [Fact]
     public async Task SubmittedReceiptIsAcceptedByLocalSmtpAfterDecryption()
     {

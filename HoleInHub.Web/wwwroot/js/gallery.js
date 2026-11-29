@@ -11,7 +11,8 @@
     const closeButton = dialog.querySelector('.gallery-story-close');
     const filters = gallery.querySelector('.gallery-filters');
     const sections = gallery.querySelectorAll('[data-gallery-category]');
-    const cards = gallery.querySelectorAll('[data-gallery-story]');
+    const cards = [...gallery.querySelectorAll('[data-gallery-story]')]
+        .sort((first, second) => Number(first.dataset.contentOrder) - Number(second.dataset.contentOrder));
     const categoryGrids = [...gallery.querySelectorAll('[data-gallery-category] .gallery-masonry')]
         .map(grid => ({ grid, cards: [...grid.children] }));
     const allGrid = document.createElement('div');
@@ -24,13 +25,48 @@
         sections.forEach(section => {
             section.hidden = showAll || section.dataset.galleryCategory !== category;
         });
-        categoryGrids.forEach(({ grid, cards }) => {
-            (showAll ? allGrid : grid).append(...cards);
-        });
+        if (showAll) allGrid.append(...cards);
+        else categoryGrids.forEach(({ grid, cards }) => grid.append(...cards));
     }
 
     showCategory('All');
     const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
+    if (window.gsap && window.IntersectionObserver) {
+        const seen = new WeakSet();
+        gsap.matchMedia().add('(prefers-reduced-motion: no-preference)', context => {
+            const pending = [...cards].filter(card => !seen.has(card));
+            const frameOf = card => card.querySelector('.gallery-frame');
+            const words = gallery.querySelectorAll('.gallery-heading .split-word');
+            gsap.set(pending.map(frameOf), { clipPath: 'inset(100% 0% 0% 0%)' });
+            const heading = gsap.fromTo(words, { yPercent: 110 }, {
+                yPercent: 0, duration: .7, ease: 'power3.out', paused: true,
+            });
+            context.add('reveal', frames => gsap.to(frames, {
+                clipPath: 'inset(0% 0% 0% 0%)', duration: .38, stagger: .035,
+                ease: 'power1.in', clearProps: 'clipPath',
+            }));
+            const observer = new IntersectionObserver(entries => {
+                const frames = [];
+                for (const entry of entries) {
+                    if (!entry.isIntersecting) continue;
+                    observer.unobserve(entry.target);
+                    seen.add(entry.target);
+                    frames.push(frameOf(entry.target));
+                }
+                if (frames.length) context.reveal(frames);
+            });
+            let active = true;
+            window.afterPageArrival(() => {
+                if (!active) return;
+                heading.play();
+                pending.forEach(card => observer.observe(card));
+            });
+            return () => {
+                active = false;
+                observer.disconnect();
+            };
+        });
+    }
     let opener, timeline, closing = false;
     const bounds = element => {
         const { top, left, width, height } = element.getBoundingClientRect();
@@ -97,8 +133,7 @@
         if (window.ResizeObserver) cards.forEach(fitMasonryCard);
         window.ScrollTrigger?.refresh();
 
-        const images = gallery.querySelectorAll('.gallery-group:not([hidden]) .gallery-frame');
-        window.HoleInHubMotion?.enter(images, { y: 16, opacity: 1 });
+
     });
 
     gallery.addEventListener('click', event => {
@@ -109,23 +144,27 @@
         const title = card.querySelector('strong').textContent;
         const clip = card.dataset.video;
         const source = card.querySelector('.gallery-frame');
-        const origin = bounds(source);
+        const hasImage = card.dataset.noImage !== "true";
+        const origin = source ? bounds(source) : null;
         dialog.querySelector('h2').textContent = title;
         copy.querySelector('.gallery-category').textContent = card.dataset.category;
         copy.querySelector('.gallery-story-summary').textContent = card.dataset.summary;
-        image.src = card.href;
+        if (hasImage) image.src = card.href;
+        else image.removeAttribute("src");
         image.alt = title;
-        image.hidden = Boolean(clip);
+        image.hidden = !hasImage || Boolean(clip);
+        media.hidden = !hasImage && !clip;
         video.hidden = !clip;
         if (clip) {
             video.src = '/media/facebook/' + clip;
-            video.poster = card.href;
+            if (hasImage) video.poster = card.href;
+            else video.removeAttribute("poster");
             video.setAttribute('aria-label', title);
         }
         dialog.showModal();
         panel.scrollTop = 0;
         window.ScrollSmoother?.get()?.paused(true, true);
-        if (window.gsap && !preference.matches) {
+        if (origin && window.gsap && !preference.matches) {
             morph.src = card.href;
             morph.hidden = false;
             timeline = gsap.timeline({
