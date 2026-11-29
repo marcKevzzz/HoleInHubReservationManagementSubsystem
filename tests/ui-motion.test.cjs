@@ -28,7 +28,10 @@ test('shared smooth scrolling respects the desktop motion query and starts pause
     };
     const scrollSource = fs.readFileSync(require('node:path').join(__dirname, '../HoleInHub.Web/wwwroot/js/scroll-motion.js'), 'utf8');
     vm.runInNewContext(scrollSource, {
-        document: { querySelector: selector => selector === '.smooth-wrapper' ? wrapper : {} },
+        document: { querySelector: selector => {
+            if (selector === '.smooth-wrapper') return wrapper;
+            return selector === 'dialog:modal, #site-menu[open]' ? {} : null;
+        } },
         window: { gsap, ScrollTrigger, ScrollSmoother, addEventListener: (name, handler) => { events[name] = handler; } },
         gsap, ScrollTrigger, ScrollSmoother,
     });
