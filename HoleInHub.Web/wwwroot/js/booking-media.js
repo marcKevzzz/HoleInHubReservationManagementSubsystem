@@ -13,39 +13,37 @@
     let media = [], index = 0;
     function render() {
         stage.querySelector('video')?.pause();
-        const path = media[index];
-        const video = /\.(mp4|webm)$/i.test(path);
+        const item = media[index];
+        const video = item.type === 'video';
         const element = document.createElement(video ? 'video' : 'img');
-        element.src = path;
+        element.src = item.src;
         if (video) {
             element.controls = true;
             element.preload = 'metadata';
             element.muted = true;
             element.playsInline = true;
+            if (item.poster) element.poster = item.poster;
         }
         else element.alt = dialog.dataset.title || 'Venue photo';
         stage.replaceChildren(element);
-        if (video && !reducedMotion.matches) {
-            // Controls remain usable if browser policy prevents automatic playback.
-            element.play().catch(() => {});
-        }
         const strip = dialog.querySelector('.media-thumbnails');
         strip.replaceChildren();
-        if (media.length > 1) media.forEach((src, position) => {
+        if (media.length > 1) media.forEach((item, position) => {
             const button = document.createElement('button');
             button.type = 'button';
             button.setAttribute('aria-label', 'View media ' + (position + 1));
             button.setAttribute('aria-current', String(position === index));
-            const isVideo = /\.(mp4|webm)$/i.test(src);
+            const isVideo = item.type === 'video';
             const thumb = document.createElement('img');
-            thumb.src = isVideo ? src.replace(/\.(mp4|webm)$/i, '.webp') : src;
+            const thumbnail = isVideo ? item.poster : item.src;
+            if (thumbnail) thumb.src = thumbnail;
             thumb.alt = '';
             if (isVideo) {
                 button.classList.add('media-video-thumbnail');
                 button.setAttribute('aria-label', 'Play video ' + (position + 1));
                 thumb.addEventListener('error', () => thumb.remove(), { once: true });
             }
-            button.append(thumb);
+            if (thumbnail) button.append(thumb);
             button.onclick = () => { index = position; render(); strip.children[position].focus(); };
             strip.append(button);
         });
@@ -56,7 +54,10 @@
         const link = event.target.closest('[data-booking-media]');
         if (!link) return;
         const owner = link.closest('[data-media]');
-        media = JSON.parse(owner?.dataset.media || '[]').filter(path => typeof path === 'string' && path.startsWith('/media/') && !path.includes('..') && !path.includes('\\'));
+        media = JSON.parse(owner?.dataset.media || '[]').map(item =>
+            typeof item === 'string' ? { src: item, type: 'image' } : item
+        ).filter(item => item && typeof item.src === 'string' && item.src.startsWith('/media/')
+            && !item.src.includes('..') && !item.src.includes('\\'));
         if (!media.length) return;
         event.preventDefault(); event.stopPropagation();
         index = 0;

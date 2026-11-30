@@ -8,22 +8,29 @@ const script = () => readFileSync(require.resolve('../HoleInHub.Web/wwwroot/js/s
 function mount({ invalid = false, reducedMotion = false } = {}) {
     const formEvents = {};
     const inputEvents = {};
-    const slots = Array.from({ length: 6 }, () => ({ dataset: {} }));
+    const slots = Array.from({ length: 6 }, () => ({
+        attributes: new Set(),
+        toggleAttribute(name, on) { if (on) this.attributes.add(name); else this.attributes.delete(name); }
+    }));
     const boxes = { hidden: true, children: slots };
-    const entry = { dataset: {} };
     const button = { textContent: 'Sign in' };
     const error = { hidden: !invalid };
     const input = {
-        value: '', maxLength: 6,
+        id: 'Pin', value: '', maxLength: 6,
         getAttribute: () => String(invalid),
         setAttribute() {},
-        addEventListener: (name, fn) => { inputEvents[name] = fn; },
+        addEventListener: (name, fn) => { (inputEvents[name] ??= []).push(fn); },
         focus() { this.focused = true; }
+    };
+    const entry = {
+        dataset: {},
+        hasAttribute: name => name === 'data-code-secret',
+        querySelector: selector => selector === 'input' ? input : boxes
     };
     const form = {
         submissions: 0,
         querySelector: selector => ({
-            '[data-pin-entry]': entry, '[data-pin-slots]': boxes, '[data-pin-error]': error,
+            '[data-code-slots]': boxes, '[data-pin-error]': error,
             '#Pin': input, 'button[type="submit"]': button
         })[selector],
         addEventListener: (name, fn) => { formEvents[name] = fn; },
@@ -35,15 +42,21 @@ function mount({ invalid = false, reducedMotion = false } = {}) {
         }
     };
     let shakes = 0;
-    vm.runInNewContext(script(), {
-        document: { querySelector: () => form },
+    const context = vm.createContext({
+        document: {
+            querySelector: () => form,
+            querySelectorAll: selector => selector === '[data-code-entry]' ? [entry] : [],
+            getElementById: () => null
+        },
         window: {
             matchMedia: () => ({ matches: reducedMotion }),
             addEventListener() {},
             gsap: { to: () => { shakes++; } }
         }
     });
-    return { form, input, slots, boxes, shakes, type(value) { input.value = value; inputEvents.input(); } };
+    vm.runInContext(readFileSync(require.resolve('../HoleInHub.Web/wwwroot/js/code-input.js'), 'utf8'), context);
+    vm.runInContext(script(), context);
+    return { form, input, slots, boxes, shakes, type(value) { input.value = value; inputEvents.input.forEach(listener => listener()); } };
 }
 
 test('six digits submit once and preserve a leading zero', () => {
@@ -55,7 +68,7 @@ test('six digits submit once and preserve a leading zero', () => {
     ui.form.requestSubmit();
     assert.equal(ui.form.submissions, 1);
     assert.equal(ui.input.value, '012345');
-    assert.equal(ui.slots.filter(slot => 'filled' in slot.dataset).length, 6);
+    assert.equal(ui.slots.filter(slot => slot.attributes.has('data-filled') && slot.textContent === '•').length, 6);
 });
 
 test('a server error refocuses the PIN and respects reduced motion', () => {

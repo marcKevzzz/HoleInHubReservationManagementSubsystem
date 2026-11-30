@@ -3,7 +3,6 @@
 @model ServiceEditorForm
 @{ Layout = "_StaffLayout"; ViewData["Title"] = Model.Create ? "Add service" : "Edit service";
     var seasonalRental = HoleInHub.Data.Services.SeasonalRental.IsPackage(Model.Id);
-    if (string.IsNullOrWhiteSpace(Model.BookingTypeName)) { Model.BookingTypeName = ReservationLabels.Service(Model.BookingService); }
 }
 <section class="staff-workspace service-admin service-editor">
     <a class="flow-back" asp-action="Index"><partial name="_BackArrow" /> Back to services</a>
@@ -13,7 +12,7 @@
     </header>
     <form id="service-editor-form" asp-action="Save" method="post" enctype="multipart/form-data" data-service-editor class="service-editor-grid">
         <input type="hidden" name="Active" value="false" /><input asp-for="Id" type="hidden" /><input asp-for="Revision" type="hidden" /><input asp-for="CommandId" type="hidden" /><input asp-for="Create" type="hidden" />
-        <input asp-for="RateText" type="hidden" /><input asp-for="ActionLabel" type="hidden" /><input asp-for="Order" type="hidden" /><input asp-for="BookingTypeName" type="hidden" />
+        <input asp-for="RateText" type="hidden" /><input asp-for="ActionLabel" type="hidden" /><input asp-for="Order" type="hidden" />
         <input type="hidden" name="ImpactAcknowledgement" value="@Model.ImpactAcknowledgement" />
         <p class="service-field-error service-save-error" data-save-error role="alert"></p>
         <div asp-validation-summary="All" class="staff-error" role="alert"></div>
@@ -24,9 +23,17 @@
                 <div class="auth-input-wrap"><input asp-for="Title" required maxlength="120" placeholder=" " /><label asp-for="Title">Service / offer name</label><span asp-validation-for="Title" data-error-for="Title"></span></div>
                 <input asp-for="MaxPax" type="hidden" />
         <aside class="service-editor-options">
-            <section class="service-editor-section">
-                <div class="service-editor-field"><div class="service-field-heading"><label asp-for="BookingService">Service type</label><partial name="_StaffHelp" model='("service-rules-help", "About service types", "Controls how this service reserves capacity and applies review deadlines. Whole-shop rentals require all active bays. Availability and pricing are configured below.")' /></div><select asp-for="BookingService">@foreach (var type in ServiceCatalog.BookingTypes) { <option value="@type" disabled="@(seasonalRental && type != "WholeShop")">@ReservationLabels.Service(type)</option> }</select></div>
-                <div class="service-editor-field" data-coach-field hidden="@(Model.BookingService is not ("PhilippineCoach" or "KpgaPro" or "KpgaGroup"))">
+            <section class="service-editor-section service-option-fields">
+                <div class="service-editor-field service-compact-field">
+                    <div class="service-field-heading"><label asp-for="BookingTypeName">Service type</label><partial name="_StaffHelp" model='("service-type-help", "About service type names", "Reuse a saved name or add a name for this service. Booking rules control how it works.")' /></div>
+                    <select asp-for="BookingTypeName" data-booking-type>
+                        <option value="">@ReservationLabels.Service(Model.BookingService) (booking rule name)</option>
+                        @foreach (var name in ViewData["BookingTypeNames"] as string[] ?? [])
+                        { <option value="@name">@name</option> }
+                    </select>
+                </div>
+                <div class="service-editor-field service-compact-field"><div class="service-field-heading"><label asp-for="BookingService">Booking rules</label><partial name="_StaffHelp" model='("service-rules-help", "About booking rules", "Controls pricing and review deadlines. Whole-shop rentals reserve their full bay set.")' /></div><select asp-for="BookingService">@foreach (var type in ServiceCatalog.BookingTypes) { <option value="@type" disabled="@(seasonalRental && type != "WholeShop")">@ReservationLabels.Service(type)</option> }</select></div>
+                <div class="service-editor-field service-compact-field" data-coach-field hidden="@(Model.BookingService is not ("PhilippineCoach" or "KpgaPro" or "KpgaGroup"))">
                     <label for="CoachIds">Assigned coaches</label>
                     <select id="CoachIds" name="CoachIds" multiple data-app-multiple data-placeholder="Choose coaches">
                         @foreach (var coach in ViewData["Coaches"] as IReadOnlyList<HoleInHub.Business.Reservations.CoachDto> ?? [])
@@ -35,6 +42,33 @@
                         }
                     </select>
                 </div>
+                @if (!seasonalRental)
+                {
+                    var bays = ViewData["Bays"] as IReadOnlyList<HoleInHub.Business.Reservations.ResourceDirectoryEntry> ?? [];
+                    var bayType = Model.BookingService == "VIP" ? "VIP" : "Regular";
+                    <div class="service-bookable-bays staff-create-form" data-allowed-bays data-default-bays="@(Model.AllowedBayIds.Length == 0 ? "true" : "false")" hidden="@(Model.BookingService == "WholeShop")">
+                        <div class="service-bay-label service-bookable-label">
+                            <span id="bookable-bays-label">Bookable bays</span>
+                            <partial name="_StaffHelp" model='("allowed-bays-help", "About bookable bays", "Select any combination of Regular and VIP bays. Leaving all unchecked uses the default bays for the booking rules.")' />
+                        </div>
+                            <details class="service-disclosure">
+                                <summary aria-labelledby="bookable-bays-label bookable-bays-summary"><span id="bookable-bays-summary" data-bay-summary></span></summary>
+                                <div class="staff-create-bays" role="group" aria-label="Bookable bays" aria-describedby="allowed-bays-help">
+                                    @foreach (var bay in bays)
+                                    {
+                                        var assigned = Model.AllowedBayIds.Contains(bay.Id);
+                                        if (!bay.Active && !assigned) { continue; }
+                                        <label data-bay-type="@bay.Service">
+                                            <input class="sr-only" type="checkbox" name="AllowedBayIds" value="@bay.Id" disabled="@(Model.BookingService == "WholeShop")"
+                                                   checked="@(assigned || bay.Active && Model.AllowedBayIds.Length == 0 && bay.Service == bayType)" />
+                                            @bay.Name @(!bay.Active ? "(inactive)" : "")
+                                        </label>
+                                    }
+                                </div>
+                                <p class="service-field-help" hidden="@bays.Any(bay => bay.Active || Model.AllowedBayIds.Contains(bay.Id))">No bays are configured.</p>
+                            </details>
+                    </div>
+                }
                 <div class="service-bay-toggle" data-bay-selection>
                     <div class="service-bay-label"><label for="CustomerSelectsBays">Customer bay selection</label><partial name="_StaffHelp" model='("service-bay-help", "How bay selection works", "On: customers choose their bays. Off: one available bay that fits the group is assigned automatically. Whole-shop rentals always reserve all active bays.")' /></div>
                     <label class="service-switch"><input id="CustomerSelectsBays" name="CustomerSelectsBays" type="checkbox" value="true" role="switch" checked="@(Model.CustomerSelectsBays ?? Model.BookingService != "KpgaGroup")" data-explicit="@(Model.CustomerSelectsBays.HasValue ? "true" : "false")" aria-describedby="service-bay-help" /><span class="service-switch-track" aria-hidden="true"></span></label>
@@ -45,7 +79,7 @@
             <section class="service-editor-section">
                 <label class="service-switch"><span>Deposit</span><input type="checkbox" role="switch" disabled="@seasonalRental" data-deposit-enabled checked="@(Model.DepositType != "None")" /><span class="service-switch-track" aria-hidden="true"></span></label>
                 <input asp-for="DepositType" type="hidden" data-deposit-type />
-                <div class="service-money-field" data-deposit-value><div class="auth-input-wrap"><input asp-for="DepositValue" readonly="@seasonalRental" type="number" min="0.01" max="1000000" step="0.01" placeholder=" " /><label asp-for="DepositValue">Deposit amount</label><span asp-validation-for="DepositValue" data-error-for="DepositValue"></span></div><select disabled="@seasonalRental" data-deposit-unit aria-label="Deposit unit"><option value="Peso" selected="@(Model.DepositType != "Percentage")">â‚±</option><option value="Percentage" selected="@(Model.DepositType == "Percentage")">%</option></select></div>
+                <div class="service-money-field" data-deposit-value><div class="auth-input-wrap"><input asp-for="DepositValue" readonly="@seasonalRental" type="number" min="0.01" max="1000000" step="0.01" placeholder=" " /><label asp-for="DepositValue">Deposit amount</label><span asp-validation-for="DepositValue" data-error-for="DepositValue"></span></div><select disabled="@seasonalRental" data-deposit-unit aria-label="Deposit unit"><option value="Peso" selected="@(Model.DepositType != "Percentage")">&#8369;</option><option value="Percentage" selected="@(Model.DepositType == "Percentage")">%</option></select></div>
             </section>
         </aside>
             </section>
@@ -58,10 +92,10 @@
             <partial name="_ServiceAvailability" model="Model" />
             <partial name="_ServicePricing" model="Model" />
         </div>
+        <partial name="_BookingMediaEditor" model="(Model.BookingClips, Model.BookingCoverClip)" />
         @if (ClassPolicy.Value.SharedClassesEnabled)
         {
             <section class="service-editor-section lesson-setup" data-lesson-setup hidden="@(Model.BookingService != "KpgaGroup")">
-                <label><input asp-for="JuniorOnly" /> Junior program Â· learners aged 17 and under</label>
                 <div><h2>Lesson dates and enrollment</h2><p class="service-editor-note">Published class dates determine availability. Set seats for each class and the registration deadline for each package.</p></div>
                 @if (!Model.Create && Model.Active && Model.BookingService == "KpgaGroup")
                 {
@@ -82,4 +116,5 @@
     <script src="~/js/service-admin.js" asp-append-version="true"></script>
     <script src="~/js/service-availability.js" asp-append-version="true"></script>
     <script src="~/js/service-pricing.js" asp-append-version="true"></script>
+    <script src="~/js/booking-media-editor.js" asp-append-version="true"></script>
 }

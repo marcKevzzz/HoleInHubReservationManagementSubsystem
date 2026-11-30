@@ -449,6 +449,7 @@ a.staff-timeline-bar{cursor:pointer}a.staff-timeline-bar:hover{filter:brightness
 
 .review-controls {align-items:flex-end;gap:10px 14px;margin-block:14px 12px}
 .review-toolbar{margin-block:18px 12px;justify-content:space-between}
+.staff-lookup[data-settlement-search] {width:min(100%,420px);margin-inline-start:0}
 .review-sort{display:inline-flex;flex-wrap:wrap;border:1px solid var(--color-line);border-radius:6px;background:var(--color-paper)}
 .review-sort a,.review-row-actions a{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:var(--staff-control-size);padding:0 9px;font-size:.8rem;color:var(--color-ink)}
 .review-sort a{border-radius:4px}
@@ -886,9 +887,9 @@ a.staff-timeline-bar{cursor:pointer}a.staff-timeline-bar:hover{filter:brightness
 .staff-shell .staff-lookup .auth-input-wrap::after {height:2px;background:var(--color-green)}
 .people-directory table {width:100%;table-layout:fixed}
 .people-directory thead th:nth-child(1) {width:30%}
-.people-directory thead th:nth-child(2) {width:40%}
+.people-directory thead th:nth-child(2) {width:34%}
 .people-directory thead th:nth-child(3) {width:22%}
-.people-directory thead th:nth-child(4) {width:8%}
+.people-directory thead th:nth-child(4) {width:14%}
 .people-directory tbody tr:not(.people-empty-row) {height:68px}
 .people-directory .people-empty-row td {height:68px;color:var(--color-muted);text-align:center;white-space:normal}
 .people-role-control {min-width:0;margin:0}

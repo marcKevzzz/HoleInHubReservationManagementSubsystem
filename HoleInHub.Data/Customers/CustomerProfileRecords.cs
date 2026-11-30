@@ -5,7 +5,12 @@ using MongoDB.Bson.Serialization.Attributes;
 
 namespace HoleInHub.Data.Customers;
 
-public sealed record CustomerContactVariant(string FirstName, string LastName, string Email, string Phone, string BookingId, DateTime RecordedUtc);
+public sealed record CustomerContactVariant(string FirstName, string LastName, string Email, string Phone, string BookingId, DateTime RecordedUtc)
+{
+    [BsonIgnoreIfNull]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public DateOnly? Birthdate { get; init; }
+}
 public sealed class CustomerProfileRecord
 {
     public string Id { get; set; } = "";
@@ -15,6 +20,7 @@ public sealed class CustomerProfileRecord
     public string LastName { get; set; } = "";
     public string Email { get; set; } = "";
     public string Phone { get; set; } = "";
+    [BsonIgnoreIfNull] public DateOnly? Birthdate { get; set; }
     public string Kind { get; set; } = "";
     public string CreatedBy { get; set; } = "";
     public string RepresentativeBookingId { get; set; } = "";

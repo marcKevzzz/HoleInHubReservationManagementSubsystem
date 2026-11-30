@@ -20,6 +20,7 @@ A web-based reservation subsystem for simulator bays and private spaces at Hole 
 - [Project Overview & Business Requirements](Documentation/PROJECT.md) — Definitive rules for bays, whole-shop bookings, capacity holds, and venue policies.
 - [Architecture & Layering Reference](Documentation/ARCHITECTURE.md) — Three-tier boundaries, dependency contracts, and concurrency design.
 - [Developer Onboarding](Documentation/ONBOARDING.md) — Step-by-step setup from a clean checkout to running locally.
+- [API Keys and Subsystem Integration](Documentation/API-KEYS.md) — Key setup, permissions, endpoint contracts, and troubleshooting for subsystem developers.
 - [Automated Testing Strategy](Documentation/TESTING.md) — Unit tests, web smoke tests, and replica-set integration suites.
 - [MongoDB Migrations Guide](Documentation/MIGRATIONS.md) — Lease locking, SHA-256 checksums, and schema evolution.
 - [Design System & GSAP Motion](Documentation/DESIGN_SYSTEM.md) — Tailwind tokens, accessible motion, and WCAG 2.2 AA rules.

@@ -12,7 +12,7 @@ using Microsoft.Extensions.Options;
 namespace HoleInHubReservationManagementSubsystem.Controllers;
 
 [Authorize(Policy = StaffAuthorization.Workspace), ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed class BookingReviewController(ReservationService reservations, TimeProvider clock, IOptions<AccountEmailOptions> emailOptions, CustomerProfileService customerProfiles) : Controller
+public sealed class BookingReviewController(ReservationService reservations, TimeProvider clock, IOptions<AccountEmailOptions> emailOptions, CustomerProfileService customerProfiles, AccountService accounts) : Controller
 {
     private DateOnly Today => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), ReservationRules.Manila).DateTime);
 
@@ -112,6 +112,7 @@ public sealed class BookingReviewController(ReservationService reservations, Tim
             {
                 return RedirectToAction(nameof(List), new { from, to, page = Math.Max(1, (total + 19) / 20), customerProfileId = Request.Query["customerProfileId"].FirstOrDefault() });
             }
+            await SetCustomerAvatarsAsync(bookings.Select(booking => booking.Id).ToArray(), ct);
             return View(model with { Bookings = bookings, Total = total });
         }
         catch (ReservationValidationException invalid) { return View(model with { Error = invalid.Message }); }
@@ -315,7 +316,8 @@ public sealed class BookingReviewController(ReservationService reservations, Tim
 
     [HttpGet("/staff/review-queue/{section?}", Name = "staff-review-section")]
     [HttpGet("/BookingReview/Queue")]
-    public async Task<IActionResult> Queue(string? section, string? filter, string? date, string? day, string? sort, CancellationToken ct, int page = 1)
+    public async Task<IActionResult> Queue(string? section, string? filter, string? date, string? day, string? sort, CancellationToken ct, int page = 1,
+        string? reference = null)
     {
         var cancellationSection = section ?? filter;
         if (cancellationSection is "cancellations" or "cancellation-requests")
@@ -327,7 +329,16 @@ public sealed class BookingReviewController(ReservationService reservations, Tim
             return RedirectToRoute("staff-review-section", new { section = StaffReviewQueue.SectionKey(section ?? filter), date, day, sort, page = page > 1 ? (int?)page : null });
         }
         if (section is not null && !StaffReviewQueue.Sections.Any(page => page.Key == section)) { return NotFound(); }
+        if (section == "settlement")
+        {
+            reference = string.IsNullOrWhiteSpace(reference) ? null : reference.Trim();
+            if (reference is { Length: > 100 }) { return BadRequest("Enter a reservation ID or guest name of up to 100 characters."); }
+            page = Math.Clamp(page, 1, 1000);
+            var rows = await reservations.GetSettlementQueueAsync(reference, page, ct);
+            return View("SettlementQueue", new StaffSettlementQueue(rows.Take(20).ToArray(), reference, page, rows.Count > 20 && page < 1000));
+        }
         var queue = await LoadQueueAsync(section, day, sort, ct, Math.Clamp(page, 1, 1000));
+        await SetCustomerAvatarsAsync(queue.Items.Select(booking => booking.Id).ToArray(), ct);
         return View(queue);
     }
 
@@ -339,12 +350,34 @@ public sealed class BookingReviewController(ReservationService reservations, Tim
             view = selection.StartsWith("requests-", StringComparison.Ordinal) ? "requests" : null;
             sort = selection.EndsWith("-session", StringComparison.Ordinal) ? "session" : "deadline";
         }
-        return View("Queue", await LoadQueueAsync(view == "requests" ? "cancellation-requests" : "cancellations", day, sort, ct, Math.Clamp(page, 1, 1000)));
+        var queue = await LoadQueueAsync(view == "requests" ? "cancellation-requests" : "cancellations", day, sort, ct, Math.Clamp(page, 1, 1000));
+        await SetCustomerAvatarsAsync(queue.Items.Select(booking => booking.Id).ToArray(), ct);
+        return View("Queue", queue);
+    }
+
+    private async Task SetCustomerAvatarsAsync(string[] bookingIds, CancellationToken ct)
+    {
+        if (bookingIds.Length == 0) { return; }
+        try
+        {
+            var links = await reservations.GetCustomerAccountLinksAsync(bookingIds, ct);
+            var photos = await accounts.ProfilePhotoIdsAsync(links.Values, ct);
+            ViewData["CustomerAvatars"] = links.Where(link => photos.Contains(link.Value)).ToDictionary(
+                link => link.Key, link => Url.RouteUrl("staff-account-avatar", new { accountId = link.Value }));
+        }
+        catch (Exception error) when (HoleInHub.Business.Services.ServiceAvailability.Translate(error) is not null)
+        {
+            // Initials remain available when the photo lookup is unavailable.
+        }
     }
 
     private async Task<StaffReviewQueue> LoadQueueAsync(string? filter, string? day, string? sort, CancellationToken ct, int page = 0)
     {
         var section = StaffReviewQueue.SectionKey(filter);
+        if (section == "settlement")
+        {
+            return new StaffReviewQueue([], section, null, "", clock.GetUtcNow().UtcDateTime) { Page = page };
+        }
         var validDay = TryScheduleDate(day, out var selected);
         var items = section == "expired"
             ? await reservations.GetExpiredRequestsAsync(validDay ? selected : null, ct, page, sort == "session")
@@ -366,7 +399,7 @@ public sealed class BookingReviewController(ReservationService reservations, Tim
         {
             return NotFound();
         }
-        ViewData["ChangeBays"] = (await reservations.GetCatalogAsync(ct)).Where(bay => bay.Service == context.Booking.Service).ToArray();
+        ViewData["ChangeBays"] = await reservations.GetScheduleChangeBaysAsync(context.Booking, ct);
         var queue = fromQueue ? await LoadQueueAsync(filter, day, sort, ct, Math.Clamp(page, 1, 1000))
             : new StaffReviewQueue([], StaffReviewQueue.DefaultSection, null, "deadline", clock.GetUtcNow().UtcDateTime);
         var ids = queue.Visible.Select(x => x.Id).ToList();
@@ -431,9 +464,30 @@ public sealed class BookingReviewController(ReservationService reservations, Tim
         return RedirectToAction(nameof(Details), new { id, date, fromQueue, filter = fromQueue ? "changes" : null, day, sort, page, returnSchedule = ScheduleListReturn() });
     }
 
+    [HttpPost("/staff/reservations/{id}/check-pos"), ValidateAntiForgeryToken]
+    public async Task<IActionResult> CheckPos(string id, [FromServices] IPosCheckoutClient pos, CancellationToken ct,
+        string? date, bool fromQueue = false, string? filter = null, string? day = null, string? sort = null, int? page = null,
+        string? reference = null)
+    {
+        var result = await reservations.CheckPosCheckoutAsync(id, pos, ct);
+        if (result == SettlementConfirmation.Missing) { return NotFound(); }
+        var toast = result switch
+        {
+            SettlementConfirmation.Recorded => new ToastNotice("success", "POS settlement confirmed", "You can complete checkout."),
+            SettlementConfirmation.Unsettled => new ToastNotice("warning", "Balance still open", "Check again after POS settles all linked bills."),
+            SettlementConfirmation.PosMissing => new ToastNotice("warning", "Reservation missing in POS", "Check that the POS bills use this reservation ID."),
+            SettlementConfirmation.PosUnavailable => new ToastNotice("warning", "POS check unavailable", "Try again or contact a supervisor."),
+            SettlementConfirmation.Disabled => new ToastNotice("warning", "POS settlement is disabled", "Contact a supervisor to reconcile this visit."),
+            SettlementConfirmation.Invalid => new ToastNotice("warning", "POS confirmation could not be verified", "Contact a supervisor to check the POS record."),
+            _ => new ToastNotice("warning", "Booking changed", "Review the latest booking details before trying again.")
+        };
+        toast.Store(TempData);
+        return RedirectToAction(nameof(Details), new { id, date, fromQueue, filter, day, sort, page, reference, returnSchedule = ScheduleListReturn() });
+    }
+
     [HttpPost("/staff/reservations/{id}/attendance"), ValidateAntiForgeryToken]
     public async Task<IActionResult> Attendance(string id, StaffAttendanceForm form, string? date, CancellationToken ct,
-        bool fromQueue = false, string? filter = null, string? day = null, string? sort = null, int? page = null)
+        bool fromQueue = false, string? filter = null, string? day = null, string? sort = null, int? page = null, string? reference = null)
     {
         var actor = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (string.IsNullOrWhiteSpace(actor)) { return Forbid(); }
@@ -464,7 +518,7 @@ public sealed class BookingReviewController(ReservationService reservations, Tim
                         _ => new ToastNotice("success", "Guest checked out", "Remaining bay time was released.")
                     };
                     toast.Store(TempData);
-                    return RedirectToAction(nameof(Details), new { id, date, fromQueue, filter, day, sort, page, returnSchedule = ScheduleListReturn() });
+                    return RedirectToAction(nameof(Details), new { id, date, fromQueue, filter, day, sort, page, reference, returnSchedule = ScheduleListReturn() });
                 }
                 ModelState.AddModelError("", "This action is unavailable for the current state, session time or bay availability. Review the latest booking details.");
             }

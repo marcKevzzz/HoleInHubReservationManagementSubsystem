@@ -24,7 +24,20 @@
             });
         }
     }
-    type.addEventListener('change', sync);
+    let customized = false;
+    section.addEventListener('input', () => { customized = true; });
+    type.addEventListener('change', () => {
+        const defaults = [...section.querySelectorAll('[data-pricing-default]')]
+            .find(template => template.dataset.pricingDefault === type.value);
+        if (defaults && !customized) {
+            form.elements.RateAmount.value = defaults.dataset.rate;
+            form.elements.ClassCount.value = defaults.dataset.classes;
+            form.elements.WholeDayRate.value = defaults.dataset.wholeDay;
+            section.querySelector('[data-price-rows="Bands"]').innerHTML = defaults.content.querySelector('[data-default-bands]').innerHTML;
+            section.querySelector('[data-price-rows="RentalOverrides"]').innerHTML = defaults.content.querySelector('[data-default-rentals]').innerHTML;
+        }
+        sync();
+    });
     sync();
     const compactPeso = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP', minimumFractionDigits: 0 });
     const rateLabel = input => Number(input.value) > 0 ? compactPeso.format(input.value) : 'Set rate';
@@ -51,6 +64,7 @@
         const add = event.target.closest('[data-add-price]');
         const remove = event.target.closest('[data-remove-price]');
         if (add) {
+            customized = true;
             const key = add.dataset.addPrice;
             const rows = section.querySelector(`[data-price-rows="${key}"]`);
             const template = section.querySelector(`[data-price-template="${key}"]`);
@@ -60,6 +74,7 @@
             rows.lastElementChild.querySelector('select').focus();
         }
         if (remove) {
+            customized = true;
             const row = remove.closest('[data-price-row]');
             const key = row.parentElement.dataset.priceRows;
             row.remove();

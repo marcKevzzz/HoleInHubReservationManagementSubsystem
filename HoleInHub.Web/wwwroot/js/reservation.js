@@ -29,7 +29,7 @@ const ReservationCalendar = {
   },
   errorStep(keys) {
     if (!keys.length) return 0;
-    const steps = { Service: 0, Date: 1, StartTime: 1, DurationMinutes: 1, ResourceIds: 2, Participants: 2, FirstName: 3, LastName: 3, Phone: 3, Email: 3, Attendees: 3, Notes: 3, PrivacyAccepted: 3 };
+    const steps = { Service: 0, Date: 1, StartTime: 1, DurationMinutes: 1, ResourceIds: 2, Participants: 2, FirstName: 3, ContactBirthdate: 3, LastName: 3, Phone: 3, Email: 3, Attendees: 3, Notes: 3, PrivacyAccepted: 3 };
     const targets = keys.map(key => steps[key.split(/[.\[]/)[0]] ?? 4);
     return targets.includes(4) ? 4 : Math.min(...targets);
   },
@@ -300,11 +300,6 @@ if (typeof document !== 'undefined') (() => {
     event.formData.set('Phone', ProfilePhone.full(country.value, phone.value));
   });
 
-  const contactAge = field('ContactAge');
-  contactAge.addEventListener('beforeinput', event => {
-    if (event.data && /[^0-9]/.test(event.data)) event.preventDefault();
-  });
-  contactAge.addEventListener('input', () => { contactAge.value = contactAge.value.replace(/[^0-9]/g, ''); });
   const reviewCard = form.querySelector('.review-card');
   new ResizeObserver(() => {
     if (reviewCard.offsetHeight) form.style.setProperty('--review-photo-height', reviewCard.offsetHeight + 'px');
@@ -312,16 +307,16 @@ if (typeof document !== 'undefined') (() => {
   function contactError(input) {
     const value = input.value.trim();
     if (input.required && !value) {
-      const prompts = { FirstName: 'Enter your first name.', LastName: 'Enter your last name.', ContactAge: 'Enter your age.', ContactAddress: 'Enter your address.', JuniorRelationship: 'Enter your relationship to the learner.', Age: 'Enter the learner’s age.', Email: 'Enter your email address.', Phone: 'Enter your mobile number.', Attendees: 'Enter the number attending.', Relationship: 'Enter your relationship to the learner.', Name: 'Enter the guardian’s name.' };
+      const prompts = { FirstName: 'Enter your first name.', LastName: 'Enter your last name.', ContactBirthdate: 'Enter your birthdate.', ContactAddress: 'Enter your address.', JuniorRelationship: 'Enter your relationship to the learner.', Age: 'Enter the learner’s age.', Email: 'Enter your email address.', Phone: 'Enter your mobile number.', Attendees: 'Enter the number attending.', Relationship: 'Enter your relationship to the learner.', Name: 'Enter the guardian’s name.' };
       const key = input.name.split('.').pop();
       if (input.closest('[data-family-learner]') && ['FirstName','LastName'].includes(key)) return t(key === 'FirstName' ? 'Enter the learner’s first name.' : 'Enter the learner’s last name.');
       if (prompts[key]) return t(prompts[key]);
     }
-    if (input.name === 'ContactAge' && value) {
-      if (!/^\d{1,3}$/.test(value) || Number(value) > 120) return t('Enter a valid age between 18 and 120.');
-      if (Number(value) < 18) return t('You must be of legal age (18 or older) to make a reservation.');
+    if (input.name === 'ContactBirthdate' && value) {
+      if (input.validity.rangeOverflow) return t('You must be 18 or older to make a reservation.');
+      if (!input.validity.valid) return t('Enter a valid birthdate.');
     }
-    if (input.name === 'NonPlayerGuests' && !input.disabled && (!value || !Number.isInteger(Number(input.value)) || Number(input.value) < Number(input.min) || Number(input.value) > Number(input.max))) return t('Enter the number of non-playing guests') + ' (' + input.min + '�' + input.max + ').';
+    if (input.name === 'NonPlayerGuests' && !input.disabled && (!value || !Number.isInteger(Number(input.value)) || Number(input.value) < Number(input.min) || Number(input.value) > Number(input.max))) return t('Enter the number of non-playing guests') + ' (' + input.min + '–' + input.max + ').';
     if (input.matches('[data-age]') && (!value || !input.validity.valid)) return t(input.max === '17' ? 'Junior learners must be 17 or younger.' : 'Enter a whole number from 0 to 120.');
     if (input.closest('#program-learners') && input.required && /\.(FirstName|LastName|Name|Relationship)$/.test(input.name) && !/^[\p{L}\p{M}][\p{L}\p{M} .,’'\-]*$/u.test(value)) return t('Enter a name or relationship using letters.');
     if (['FirstName', 'LastName'].includes(input.name)) {
@@ -341,13 +336,8 @@ if (typeof document !== 'undefined') (() => {
       if (input.validity.typeMismatch) return t('Enter a valid email address.');
     }
     if (input === phone) {
-      if (!value) return t('Enter your mobile number.');
-      if (/[^0-9+ ()-]/.test(value)) return t('Use digits for your mobile number.');
-      const rule = ProfilePhone.countries[country.value];
-      if (value.startsWith('+') && !value.replace(/[^0-9+]/g, '').startsWith('+' + rule.code))
-        return t('Select the country code that matches your mobile number.');
-      if (!ProfilePhone.fits(country.value, value) || !phonePattern.test(ProfilePhone.full(country.value, value)))
-        return t('Check your mobile number and country code.');
+      const error = ProfilePhone.error(country.value, value, phonePattern);
+      if (error) return t(error);
     }
     if (input.validity.valueMissing) return input.name === 'PrivacyAccepted' ? t('Accept the privacy policy to continue.') : input.validationMessage;
     if (input.validity.tooLong) return t('This field is too long.');
@@ -522,7 +512,7 @@ if (typeof document !== 'undefined') (() => {
       }
     }
     if (['Regular','VIP'].includes(bookingType()) && !fixedSessions(bookingType(), date).length) {
-      const query = new URLSearchParams({date, service:bookingType()});
+      const query = new URLSearchParams({date, service});
       try {
         const response = await fetch('/Reservations/BayDay?' + query);
         if (!response.ok) throw Error();
@@ -663,7 +653,12 @@ if (typeof document !== 'undefined') (() => {
   async function refresh() {
     pending?.abort(); pending = new AbortController(); const token = ++sequence;
     autoBays = []; availabilityReady = false; sessionProblem = ''; availableCapacity = 0; quoteSequence++; quotePending = false; quote = null; quoteError = ''; field('QuoteKey').value = '';
-    inputs.forEach(input => { input.disabled = true; input.closest('label').hidden = autoBay() || bookingType() !== 'WholeShop' && input.dataset.service !== (bookingType() === 'VIP' ? 'VIP' : 'Regular'); });
+    const allowedBays = JSON.parse(experience()?.dataset.allowedBays || 'null');
+    inputs.forEach(input => {
+      input.disabled = true;
+      input.closest('label').hidden = autoBay() || bookingType() !== 'WholeShop' &&
+        !(allowedBays?.includes(input.value) ?? (input.dataset.service === (bookingType() === 'VIP' ? 'VIP' : 'Regular')));
+    });
     if (program()) {
       availableCapacity = Number(program().seats); availabilityReady = true; quote = {rentalTotal:Number(program().price),depositAmount:0}; status.textContent = ''; summary(); return;
     }
@@ -685,6 +680,7 @@ if (typeof document !== 'undefined') (() => {
       availableCapacity = Math.max(0, ...data.filter(bay => bay.available).map(bay => bay.resource.maxTotalGuests));
       for (const input of inputs) {
         const item = data.find(bay => bay.resource.id === input.value);
+        if (!wholeShop) input.closest('label').hidden = autoBay() || !item;
         input.disabled = autoBay() || !item?.available || (wholeShop && Boolean(sessionProblem));
         input.closest('label').classList.toggle('unavailable', !item?.available);
         input.closest('label').querySelector('.resource-status').textContent = item?.available ? '' : t('Unavailable');

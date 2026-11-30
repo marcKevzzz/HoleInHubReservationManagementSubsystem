@@ -31,7 +31,7 @@ public sealed partial class AccountController(UserManager<AccountUser> users, Si
         if (await SignedInDestinationAsync(model.ReturnUrl) is { } destination) { return LocalRedirect(destination); }
         ModelState.Remove("ReturnUrl");
         if (!ModelState.IsValid) { return View(model); }
-        var user = new AccountUser { Email = model.Email.Trim(), FirstName = model.FirstName.Trim(), LastName = model.LastName.Trim(), Phone = ContactRules.PhoneDigits(model.Phone) };
+        var user = new AccountUser { Email = model.Email.Trim(), Birthdate = model.Birthdate, FirstName = model.FirstName.Trim(), LastName = model.LastName.Trim(), Phone = ContactRules.PhoneDigits(model.Phone) };
         var result = await users.CreateAsync(user, model.Password);
         if (!result.Succeeded)
         {
@@ -54,6 +54,8 @@ public sealed partial class AccountController(UserManager<AccountUser> users, Si
             {
                 await HttpContext.SignOutAsync(StaffPinAccess.Scheme);
                 await signIn.SignOutAsync();
+                // This request still carries the old identity after the cookies are cleared.
+                HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity());
             }
             Response.Cookies.Delete(AccountSessionNotice.Cookie);
             new ToastNotice("warning", "Session expired", "Sign in again to continue.").Store(TempData);

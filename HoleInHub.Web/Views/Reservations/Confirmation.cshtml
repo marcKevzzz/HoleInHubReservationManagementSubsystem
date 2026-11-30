@@ -18,7 +18,7 @@
 <div class="booking-status-page booking-confirmation">
 	<header class="booking-status-heading">
 		<h1>@T("Your reservation")</h1>
-		<p class="receipt-state" data-state="@Model.Status">@(overdue ? T("Pending � Overdue") : T(Model.Status))</p>
+		<p class="receipt-state" data-state="@Model.Status">@(overdue ? T("Pending · Overdue") : T(Model.Status))</p>
 		<p>@T("Reservation ID") <strong class="booking-reference">@Model.Reference</strong></p>
 	</header>
 	<section class="booking-receipt" aria-labelledby="receipt-selection">

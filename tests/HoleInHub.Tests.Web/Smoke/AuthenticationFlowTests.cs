@@ -36,9 +36,11 @@ public sealed class AuthenticationFlowTests
     [InlineData("12345678", true)]
     [InlineData("Abcdef12", true)]
     [InlineData("short12", false)]
-    [InlineData("Password123!", false)]
-    [InlineData("Password 123", false)]
-    public void NewPasswordsAcceptAtLeastEightLettersOrNumbers(string password, bool valid)
+    [InlineData("Password123!", true)]
+    [InlineData("Password 123", true)]
+    [InlineData("!@#$%^&*", true)]
+    [InlineData("        ", false)]
+    public void NewPasswordsAcceptSymbolsAndRequireEightCharacters(string password, bool valid)
     {
         var model = new ResetPasswordModel { UserId = "code", Token = "code", Password = password, ConfirmPassword = password };
         Assert.Equal(valid, Validator.TryValidateObject(model, new ValidationContext(model), [], true));
@@ -122,12 +124,12 @@ public sealed class AuthenticationFlowTests
             {
                 ["UserId"] = "code",
                 ["Token"] = "code",
-                ["Password"] = "NewPass123",
-                ["ConfirmPassword"] = "NewPass123"
+                ["Password"] = "NewPass123!",
+                ["ConfirmPassword"] = "NewPass123!"
             }));
             Assert.Equal(HttpStatusCode.Redirect, reset.StatusCode);
             var updated = (await users.FindByIdAsync(user.Id))!;
-            Assert.True(await users.CheckPasswordAsync(updated, "NewPass123"));
+            Assert.True(await users.CheckPasswordAsync(updated, "NewPass123!"));
             Assert.False(await users.CheckPasswordAsync(updated, "OldPassword123!"));
             Assert.Equal("/account/forgot-password", (await resetting.GetAsync("/account/reset-password")).Headers.Location!.ToString());
 

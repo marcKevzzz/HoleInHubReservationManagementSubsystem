@@ -1,5 +1,4 @@
 using HoleInHub.Data.Context;
-using MongoDB.Bson;
 using MongoDB.Bson.Serialization.Attributes;
 using MongoDB.Driver;
 namespace HoleInHub.Data.Services;
@@ -39,9 +38,7 @@ public sealed partial class ServiceCatalogPersistence
         using var session = await context.Client.StartSessionAsync(cancellationToken: timeout.Token);
         await session.WithTransactionAsync(async (s, token) =>
         {
-            await context.Database.GetCollection<BsonDocument>("allocation_guards").UpdateOneAsync(s,
-                new BsonDocument("_id", "catalog"), new BsonDocument("$inc", new BsonDocument("version", 1)),
-                new UpdateOptions { IsUpsert = true }, token);
+            await LockCatalogAsync(s, token);
             var prior = await Catalog.Find(s, x => x.Id == record.Id).FirstOrDefaultAsync(token);
             if (prior?.CommandId == record.CommandId)
             {
@@ -57,11 +54,35 @@ public sealed partial class ServiceCatalogPersistence
                 throw new InvalidOperationException("This service changed. Reload its latest details before saving.");
             }
 
+            if (!string.IsNullOrEmpty(record.BookingTypeName))
+            {
+                record.BookingTypeName = await FindTypeNameAsync(s, record.BookingTypeName, token)
+                    ?? throw new InvalidOperationException("This service type is unavailable. Reload and select a saved type.");
+            }
+
             if (record.CoachIds is { Length: > 0 } coachIds)
             {
                 var known = await context.Database.GetCollection<HoleInHub.Data.Reservations.CoachRecord>("coaches")
                     .Find(s, coach => Enumerable.Contains(coachIds, coach.Id)).CountDocumentsAsync(token);
                 if (known != coachIds.Length) { throw new InvalidOperationException("A selected coach no longer exists. Reload the service and choose again."); }
+            }
+
+            if (record.AllowedBayIds is { } bayIds)
+            {
+                var bays = await context.Database.GetCollection<HoleInHub.Data.Reservations.ResourceRecord>("resources")
+                    .Find(s, bay => Enumerable.Contains(bayIds, bay.Id) && (bay.Service == "Regular" || bay.Service == "VIP")).ToListAsync(token);
+                if (bays.Count != bayIds.Length || !bays.Any(bay => bay.Active) && record.Active)
+                { throw new InvalidOperationException("Choose existing bays and include an active bay before publishing."); }
+
+                if (record.BookingService == "KpgaGroup" && prior is not null)
+                {
+                    var now = record.UpdatedUtc ?? DateTime.UtcNow;
+                    var classes = await context.Database.GetCollection<HoleInHub.Data.Reservations.ClassSessionRecord>("class_sessions")
+                        .Find(s, item => item.ServiceEntryId == record.Id && item.EndUtc > now && item.State != "Released")
+                        .Project(item => item.ResourceIds).ToListAsync(token);
+                    if (classes.Any(ids => ids.Any(id => !bayIds.Contains(id))))
+                    { throw new InvalidOperationException("Reassign upcoming class dates before removing their bays from this service."); }
+                }
             }
 
             if (prior is not null && record.CoachIds is { } eligible)

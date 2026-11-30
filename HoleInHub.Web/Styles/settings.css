@@ -67,15 +67,21 @@
 
 .settings-days span {min-height:44px}
 .settings-days input:checked + span {font-weight:700}
-.settings-field > :is(input,textarea) {
+.settings-field > input {
     padding:10px 12px;
     border:1px solid var(--color-control-line);
     background:var(--color-staff-surface);
 }
-.settings-field textarea {line-height:1.65}
+.staff-shell .settings-field > textarea {min-height:3.5rem;line-height:1.65;background:transparent;border:0;border-bottom:1px solid var(--color-control-line);padding:8px 0}
+.staff-shell .settings-field > textarea:is(:focus,.input-validation-error,[aria-invalid=true]) {border-bottom-color:var(--color-green)}
+.staff-shell .settings-field > textarea:is(.input-validation-error,[aria-invalid=true]) {border-bottom-color:var(--color-error)}
 .settings-section .service-switch small {display:block;margin-top:3px;color:var(--color-muted);font-size:.8rem;font-weight:400}
 #operations .service-switch {padding-block:8px}
 #operations .service-switch + .service-switch {border-top:1px solid var(--color-line)}
+.settings-operation-status,.settings-review {display:grid;gap:12px;border-top:1px solid var(--color-line);padding-top:16px}
+.settings-review {scroll-margin-top:24px}
+.settings-operation-status h3,.settings-review h3 {margin:0;font-size:.9rem;font-weight:600}
+.settings-review > .service-field-error:empty {display:none}
 .settings-policy-list {display:grid;gap:4px;min-width:0}
 .settings-policy-editor summary {display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;padding:10px 16px;list-style:none;cursor:pointer;font:500 .95rem/1.5 var(--body)}
 .settings-policy-editor summary::-webkit-details-marker {display:none}
@@ -84,6 +90,11 @@
 .settings-policy-editor[open] summary .staff-icon {transform:rotate(180deg)}
 .settings-policy-editor summary:focus-visible {outline:2px solid var(--color-green)}
 .settings-policy-editor .settings-field {margin:4px 16px 16px}
+.staff-shell .settings-policy-editor textarea {min-height:clamp(16rem,36vh,24rem)}
+.policy-formatting {display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--color-line)}
+.policy-formatting button {min-height:36px;padding:4px 10px;color:var(--color-ink);font-size:.8rem;cursor:pointer}
+.policy-formatting button:hover {background:var(--color-staff-surface)}
+.policy-formatting button:focus-visible {outline:2px solid var(--color-green);outline-offset:-2px}
 
 .settings-venue .settings-field > input {
     max-width:none;min-height:44px;padding:8px 0;

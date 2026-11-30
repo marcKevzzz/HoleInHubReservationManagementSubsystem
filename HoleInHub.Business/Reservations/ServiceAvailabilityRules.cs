@@ -69,7 +69,8 @@ public sealed partial class ReservationService
         if (entryId is { Length: > 80 }) { throw new ReservationValidationException("Choose a listed experience."); }
         var entry = serviceCatalog is null ? null : await serviceCatalog.GetBookingServiceAsync(explicitEntry ? entryId! : type, ct);
         if (existingBooking && (entry is null || entry.Deleted || entry.BookingService != type)) { return null; }
-        if (explicitEntry && (entry is null || !existingBooking && !entry.Active || entry.Deleted || entry.BookingService != type))
+        if ((explicitEntry || serviceCatalog is not null && !existingBooking)
+            && (entry is null || !entry.Active || entry.Deleted || entry.BookingService != type))
         { throw new ReservationValidationException("This service is no longer available. Choose another experience."); }
         if (!explicitEntry && entry is { BookingService: var bookingType } && bookingType != type) { return null; }
         if (!existingBooking && entry is not null && (!entry.Active || entry.Deleted))

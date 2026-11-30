@@ -12,14 +12,16 @@ public sealed class ResourceRecord
     [BsonIgnoreIfNull] public string? Location { get; set; }
     [BsonIgnoreIfNull] public string? Description { get; set; }
     [BsonIgnoreIfNull] public string[]? Images { get; set; }
+    [BsonIgnoreIfNull] public string[]? BookingClips { get; set; }
+    [BsonIgnoreIfNull] public string? BookingCoverClip { get; set; }
     [BsonIgnoreIfNull] public int? MaxPlayers { get; set; }
     [BsonIgnoreIfNull] public int? MaxTotalGuests { get; set; }
     [BsonIgnoreIfNull] public int? MaxNonPlayers { get; set; }
     [BsonIgnoreIfDefault] public long Revision { get; set; }
 }
 
-// Written only by the future authenticated POS adapter after all linked bills are settled.
-public sealed record PosSettlement(string ReservationId, string BillReference, DateTime VerifiedUtc);
+public sealed record PosSettlement(string ReservationId, string BillReference, DateTime VerifiedUtc,
+    [property: BsonIgnoreIfNull] string? EventId = null, [property: BsonIgnoreIfNull] string? ConfirmedByKeyId = null);
 
 public sealed class ReservationRecord
 {
@@ -77,6 +79,7 @@ public sealed class ReservationRecord
     public string LastName { get; set; } = "";
     public string Phone { get; set; } = "";
     public int Attendees { get; set; }
+    [BsonIgnoreIfNull] public DateOnly? ContactBirthdate { get; set; }
     [BsonIgnoreIfNull] public int? ContactAge { get; set; }
     [BsonIgnoreIfNull] public string? ContactAddress { get; set; }
     [BsonIgnoreIfNull] public int? NonPlayerGuests { get; set; }

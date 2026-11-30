@@ -5,6 +5,7 @@
 @using System.Security.Claims
 @inject HoleInHub.Business.Reservations.ReservationService Reservations
 @inject NotificationDeliveryService Delivery
+@inject AccountService Accounts
 @inject Microsoft.AspNetCore.Identity.UserManager<AccountUser> StaffUsers
 @{
     var activityReturn = ActivityNavigation.FromRequest(Context.Request);
@@ -37,6 +38,8 @@
     catch (Exception error) when (ServiceAvailability.Translate(error) is not null) { }
     var staffName = ((currentStaff?.FirstName ?? "") + " " + (currentStaff?.LastName ?? "")).Trim();
     if (staffName.Length == 0) { staffName = User.Identity?.Name ?? T("My account"); }
+    var staffPhoto = currentStaff is not null && (ViewData["HasProfilePhoto"] as bool? ?? await Accounts.HasProfilePhotoAsync(currentStaff.Id, Context.RequestAborted))
+        ? "/staff/profile/photo" : null;
     var staffRole = isAdmin ? "Admin" : managesVenue ? "Manager" : "Staff";
     var notificationController = isAdmin ? "NotificationDelivery" : "StaffNotifications";
     var notificationUnread = ViewData["NotificationUnread"] as long? ?? 0;
@@ -45,6 +48,34 @@
         try { notificationUnread = await Delivery.CountUnreadAsync(staffId, Context.RequestAborted, operational: !isAdmin); }
         catch (Exception error) when (ServiceAvailability.Translate(error) is not null) { }
     }
+    static string MenuFor(string label) => label switch
+    {
+        "Coaches" or "Team & access" => "Staff team",
+        "Resources" or "Services" or "Gallery Content" => "Venue content",
+        "API keys" or "Request logs" => "API access",
+        _ => ""
+    };
+    static string? NavigationLayout(string controller, string action) => (controller, action) switch
+    {
+        ("Leadership", "Dashboard") => "dashboard",
+        ("Leadership", "People") => "team",
+        ("Leadership", "Resources") => "resources",
+        ("Leadership", "Reports") => "reports",
+        ("BookingReview", "Index") => "schedule",
+        ("BookingReview", "Cancellations") => "cancellations",
+        ("GroupClasses", "Index") => "lessons",
+        ("Coaches", "Index") => "coaches",
+        ("Customers", "Index") => "customers",
+        ("ServiceManagement", "Index") => "services",
+        ("Settings", "GalleryContent") => "gallery-content",
+        ("Settings", "Index") => "settings",
+        ("ApiAccess", "Keys") => "api-keys",
+        ("ApiAccess", "Logs") => "api-logs",
+        ("Activity", "Index") => "activity",
+        ("NotificationDelivery", "Index") => "delivery",
+        ("StaffNotifications", "Index") => "notifications",
+        _ => null
+    };
     var links = new (string Group, string Controller, string Action, string Icon, string Label, bool Visible)[]
     {
         ("Overview", "Leadership", "Dashboard", "dashboard", "Dashboard", true),
@@ -57,8 +88,9 @@
         ("People", "Leadership", "People", "roles", "Team & access", managesVenue),
         ("Administration", "Leadership", "Resources", "resources", "Resources", managesVenue),
         ("Administration", "ServiceManagement", "Index", "queue", "Services", isAdmin || User.IsInRole("Manager")),
-        ("API access", "ApiAccess", "Keys", "settings", "API keys", isAdmin),
-        ("API access", "ApiAccess", "Logs", "history", "Request logs", isAdmin),
+        ("Administration", "Settings", "GalleryContent", "resources", "Gallery Content", isAdmin),
+        ("Administration", "ApiAccess", "Keys", "settings", "API keys", isAdmin),
+        ("Administration", "ApiAccess", "Logs", "history", "Request logs", isAdmin),
         ("Administration", "Activity", "Index", "history", "Activity", true),
         ("Administration", notificationController, "Index", "notifications", "Notifications", true),
         ("Venue management", "Leadership", "Reports", "reports", "Reports", managesVenue),
@@ -73,6 +105,7 @@
     <title>@T(ViewData["Title"]?.ToString() ?? "") | Hole In Hub</title>
     <script src="~/js/staff-sidebar-start.js" asp-append-version="true"></script>
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/staff-navigation-transition.css" asp-append-version="true" />
 </head>
 <body class="staff-shell">
     <a class="skip-link" href="#main-content">@T("Skip to main content")</a>
@@ -96,6 +129,32 @@
                         <p class="staff-nav-heading staff-nav-label" aria-hidden="true">@T(group.Key)</p>
                         @foreach (var link in group)
                         {
+                            var menu = MenuFor(link.Label);
+                            if (menu.Length > 0)
+                            {
+                                var children = group.Where(item => MenuFor(item.Label) == menu).ToArray();
+                                if (children.Length > 1)
+                                {
+                                    if (link != children[0]) { continue; }
+                                    bool Current(string c, string a) => (c == "Leadership" && a == "People" && isTeamPage)
+                                        || (controller == c && (c is "Coaches" or "ServiceManagement" || action == a));
+                                    var selected = children.Any(item => Current(item.Controller, item.Action));
+                                    var menuId = $"staff-menu-{link.Controller}";
+                                    <details class="staff-review-nav" open="@selected" data-current-branch="@(selected ? "true" : null)">
+                                        <summary aria-label="@T(menu)" data-rail-tooltip="@T(menu)" aria-controls="@menuId">
+                                            <partial name="_StaffIcon" model="@link.Icon" /><span class="staff-nav-label">@T(menu)</span>
+                                        </summary>
+                                        <div class="staff-review-pages" id="@menuId"><p class="staff-review-popup-title" hidden>@T(menu)</p><div class="staff-review-page-links">
+                                            @foreach (var child in children)
+                                            {
+                                                var layout = NavigationLayout(child.Controller, child.Action);
+                                                <a asp-controller="@child.Controller" asp-action="@child.Action" data-nav-layout="@layout" aria-current="@(Current(child.Controller, child.Action) ? "page" : null)">@T(child.Label)</a>
+                                            }
+                                        </div></div>
+                                    </details>
+                                    continue;
+                                }
+                            }
                             var isReservations = link.Controller == "BookingReview";
                             if (isReservations && link.Action == "Queue")
                             {
@@ -108,11 +167,11 @@
                                     <div class="staff-review-pages" id="staff-review-pages"><p class="staff-review-popup-title" hidden>@T("Review queue")</p><div class="staff-review-page-links">
                                         @foreach (var queuePage in StaffReviewQueue.Sections.Where(page => page.Key is not ("cancellations" or "cancellation-requests")))
                                         {
-                                            <a data-nav-layout="queue" asp-route="staff-review-section" asp-route-section="@queuePage.Key" asp-route-date="@date"
+                                            <a data-nav-layout="@(queuePage.Key == "settlement" ? "settlement" : "queue")" asp-route="staff-review-section" asp-route-section="@queuePage.Key" asp-route-date="@date"
                                                asp-route-day="@queueDay" asp-route-sort="@queueSort"
                                                aria-current="@(isQueue && queueSection == queuePage.Key ? "page" : null)">
                                                 @T(queuePage.Label)
-                                                @if (queuePage.Key != "expired")
+                                                @if (queuePage.Key is not ("expired" or "settlement"))
                                                 {
                                                     var countKey = queuePage.Key;
                                                     var count = reviewCounts.GetValueOrDefault(countKey);
@@ -130,13 +189,7 @@
                                 "GroupClasses" or "Customers" or "Activity" or "ServiceManagement" => true,
                                 _ => action == link.Action
                             });
-                            var skeletonLayout = link.Action switch
-                            {
-                                "Dashboard" => "dashboard", "Queue" => "queue", "Cancellations" => "cancellations",
-                                "People" => "team", "Reports" => "reports", "Settings" => "settings",
-                                "Resources" => "resources", "Services" => "services",
-                                _ => link.Controller == "Coaches" ? "coaches" : link.Controller == "Settings" ? "settings" : link.Controller == "ServiceManagement" ? "services" : link.Controller == "NotificationDelivery" ? "delivery" : link.Controller == "StaffNotifications" ? "notifications" : link.Controller == "Activity" ? "activity" : link.Controller == "Customers" ? "customers" : "schedule"
-                            };
+                            var skeletonLayout = NavigationLayout(link.Controller, link.Action);
                             <a data-nav-layout="@skeletonLayout" asp-controller="@link.Controller" asp-action="@link.Action" asp-route-date="@(isReservations ? date : null)"
                                aria-label="@(link.Controller == notificationController && notificationUnread > 0 ? F("Notifications, {0} new", notificationUnread > 99 ? "99+" : notificationUnread.ToString()) : isReservations && link.Action == "Cancellations" && pendingCancellations > 0 ? F("Cancellations, {0} pending", pendingCancellations) : T(link.Label))"
                                data-rail-tooltip="@T(link.Label)" aria-current="@(active ? "page" : null)">
@@ -151,13 +204,6 @@
                                 }
                             </a>
                         }
-                        @if (isAdmin && group.Key == "Administration")
-                        {
-                            <a class="gallery-content-link" href="~/staff/gallery-content" data-rail-tooltip="Gallery Content" data-nav-layout="gallery-content"
-                               aria-current="@(Context.Request.Path.Equals("/staff/gallery-content", StringComparison.OrdinalIgnoreCase) ? "page" : null)">
-                                <partial name="_StaffIcon" model='"resources"' /><span class="staff-nav-label">Gallery Content</span>
-                            </a>
-                        }
                     </nav>
                 }
             </div>
@@ -165,7 +211,7 @@
         <span class="staff-rail-scrollbar" data-staff-rail-scrollbar hidden aria-hidden="true"></span>
         <div class="staff-user-footer">
             <button class="staff-user-trigger" type="button" popovertarget="staff-user-menu" aria-label="@F("Account: {0}, {1}", staffName, T(staffRole))" aria-expanded="false">
-                <span class="staff-user-avatar"><partial name="_StaffIcon" model='"user-circle"' /></span>
+                <partial name="_PersonAvatar" model='(staffName, staffPhoto)' />
                 <span class="staff-user-identity"><strong>@staffName</strong><small>@T(staffRole)</small></span>
             </button>
             <form id="account-logout-form" asp-controller="StaffAccess" asp-action="SignOutStaff" method="post">
@@ -173,6 +219,7 @@
             </form>
             <div class="staff-user-menu" id="staff-user-menu" popover>
                 <a data-nav-layout="profile" asp-controller="StaffProfile" asp-action="Index"><partial name="_StaffIcon" model='"user"' />@T("My profile")</a>
+                <a href="/"><partial name="_StaffIcon" model='"website"' />@T("View website")</a>
                 <div class="staff-user-language"><partial name="_LanguageSwitch" /></div>
                 <button class="staff-user-menu-logout" type="submit" form="account-logout-form"><partial name="_StaffIcon" model='"logout"' />@T("Log out")</button>
             </div>
@@ -183,7 +230,7 @@
     <p class="sr-only" data-staff-nav-status role="status"></p>
     <main id="main-content" tabindex="-1">
         <div class="staff-nav-loading" data-staff-nav-loading hidden aria-hidden="true"></div>
-        <partial name="_StaffNavigationSkeletons" />
+        <partial name="_StaffNavigationSkeletons" model="Reservations.SharedClassesEnabled" />
         @if (activityReturn is not null && controller != "Activity")
         {
             <div class="staff-workspace"><a class="flow-back customer-back" href="@activityReturn"><partial name="_BackArrow" /> Back to activity</a></div>

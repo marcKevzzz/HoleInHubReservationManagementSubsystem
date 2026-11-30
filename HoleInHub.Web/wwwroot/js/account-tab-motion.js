@@ -8,17 +8,6 @@
     }
     const accountNav = document.querySelector('.account-navigation');
     const header = document.querySelector('.site-header');
-    const fromTab = document.documentElement?.dataset.accountFromTab;
-    if (fromTab && accountNav) {
-        delete document.documentElement.dataset.accountFromTab;
-        const current = accountNav.querySelector('[aria-current="page"]');
-        const previous = [...accountNav.querySelectorAll('a')].find(link => link.pathname === fromTab);
-        if (previous && current && previous !== current && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-            accountNav.style.setProperty('--account-tab-travel', previous.getBoundingClientRect().left - current.getBoundingClientRect().left + 'px');
-            current.setAttribute('data-account-tab-arrival', '');
-            current.addEventListener('animationend', () => current.removeAttribute('data-account-tab-arrival'), { once: true });
-        }
-    }
     if (accountNav && header) {
         const offset = () => header.getBoundingClientRect().height;
         const updateOffset = () => accountNav.style.setProperty('--account-header-height', offset() + 'px');
@@ -39,9 +28,14 @@
         const current = nav.querySelector('a[aria-current="page"]');
         if (!current) continue;
 
+        const accountTabs = nav.classList.contains('account-navigation');
         let hovered;
         function position() {
-            const link = nav.classList.contains('account-navigation') ? current : hovered ?? nav.querySelector('a:focus-visible') ?? current;
+            const link = hovered ?? nav.querySelector('a:focus-visible') ?? current;
+            if (accountTabs && link === current) {
+                nav.style.setProperty('--account-indicator-width', '0px');
+                return;
+            }
             const bounds = link.getBoundingClientRect();
             const left = bounds.left - nav.getBoundingClientRect().left + nav.scrollLeft;
             nav.style.setProperty('--account-indicator-x', left + 'px');
@@ -53,7 +47,7 @@
             position();
         });
         nav.addEventListener('pointerleave', () => { hovered = null; position(); });
-        nav.addEventListener('focusin', position);
+        nav.addEventListener('focusin', () => { hovered = null; position(); });
         nav.addEventListener('focusout', () => requestAnimationFrame(position));
         const resize = new ResizeObserver(position);
         resize.observe(nav);

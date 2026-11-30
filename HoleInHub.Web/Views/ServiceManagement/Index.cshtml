@@ -1,10 +1,19 @@
 @using HoleInHub.Business.Services
 @model IReadOnlyList<ServiceEdit>
-@{ Layout = "_StaffLayout"; ViewData["Title"] = "Services"; }
+@{
+    Layout = "_StaffLayout";
+    ViewData["Title"] = "Services";
+    var typeNames = (string[])ViewData["BookingTypeNames"]!;
+    var usedTypes = Model.Select(service => service.BookingTypeName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+}
 <section class="staff-workspace service-admin">
     <header class="staff-workspace-heading service-admin-heading">
         <div><h1>Services</h1></div>
-        <div class="service-admin-actions"><a class="button" data-action-icon="plus" asp-action="Create">Add service<partial name="_ButtonActionIcon" model='"plus"' /></a></div>
+        <div class="service-admin-actions service-list-actions">
+            <a class="button button-secondary" data-nav-layout="coach-rollout" asp-action="CoachRollout">Coach rollout</a>
+            <button class="button button-secondary" type="button" aria-haspopup="dialog" data-open-service-types>Manage service types</button>
+            <a class="button" data-action-icon="plus" asp-action="Create">Add service<partial name="_ButtonActionIcon" model='"plus"' /></a>
+        </div>
     </header>
     @if (Model.Count == 0)
     {
@@ -44,9 +53,13 @@
         }
         </div>
     }
+    <partial name="_ServiceTypes" model="(typeNames, usedTypes)" />
     <dialog class="logout-confirmation" data-service-confirm aria-labelledby="service-confirm-title">
         <h2 id="service-confirm-title"></h2><p data-service-confirm-description></p>
         <div class="logout-actions"><button class="button button-tertiary" type="button" data-service-cancel autofocus>Cancel</button><button class="button" type="button" data-service-commit>Confirm</button></div>
     </dialog>
 </section>
-@section Scripts { <script src="~/js/service-admin.js" asp-append-version="true"></script> }
+@section Scripts {
+    <script src="~/js/service-admin.js" asp-append-version="true"></script>
+    <script src="~/js/service-types.js" asp-append-version="true"></script>
+}

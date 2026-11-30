@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using HoleInHub.Data.Context;
 using HoleInHub.Data.Migrations.Definitions;
 using HoleInHub.Data.Reservations;
+using HoleInHub.Data.Website;
 using HoleInHub.Web.Accounts;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
@@ -59,6 +60,7 @@ public sealed class AccountHubIdentityTests
             var owner = new AccountUser { Email = "owner@example.com", FirstName = "Original", LastName = "Owner", Phone = "09123456789", EmailConfirmed = true };
             var other = new AccountUser { Email = "other@example.com", FirstName = "Other", LastName = "Player", Phone = "09123456789" };
             Assert.True((await users.CreateAsync(owner, "GoodPassword123!")).Succeeded);
+            other.EmailConfirmed = true;
             Assert.True((await users.CreateAsync(other, "GoodPassword123!")).Succeeded);
             using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
             var signIn = await client.GetStringAsync("/account/sign-in");
@@ -67,6 +69,36 @@ public sealed class AccountHubIdentityTests
             Assert.Contains("value=\"Original\"", profile);
             Assert.Contains(owner.Email, profile);
             Assert.DoesNotContain("name=\"Email\"", profile);
+            Assert.DoesNotContain("class=\"account-menu-avatar\"", profile);
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/my-profile/photo")).StatusCode);
+            var images = context.Database.GetCollection<WebsiteImage>(WebsiteContentPersistence.ImageCollection);
+            var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a93sAAAAASUVORK5CYII=");
+            var gif = Convert.FromBase64String("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7");
+            foreach (var (bytes, contentType) in new[] { (png, "image/png"), (gif, "image/gif") })
+            {
+                using var upload = PhotoForm(profile, bytes);
+                Assert.Equal(HttpStatusCode.Redirect, (await client.PostAsync("/my-profile/photo", upload)).StatusCode);
+                var stored = await images.Find(image => image.Id == "profile:" + owner.Id).SingleAsync();
+                Assert.Equal(contentType, stored.ContentType);
+                Assert.Equal(bytes, stored.Bytes);
+                var photo = await client.GetAsync("/my-profile/photo");
+                Assert.Equal(contentType, photo.Content.Headers.ContentType?.MediaType);
+                Assert.Equal(bytes, await photo.Content.ReadAsByteArrayAsync());
+            }
+            var withPhoto = await client.GetStringAsync("/my-profile");
+            Assert.Contains("class=\"account-menu-avatar\" src=\"/my-profile/photo\"", withPhoto);
+            Assert.Equal(2, Regex.Matches(withPhoto, "src=\"/my-profile/photo\"").Count);
+            using var invalidPhoto = PhotoForm(profile, "<svg/>"u8.ToArray());
+            Assert.Equal(HttpStatusCode.Redirect, (await client.PostAsync("/my-profile/photo", invalidPhoto)).StatusCode);
+            Assert.Equal(gif, await client.GetByteArrayAsync("/my-profile/photo"));
+            Assert.Equal(1, await images.CountDocumentsAsync(_ => true));
+            var publicPhoto = Uri.EscapeDataString("profile:" + owner.Id);
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/website-content/images/" + publicPhoto)).StatusCode);
+            using var otherClient = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
+            Assert.Equal(HttpStatusCode.Redirect, (await otherClient.GetAsync("/my-profile/photo")).StatusCode);
+            var otherSignIn = await otherClient.GetStringAsync("/account/sign-in");
+            Assert.Equal(HttpStatusCode.Redirect, (await otherClient.PostAsync("/account/sign-in", Form(otherSignIn, new() { ["Email"] = other.Email, ["Password"] = "GoodPassword123!" }))).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await otherClient.GetAsync("/my-profile/photo")).StatusCode);
             Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync("/my-profile", new FormUrlEncodedContent(new Dictionary<string, string>()))).StatusCode);
             var invalid = await client.PostAsync("/my-profile", Form(profile, new() { ["FirstName"] = "Player2", ["LastName"] = "Changed", ["Phone"] = "bad" }));
             Assert.Equal(HttpStatusCode.OK, invalid.StatusCode);
@@ -76,6 +108,7 @@ public sealed class AccountHubIdentityTests
             {
                 ["FirstName"] = "Updated",
                 ["LastName"] = "Player",
+                ["Birthdate"] = "1990-01-01",
                 ["Phone"] = "09987654321",
                 ["Email"] = "attacker@example.com",
                 ["Id"] = other.Id,
@@ -84,11 +117,13 @@ public sealed class AccountHubIdentityTests
             Assert.Equal(HttpStatusCode.Redirect, saved.StatusCode);
             var current = (await users.FindByIdAsync(owner.Id))!;
             Assert.Equal("Updated", current.FirstName);
+            Assert.Equal(new DateOnly(1990, 1, 1), current.Birthdate);
             Assert.Equal(owner.Email, current.Email);
             Assert.Equal(new[] { "Customer" }, current.Roles);
             Assert.Equal("Other", (await users.FindByIdAsync(other.Id))!.FirstName);
             var booking = await client.GetStringAsync("/Reservations/Create");
             Assert.Contains("value=\"Updated\"", booking);
+            Assert.Contains("value=\"1990-01-01\"", booking);
             Assert.Contains("value=\"09987654321\"", booking);
             var now = DateTime.UtcNow;
             await context.Database.GetCollection<ReservationRecord>("reservations").InsertManyAsync(new[]
@@ -131,5 +166,15 @@ public sealed class AccountHubIdentityTests
         fields["__RequestVerificationToken"] = WebUtility.HtmlDecode(Regex.Match(html, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value);
         Assert.NotEmpty(fields["__RequestVerificationToken"]);
         return new FormUrlEncodedContent(fields);
+    }
+
+    private static MultipartFormDataContent PhotoForm(string html, byte[] bytes)
+    {
+        var token = WebUtility.HtmlDecode(Regex.Match(html, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value);
+        Assert.NotEmpty(token);
+        var form = new MultipartFormDataContent();
+        form.Add(new StringContent(token), "__RequestVerificationToken");
+        form.Add(new ByteArrayContent(bytes), "photo", "avatar.png");
+        return form;
     }
 }

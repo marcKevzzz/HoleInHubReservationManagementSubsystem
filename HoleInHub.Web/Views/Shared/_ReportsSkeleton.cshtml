@@ -1,0 +1,9 @@
+<div class="reports-skeleton" aria-hidden="true">
+    <div class="reports-skeleton-metrics">@for (var i = 0; i < 4; i++) { <div><span></span><b></b></div> }</div>
+    <div class="reports-grid">
+        @for (var chart = 0; chart < 2; chart++)
+        {
+            <div class="reports-panel"><span></span><div class="reports-skeleton-bars">@foreach (var height in new[] { 36, 62, 49, 83, 57, 72, 94 }) { <i style="--bar-height:@(height)%"></i> }</div></div>
+        }
+    </div>
+</div>

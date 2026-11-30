@@ -26,6 +26,32 @@ public enum StaffRoleChangeResult { Applied, Unchanged, Invalid, Forbidden, NotF
 
 public sealed class AccountService(AccountPersistence persistence, TimeProvider clock)
 {
+    public const int MaxProfilePhotoBytes = 4 * 1024 * 1024;
+
+    public async Task<bool> HasProfilePhotoAsync(string accountId, CancellationToken ct)
+    {
+        try { return await persistence.HasProfilePhotoAsync(accountId, ct); }
+        catch (Exception error) when (Services.ServiceAvailability.Translate(error) is not null) { return false; }
+    }
+
+    public async Task<IReadOnlySet<string>> ProfilePhotoIdsAsync(IEnumerable<string> accountIds, CancellationToken ct)
+    {
+        try { return await persistence.ProfilePhotoIdsAsync(accountIds, ct); }
+        catch (Exception error) when (Services.ServiceAvailability.Translate(error) is not null) { return new HashSet<string>(StringComparer.Ordinal); }
+    }
+
+    public async Task<(byte[] Bytes, string ContentType)?> ReadProfilePhotoAsync(string accountId, CancellationToken ct)
+    {
+        var image = await persistence.ReadProfilePhotoAsync(accountId, ct);
+        return image is null ? null : (image.Bytes, image.ContentType);
+    }
+
+    public Task SaveProfilePhotoAsync(string accountId, byte[] bytes, CancellationToken ct)
+    {
+        if (bytes.Length is <= 0 or > MaxProfilePhotoBytes)
+        { throw new ArgumentException("Choose an image up to 4 MB."); }
+        return persistence.SaveProfilePhotoAsync(accountId, Website.WebsiteContentService.ImageType(bytes), bytes, ct);
+    }
     public async Task<AccountDirectory> GetDirectoryAsync(bool employeesOnly, int page, CancellationToken ct, string? role = null)
     {
         const int pageSize = 20;

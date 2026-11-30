@@ -18,7 +18,8 @@
 {
     <section class="service-editor-section published-lessons">
         <header class="lesson-package-heading"><div><h2>Published package</h2><small>@pack.Id</small></div>
-            <form asp-action="ClosePackage" asp-route-offering="@Model.Offering" asp-route-id="@pack.Id" method="post">
+            <form asp-action="ClosePackage" asp-route-offering="@Model.Offering" asp-route-id="@pack.Id" method="post"
+                  data-confirm-message="Customers will no longer be able to enroll in this package.">
                 <button class="button button-secondary">Close enrollment</button>
             </form>
         </header>
@@ -37,8 +38,10 @@
     </section>
 }
 <div class="review-columns lesson-columns">
-<form id="class-date-form" asp-action="Publish" method="post" class="service-editor-section staff-create-form">
-<h2>@(classForm.Editing == null ? "Add a class" : "Edit class")</h2>
+<details class="service-disclosure lesson-class-disclosure" open="@(classForm.Editing != null || ViewData["ClassDateError"] is true)">
+<summary>@(classForm.Editing == null ? "Add a class" : "Edit class")</summary>
+<form id="class-date-form" asp-action="Publish" method="post" class="service-editor-section staff-create-form"
+      data-confirm-message="This will reserve the selected bays for the scheduled class dates.">
 <input type="hidden" name="Editing" value="@classForm.Editing" /><input type="hidden" name="Revision" value="@classForm.Revision" />
 @if (classForm.Editing != null && Model.Sessions.Any(x => x.Id == classForm.Editing && x.HeldSeats > 0))
 { ViewData["ScheduleLocked"] = true; <p class="service-editor-note">This class has reserved seats. You can change its capacity.</p> }
@@ -55,9 +58,11 @@
 <button class="button button-secondary">@(classForm.Editing == null ? "Add class date" : "Save class changes")</button>
 @if (classForm.Editing != null) { <a asp-action="Packages" asp-route-offering="@Model.Offering">Cancel</a> }</div>
 </form>
+</details>
 <div>
 @if (composing) {
-<form id="lesson-package-form" method="post" asp-action="Packages" asp-route-offering="@Model.Offering" class="service-editor-section staff-create-form">
+<form id="lesson-package-form" method="post" asp-action="Packages" asp-route-offering="@Model.Offering" class="service-editor-section staff-create-form"
+      data-confirm-message="Customers will be able to enroll for the selected class dates until the registration deadline.">
 <h2>Publish lesson package</h2>
 @if (ViewData["ClassDateError"] is not true) { <div asp-validation-summary="All" class="staff-error" role="alert"></div> }
 <div class="auth-input-wrap"><input type="date" name="deadline" id="registration-deadline" required value="@ViewData.ModelState.GetValueOrDefault("deadline")?.AttemptedValue" /><label for="registration-deadline">Registration deadline (11:59 PM Manila)</label></div>
@@ -83,5 +88,14 @@
 </div>
 
 </section>
+
+<dialog class="logout-confirmation" id="class-date-confirmation" aria-labelledby="class-date-confirmation-title" aria-describedby="class-date-confirmation-message">
+    <h2 id="class-date-confirmation-title"></h2>
+    <p id="class-date-confirmation-message"></p>
+    <form method="dialog" class="logout-actions">
+        <button value="cancel" class="button button-secondary" autofocus>Cancel</button>
+        <button value="confirm" class="button">Confirm</button>
+    </form>
+</dialog>
 
 @section Scripts { <script src="~/js/package-dates.js" asp-append-version="true"></script> }

@@ -116,6 +116,13 @@ public sealed partial class ReservationPersistence
 
     public async Task<bool> HasReviewConflictAsync(ReservationRecord record, CancellationToken ct, IClientSessionHandle? session = null, DateTime? now = null)
     {
+        if (record.Status == "Pending" && record.Service != "WholeShop" && record.ClassSessionId is null
+            && record.ReviewDeadlineUtc <= (now ?? DateTime.UtcNow))
+        {
+            var service = await ReadAllocationServiceAsync(session, record, ct);
+            if (service?.AllowedBayIds is { } allowed
+                && record.ResourceIds.Any(id => !allowed.Contains(id))) { return true; }
+        }
         var resources = Builders<ResourceRecord>.Filter.Where(x => x.Active) & Builders<ResourceRecord>.Filter.In(x => x.Id, record.ResourceIds);
         var active = session is null ? Resources.Find(resources) : Resources.Find(session, resources);
         return record.ResourceIds.Length == 0 || await active.CountDocumentsAsync(ct) != record.ResourceIds.Length ||
@@ -127,19 +134,7 @@ public sealed partial class ReservationPersistence
 
     public Task<List<ReservationRecord>> SearchStaffBookingsAsync(string term, CancellationToken ct)
     {
-        var exact = Builders<ReservationRecord>.Filter.Eq(x => x.ReservationId, term.ToUpperInvariant());
-        var names = new BsonDocument("$expr", new BsonDocument("$regexMatch", new BsonDocument
-        {
-            { "input", new BsonDocument("$concat", new BsonArray
-                {
-                    new BsonDocument("$ifNull", new BsonArray { "$FirstName", "" }),
-                    " ",
-                    new BsonDocument("$ifNull", new BsonArray { "$LastName", "" })
-                }) },
-            { "regex", Regex.Escape(term) },
-            { "options", "i" }
-        }));
-        return Reservations.Find(term.StartsWith("HIH-", StringComparison.OrdinalIgnoreCase) ? exact : exact | names)
+        return Reservations.Find(StaffBookingSearchFilter(term))
             .SortByDescending(x => x.StartUtc).Limit(10)
             .Project(x => new ReservationRecord
             {
@@ -155,6 +150,24 @@ public sealed partial class ReservationPersistence
                 ResourceNames = x.ResourceNames,
                 Attendees = x.Attendees
             }).ToListAsync(ct);
+    }
+
+    private static FilterDefinition<ReservationRecord> StaffBookingSearchFilter(string term)
+    {
+        var exact = Builders<ReservationRecord>.Filter.In(x => x.ReservationId, [term, term.ToUpperInvariant()]);
+        if (term.StartsWith("HIH-", StringComparison.OrdinalIgnoreCase)) { return exact; }
+        var names = new BsonDocument("$expr", new BsonDocument("$regexMatch", new BsonDocument
+        {
+            { "input", new BsonDocument("$concat", new BsonArray
+                {
+                    new BsonDocument("$ifNull", new BsonArray { "$FirstName", "" }),
+                    " ",
+                    new BsonDocument("$ifNull", new BsonArray { "$LastName", "" })
+                }) },
+            { "regex", Regex.Escape(term) },
+            { "options", "i" }
+        }));
+        return exact | names;
     }
 
     public async Task<(List<ResourceRecord> Resources, List<ReservationRecord> Bookings, List<ScheduleBlock> Blocks)>

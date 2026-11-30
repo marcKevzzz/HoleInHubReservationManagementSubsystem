@@ -1,11 +1,10 @@
 @model HoleInHubReservationManagementSubsystem.ViewModels.BookingVerificationViewModel
-@{ViewData["Title"]="Verify your booking";Layout="_VerificationLayout";}
-<section class="booking-verification-page" aria-labelledby="verification-title">
+@{ViewData["Title"]="Verify your booking";Layout="_AccountLayout";}
+<section class="account-page account-code-page" aria-labelledby="verification-title"><div class="account-inner">
 <a class="flow-back" asp-action="Create" asp-route-editDraft="true"><partial name="_BackArrow" /> @T("Back to booking")</a>
-<p class="eyebrow">@T("ONE LAST STEP")</p>
-<h1 id="verification-title">@T("VERIFY YOUR BOOKING")</h1>
-<div asp-validation-summary="All" class="booking-errors" role="alert"></div>
+<h1 id="verification-title">@T("Verify your booking")</h1>
+<div asp-validation-summary="All" class="validation-summary" role="alert"></div>
 @if(Model.Expired){<p>@T("Your code expired. No bays were held.")</p><a class="button" asp-action="Create">@T("Start a new request")</a>}
 else{<partial name="_EmailCodeForm" model="Model" /><p class="verification-note">@T("After verification, your request is submitted for review.")</p>}
-</section>
+</div></section>
 @section Scripts{<script src="~/js/booking-verification.js" asp-append-version="true"></script>}

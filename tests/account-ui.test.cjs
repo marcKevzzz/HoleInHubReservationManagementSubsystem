@@ -4,6 +4,7 @@ const vm = require('node:vm');
 const fs = require('node:fs');
 const path = require('node:path');
 const source = fs.readFileSync(path.join(__dirname, '../HoleInHub.Web/wwwroot/js/account.js'), 'utf8');
+const ProfilePhone = require('../HoleInHub.Web/wwwroot/js/profile-contact.js');
 function setup(withContact=false) {
     const tasks = new Map(); let timer = 0;
     const errors = {};
@@ -22,6 +23,9 @@ function setup(withContact=false) {
     const confirm = input('ConfirmPassword', 'password');
     const inputs = [email, password, confirm];
     const firstName=input('FirstName','text'),lastName=input('LastName','text'),phone=input('Phone','tel');
+    phone.dataset.phonePattern = '639[0-9]{9}|8210[0-9]{8}';
+    const country = { value: 'PH', addEventListener() {} };
+    const contact = { querySelector: selector => selector === 'select' ? country : phone };
     if(withContact)inputs.unshift(firstName,lastName,phone);
     const toggles = [password, confirm].map(input => {
         const icons = { '.password-eye': { hidden: false }, '.password-eye-slash': { hidden: true } };
@@ -35,19 +39,25 @@ function setup(withContact=false) {
     const submitButton={disabled:false,setAttribute(name,value){this[name]=value;},removeAttribute(name){delete this[name];}};
     const windowEvents={};
     const form = { elements: { Password: password, ConfirmPassword: confirm }, querySelectorAll: selector => selector.includes("button") ? [submitButton] : inputs,
-        addEventListener: (_, callback) => form.submit = callback };
+        querySelector: () => withContact ? contact : null,
+        addEventListener: (name, callback) => { form[name] = callback; } };
     const content = { querySelector: () => form, querySelectorAll: selector => selector === '[data-password-toggle]' ? toggles : [] };
-    vm.runInNewContext(source, { window: { matchMedia: () => ({ matches: true, addEventListener() {} }), addEventListener(name,handler) {(windowEvents[name]??=[]).push(handler);} },
+    vm.runInNewContext(source, { ProfilePhone, window: { matchMedia: () => ({ matches: true, addEventListener() {} }), addEventListener(name,handler) {(windowEvents[name]??=[]).push(handler);} },
         document: { querySelector: () => content, getElementById: id => inputs.find(input => input.id === id) || errors[id] },
         setTimeout: (callback, ms) => { assert.equal(ms, 450); tasks.set(++timer, callback); return timer; },
         clearTimeout: id => tasks.delete(id) });
-    return { email, password, confirm, firstName,lastName,phone,errors, form, toggles, submitButton, restore:()=>windowEvents.pageshow?.forEach(handler=>handler({persisted:true})), flush: () => { const pending = [...tasks.values()]; tasks.clear(); pending.forEach(callback => callback()); } };
+    return { email, password, confirm, firstName,lastName,phone,country,errors, form, toggles, submitButton, restore:()=>windowEvents.pageshow?.forEach(handler=>handler({persisted:true})), flush: () => { const pending = [...tasks.values()]; tasks.clear(); pending.forEach(callback => callback()); } };
 }
 test('contact fields use contact-specific errors and validate phone format',()=>{
     const ui=setup(true);ui.firstName.value=' ';ui.firstName.fire('blur');assert.match(ui.errors['FirstName-error'].textContent,/first name/);
     ui.lastName.fire('blur');assert.match(ui.errors['LastName-error'].textContent,/last name/);
-    ui.phone.value='invalid';ui.phone.validity.patternMismatch=true;ui.phone.fire('blur');assert.match(ui.errors['Phone-error'].textContent,/contact number/);
-    ui.phone.value='09123456789';ui.phone.validity.patternMismatch=false;ui.phone.fire('blur');assert.equal(ui.errors['Phone-error'].textContent,'');
+    ui.firstName.value='J.';ui.firstName.fire('blur');assert.match(ui.errors['FirstName-error'].textContent,/at least two letters/);
+    ui.phone.value='invalid';ui.phone.fire('blur');assert.match(ui.errors['Phone-error'].textContent,/digits/);
+    ui.phone.value='0912 345 6789';ui.phone.fire('blur');assert.equal(ui.errors['Phone-error'].textContent,'');
+    ui.country.value='KR';ui.phone.value='010 1234 5678';ui.phone.fire('blur');assert.equal(ui.errors['Phone-error'].textContent,'');
+    const formData = new Map();
+    ui.form.formdata({ formData });
+    assert.equal(formData.get('Phone'), '821012345678');
 });
 test('password toggles reveal and conceal each field independently without changing its value', () => {
     const ui = setup();
@@ -73,7 +83,7 @@ test('password guidance waits for the debounce and clears when requirements are 
     ui.flush();
     assert.match(ui.errors['Password-error'].textContent, /8/);
     assert.equal(ui.password['aria-invalid'], 'true');
-    ui.password.value = 'GoodPassword123'; ui.password.fire('input'); ui.flush();
+    ui.password.value = 'GoodPassword123!'; ui.password.fire('input'); ui.flush();
     assert.equal(ui.password['aria-invalid'], 'false');
     assert.equal(ui.errors['Password-error'].textContent, '');
 });

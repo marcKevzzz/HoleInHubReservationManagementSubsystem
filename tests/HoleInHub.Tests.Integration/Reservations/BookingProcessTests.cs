@@ -42,10 +42,12 @@ public sealed class BookingProcessTests(MongoDbFixture fixture) : IClassFixture<
             FirstName = "Alex",
             LastName = "Santos",
             Phone = "09175550123",
+            ContactBirthdate = new(1990, 1, 1),
             PrivacyAccepted = true,
             IdempotencyKey = "overnight"
         };
         var booking = await service.SubmitAsync(input, "customer", "customer@example.test", default);
+        Assert.Equal(input.ContactBirthdate, (await service.GetOwnedAsync("customer", booking.Id, default))?.ContactBirthdate);
         Assert.Equal(new DateTime(2026, 11, 3, 2, 30, 0, DateTimeKind.Utc), booking.ReviewDeadlineUtc);
         Assert.Equal(new DateTime(2026, 11, 3, 2, 0, 0, DateTimeKind.Utc), booking.ReviewStartsUtc);
         Assert.Contains("bay-2", await store.OccupiedAsync(booking.StartUtc, booking.EndUtc, default, time.Now.UtcDateTime));

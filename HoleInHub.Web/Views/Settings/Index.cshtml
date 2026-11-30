@@ -1,4 +1,5 @@
 @using HoleInHub.Business.Accounts
+@using HoleInHub.Business.Reservations
 @model SettingsForm
 @inject Microsoft.Extensions.Options.IOptions<HoleInHub.Business.Reservations.ReservationPolicy> DeploymentPolicy
 @inject Microsoft.Extensions.Hosting.IHostEnvironment HostEnvironment
@@ -33,7 +34,7 @@
             </div>
         }
         <div class="settings-layout">
-            <nav class="settings-nav" aria-label="Settings sections"><a href="#operations">Operations</a><a href="#review">Review coverage</a><a href="#venue">Venue details</a><a href="#policies">Policies</a><a href="#rules">Reservation rules</a><a href="#health">System health</a></nav>
+            <nav class="settings-nav" aria-label="Settings sections"><a href="#operations">Operations</a><a href="#venue">Venue details</a><a href="#policies">Policies</a><a href="#rules">Reservation rules</a><a href="#health">System health</a></nav>
             <div class="settings-content">
                 @if(!admin){<p class="settings-note">An administrator can change these settings.</p>}
                 <fieldset>
@@ -41,13 +42,34 @@
                         <label class="service-switch"><span>Accept online requests<small>Turn off to pause new customer requests. Staff can still manage existing bookings.</small></span><input disabled="@(!admin)" asp-for="OnlineEnabled" role="switch"/><span class="service-switch-track" aria-hidden="true"></span></label>
 
                         <label class="service-switch"><span>Approve session durations for online booking</span><input disabled="@(!admin)" asp-for="DurationsApproved" role="switch"/><span class="service-switch-track" aria-hidden="true"></span></label>
-
-                    </section>
-                    <section id="review" class="settings-section"><div class="settings-section-heading"><h2>Review coverage</h2><partial name="_StaffHelp" model='("coverage-help", "About review coverage", "Review deadlines count only staffed minutes during venue hours. The same window applies to each selected day.")' /></div><p class="settings-note">All times are in Manila.</p>
-                        <fieldset class="settings-days"><legend>Staffed days</legend>@foreach(var day in new[]{1,2,3,4,5,6,0}){<label><input disabled="@(!admin)" type="checkbox" id="@(day == 1 ? "ReviewDays" : $"ReviewDays-{day}")" aria-label="@((DayOfWeek)day)" name="ReviewDays" value="@day" checked="@Model.ReviewDays.Contains(day)"/><span>@(((DayOfWeek)day).ToString()[..3])</span></label>}</fieldset><span class="service-field-error" asp-validation-for="ReviewDays"></span>
-                        <div class="settings-two"><div class="settings-field"><label asp-for="ReviewStartMinutes">From</label><select disabled="@(!admin)" asp-for="ReviewStartMinutes">@for(var minute=0;minute<1440;minute+=30){<option value="@minute">@Time(minute)</option>}@if(Model.ReviewStartMinutes%30!=0){<option value="@Model.ReviewStartMinutes">@Time(Model.ReviewStartMinutes)</option>}</select></div>
-                        <div class="settings-field"><label asp-for="ReviewEndMinutes">Until</label><select disabled="@(!admin)" asp-for="ReviewEndMinutes">@for(var minute=30;minute<=1440;minute+=30){<option value="@minute">@Time(minute)</option>}@if(Model.ReviewEndMinutes%30!=0){<option value="@Model.ReviewEndMinutes">@Time(Model.ReviewEndMinutes)</option>}</select><span asp-validation-for="ReviewEndMinutes"></span></div></div>
-                        @if(admin){<div class="settings-field"><label asp-for="StaffEmails">Alert recipients</label><textarea disabled="@(!admin)" asp-for="StaffEmails" rows="2" maxlength="6000" aria-describedby="alert-email-format"></textarea><small id="alert-email-format" class="settings-field-hint">Enter one email address per line.</small><span asp-validation-for="StaffEmails"></span></div>}
+                        <div id="review" class="settings-review">
+                            <div class="settings-section-heading">
+                                <h3>Review coverage</h3>
+                                <partial name="_StaffHelp" model='("coverage-help", "About review coverage", "Review deadlines count only staffed minutes during venue hours. The same window applies to each selected day.")' />
+                            </div>
+                            <p class="settings-note">All times are in Manila.</p>
+                            <fieldset class="settings-days"><legend>Staffed days</legend>@foreach(var day in new[]{1,2,3,4,5,6,0}){<label><input disabled="@(!admin)" type="checkbox" id="@(day == 1 ? "ReviewDays" : $"ReviewDays-{day}")" aria-label="@((DayOfWeek)day)" name="ReviewDays" value="@day" checked="@Model.ReviewDays.Contains(day)"/><span>@(((DayOfWeek)day).ToString()[..3])</span></label>}</fieldset><span class="service-field-error" asp-validation-for="ReviewDays"></span>
+                            <div class="settings-two"><div class="settings-field"><label asp-for="ReviewStartMinutes">From</label><select disabled="@(!admin)" asp-for="ReviewStartMinutes">@for(var minute=0;minute<1440;minute+=30){<option value="@minute">@Time(minute)</option>}@if(Model.ReviewStartMinutes%30!=0){<option value="@Model.ReviewStartMinutes">@Time(Model.ReviewStartMinutes)</option>}</select></div>
+                            <div class="settings-field"><label asp-for="ReviewEndMinutes">Until</label><select disabled="@(!admin)" asp-for="ReviewEndMinutes">@for(var minute=30;minute<=1440;minute+=30){<option value="@minute">@Time(minute)</option>}@if(Model.ReviewEndMinutes%30!=0){<option value="@Model.ReviewEndMinutes">@Time(Model.ReviewEndMinutes)</option>}</select><span asp-validation-for="ReviewEndMinutes"></span></div></div>
+                            @if(admin)
+                            {
+                                <div class="settings-field"><label asp-for="StaffEmails">Alert recipients</label><textarea asp-for="StaffEmails" rows="2" maxlength="6000" aria-describedby="alert-email-format"></textarea><small id="alert-email-format" class="settings-field-hint">Enter one email address per line.</small><span asp-validation-for="StaffEmails"></span></div>
+                            }
+                        </div>
+                        @if (ViewData["SavedReservationPolicy"] is ReservationPolicy savedPolicy)
+                        {
+                            var configured = savedPolicy.DurationsApproved && savedPolicy.HasReviewWindow && savedPolicy.StaffEmails.Length > 0;
+                            <div class="settings-operation-status">
+                                <h3>Saved operational setup</h3>
+                                <dl class="settings-facts">
+                                    <dt>Online requests</dt><dd>@(savedPolicy.Approved ? (configured ? "Open" : "Setup required") : "Paused")</dd>
+                                    <dt>Session durations</dt><dd>@(savedPolicy.DurationsApproved ? "Approved" : "Approval required")</dd>
+                                    <dt><a class="staff-hover-link" href="#review">Staff review coverage</a></dt><dd>@(savedPolicy.HasReviewWindow ? "Configured" : "Set staffed days and hours")</dd>
+                                    <dt><a class="staff-hover-link" href="@(admin ? "#StaffEmails" : "#review")">Alert recipients</a></dt><dd>@(savedPolicy.StaffEmails.Length > 0 ? "Configured" : "Add an alert recipient")</dd>
+                                    <dt><a class="staff-hover-link" href="#health">Database and schema</a></dt><dd>Check in System health</dd>
+                                </dl>
+                            </div>
+                        }
                     </section>
                     <section id="venue" class="settings-section settings-venue">
                         <h2>Venue details</h2>
@@ -95,8 +117,17 @@
                             <details class="settings-policy-editor" data-policy-name="@title" open="@(ViewData.ModelState[field]?.Errors.Count > 0)">
                                 <summary><span id="@(field)-title">@title</span><span class="policy-badge" data-policy-badge>@(published ? "Published" : "Draft")</span><partial name="_StaffIcon" model='"chevron-down"' /></summary>
                                 <div class="settings-field">
-                                    @Html.TextArea(field, draft, 7, 40, new Dictionary<string, object> {
-                                        ["maxlength"] = 12000, ["aria-labelledby"] = field + "-title", ["aria-describedby"] = field + "-error",
+                                    @if (admin)
+                                    {
+                                        <div class="policy-formatting" data-policy-formatting hidden role="group" aria-label="Format @title">
+                                            <button type="button" data-policy-format="heading">Heading</button>
+                                            <button type="button" data-policy-format="bold"><strong>Bold</strong></button>
+                                            <button type="button" data-policy-format="italic"><em>Italic</em></button>
+                                        </div>
+                                        <small id="@(field)-format" class="settings-field-hint">Use ## for headings on their own line, **bold**, and *italic*.</small>
+                                    }
+                                    @Html.TextArea(field, draft, 12, 40, new Dictionary<string, object> {
+                                        ["maxlength"] = 12000, ["aria-labelledby"] = field + "-title", ["aria-describedby"] = admin ? $"{field}-format {field}-error" : $"{field}-error",
                                         [admin ? "data-editable" : "disabled"] = "true" })
                                     <span id="@(field)-error" class="field-validation-error" role="alert" data-policy-error>@Html.ValidationMessage(field)</span>
                                     <div class="policy-actions">

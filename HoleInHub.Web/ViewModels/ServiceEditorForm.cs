@@ -50,8 +50,8 @@ public sealed partial class ServiceEditorForm
     public DateOnly? SeasonStart { get; set; }
     public DateOnly? SeasonEnd { get; set; }
     public bool? CustomerSelectsBays { get; set; }
+    public string[] AllowedBayIds { get; set; } = [];
     [DisplayFormat(ConvertEmptyStringToNull = false), StringLength(80)] public string BookingTypeName { get; set; } = "";
-    [DisplayFormat(ConvertEmptyStringToNull = false), StringLength(80)] public string NewBookingTypeName { get; set; } = "";
     [Required] public string Action { get; set; } = "Book";
     [Required, StringLength(60)] public string ActionLabel { get; set; } = "Request a booking";
     [Range(0, 9999)] public int Order { get; set; }
@@ -66,6 +66,9 @@ public sealed partial class ServiceEditorForm
     public string? ImpactAcknowledgement { get; set; }
     public List<ServiceAvailabilityRow> Availability { get; set; } = [];
     public string[] Images { get; set; } = [];
+    public bool EditBookingMedia { get; set; }
+    public string[] BookingClips { get; set; } = [];
+    public string? BookingCoverClip { get; set; }
     public List<IFormFile> Uploads { get; set; } = [];
     public ServiceEdit Command()
     {
@@ -80,8 +83,6 @@ public sealed partial class ServiceEditorForm
         var rate = SeasonalRental.IsPackage(Id) ? $"₱{RateAmount:N0}–₱{PremiumRentalRate:N0} / eight hours" : pricing is not null ? PricingRules.Summary(BookingService, pricing)
             : !Create && original == RateAmount && !RateText.Contains('%')
                 ? RateText : ServiceCatalog.FormatDeposit(RateUnit, RateAmount.Value).Replace(" deposit", "");
-        var typeName = BookingTypeName == "__new" ? NewBookingTypeName.Trim() : BookingTypeName;
-        if (BookingTypeName == "__new" && string.IsNullOrWhiteSpace(typeName)) { throw new ArgumentException("Enter the new booking type name."); }
         return new(Id, Revision, CommandId, Create, Title, Summary, rate, string.IsNullOrWhiteSpace(Details) ? Summary : Details,
         BookingService, "Book", "Request a booking", Order, Active, SeasonalRental.IsPackage(Id) ? "Percentage" : DepositType, SeasonalRental.IsPackage(Id) ? 50 : DepositValue, Images)
         {
@@ -91,9 +92,12 @@ public sealed partial class ServiceEditorForm
             SeasonEnd = SeasonEnd,
             MaxPax = MaxPax,
             CustomerSelectsBays = BookingService == "WholeShop" ? null : CustomerSelectsBays,
+            AllowedBayIds = BookingService != "WholeShop" && AllowedBayIds.Length > 0 ? AllowedBayIds : null,
             Pricing = pricing,
             ImageOrder = ImageOrder,
-            BookingTypeName = typeName,
+            BookingClips = EditBookingMedia ? BookingClips.Where(id => !string.IsNullOrEmpty(id)).ToArray() : null,
+            BookingCoverClip = EditBookingMedia ? BookingCoverClip : null,
+            BookingTypeName = BookingTypeName,
             AvailabilityRules = EditAvailability ? Availability.Select(row => row.Rule()).ToArray() : null,
             ImpactAcknowledgement = ImpactAcknowledgement
         };
@@ -107,6 +111,7 @@ public sealed partial class ServiceEditorForm
         SeasonEnd = item.SeasonEnd,
         MaxPax = item.MaxPax,
         CustomerSelectsBays = item.CustomerSelectsBays,
+        AllowedBayIds = item.AllowedBayIds ?? [],
         Availability = (item.AvailabilityRules ?? ServiceAvailabilityRules.Defaults(item.BookingService)).Select(ServiceAvailabilityRow.From).ToList(),
         RateUnit = "Peso",
         Id = item.Id,
@@ -125,6 +130,8 @@ public sealed partial class ServiceEditorForm
         Active = item.Active,
         DepositType = item.DepositType,
         DepositValue = item.DepositValue,
-        Images = item.Images
+        Images = item.Images,
+        BookingClips = item.BookingClips ?? [],
+        BookingCoverClip = item.BookingCoverClip
     }.LoadPricing(item.Pricing ?? PricingRules.Default(item.BookingService));
 }

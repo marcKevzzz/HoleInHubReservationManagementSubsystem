@@ -2,25 +2,14 @@
     const form = document.querySelector('[data-staff-pin]');
     if (!form) return;
 
-    const entry = form.querySelector('[data-pin-entry]');
-    const boxes = form.querySelector('[data-pin-slots]');
+    const boxes = form.querySelector('[data-code-slots]');
     const input = form.querySelector('#Pin');
     const error = form.querySelector('[data-pin-error]');
     const button = form.querySelector('button[type="submit"]');
     let submitting = false;
 
-    function render() {
-        Array.from(boxes.children).forEach((slot, index) => {
-            if (index < input.value.length) slot.dataset.filled = '';
-            else delete slot.dataset.filled;
-        });
-    }
-
     input.addEventListener('input', () => {
-        input.value = input.value.replace(/[^0-9]/g, '').slice(0, input.maxLength);
-        input.setAttribute('aria-invalid', 'false');
         error.hidden = true;
-        render();
         if (input.value.length === input.maxLength && !submitting) form.requestSubmit();
     });
 
@@ -32,7 +21,7 @@
         submitting = true;
         input.readOnly = true;
         button.disabled = true;
-        button.textContent = 'Signing in…';
+        window.HoleInHubButtons?.setLabel(button, 'Signing in…');
         form.setAttribute('aria-busy', 'true');
     });
 
@@ -42,14 +31,11 @@
         input.value = '';
         input.readOnly = false;
         button.disabled = false;
-        button.textContent = 'Sign in';
+        window.HoleInHubButtons?.setLabel(button, 'Sign in');
         form.setAttribute('aria-busy', 'false');
-        render();
+        input.dispatchEvent(new Event('input', { bubbles: true }));
     });
 
-    entry.dataset.enhanced = '';
-    boxes.hidden = false;
-    render();
     if (input.getAttribute('aria-invalid') === 'true') {
         input.focus({ preventScroll: true });
         if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {

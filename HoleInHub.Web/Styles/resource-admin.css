@@ -60,12 +60,3 @@
     .resource-table .resource-cover {width:64px;height:48px}
     .resource-table .resource-identity {min-width:190px}
 }
-
-.bay-editor .service-image-section:has(.bay-video-gallery) {display:flex;flex-direction:column;gap:16px}
-.bay-video-gallery {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.bay-video-gallery figure {margin:0;min-width:0}
-.bay-video-gallery video {display:block;width:100%;aspect-ratio:9/16;max-height:360px;background:var(--color-ink);object-fit:contain}
-.bay-video-gallery figcaption {margin-top:8px;color:var(--color-muted);font-size:.75rem}
-.bay-editor .service-image-section:has(.bay-video-gallery) .service-editor-gallery:not(:has(figure)),
-.bay-editor .service-image-section:has(.bay-video-gallery) .service-editor-gallery:not(:has(figure))>.service-upload {height:64px;min-height:64px}
-.bay-video-gallery video:focus-visible {outline:2px solid var(--color-green);outline-offset:3px}

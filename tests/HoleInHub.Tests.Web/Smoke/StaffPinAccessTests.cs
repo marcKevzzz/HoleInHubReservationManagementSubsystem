@@ -95,6 +95,36 @@ public sealed partial class StaffPinAccessTests
         Assert.Contains(response.Headers.GetValues("Set-Cookie"), cookie => cookie.StartsWith("HihSessionNotice=;"));
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/account/session-status")).StatusCode);
     }
+
+    [Fact]
+    public async Task ExpiredAdminWorkspaceIssuesAnAnonymousSignInFormToken()
+    {
+        var now = DateTimeOffset.UtcNow;
+        using var certificate = DesktopCertificate(now);
+        await using var factory = Factory(certificate, "test_expiry_" + Guid.NewGuid().ToString("N"));
+        using var client = Client(factory, false);
+        var scheme = IdentityConstants.ApplicationScheme;
+        var cookie = factory.Services.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>().Get(scheme);
+        var account = new ClaimsPrincipal(new ClaimsIdentity(
+            [new Claim(ClaimTypes.NameIdentifier, "test-admin"), new Claim(ClaimTypes.Role, StaffRoles.Admin)], scheme));
+        var ticket = new AuthenticationTicket(account,
+            new AuthenticationProperties { IssuedUtc = now, ExpiresUtc = now.AddMinutes(10) }, scheme);
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/account/sign-in?returnUrl=%2Fmy-profile");
+        request.Headers.Add("Cookie", $"HihSessionNotice=admin; {cookie.Cookie.Name}={cookie.TicketDataFormat.Protect(ticket)}");
+        using var form = await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.OK, form.StatusCode);
+        var html = await form.Content.ReadAsStringAsync();
+        Assert.Contains("Session expired", html);
+        var token = WebUtility.HtmlDecode(Regex.Match(html, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value);
+        Assert.NotEmpty(token);
+        using var submitted = await client.PostAsync("/account/sign-in", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = token,
+            ["ReturnUrl"] = "/my-profile"
+        }));
+        Assert.Equal(HttpStatusCode.OK, submitted.StatusCode);
+    }
+
     private static HttpClient Client(WebApplicationFactory<Program> factory, bool desktop)
     {
         var client = factory.CreateClient(new WebApplicationFactoryClientOptions
@@ -238,7 +268,9 @@ public sealed partial class StaffPinAccessTests
         using var factory = Factory(certificate, "test_pin_presentation", presentation: true);
         using var browser = Client(factory, false);
         var html = await browser.GetStringAsync("/staff/sign-in");
-        Assert.Contains("data-pin-entry", html);
+        Assert.Contains("data-code-secret", html);
+        Assert.Contains("data-code-slots", html);
+        Assert.Contains("href=\"/account/sign-in\"", html);
         Assert.Contains("name=\"Pin\"", html);
         Assert.DoesNotContain("name=\"Email\"", html);
         Assert.Equal(HttpStatusCode.Forbidden, (await browser.GetAsync("https://public.example.test/staff/sign-in")).StatusCode);

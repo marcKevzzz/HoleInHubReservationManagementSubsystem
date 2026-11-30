@@ -13,6 +13,8 @@ public sealed class ServiceCatalogRecord
     public DateOnly? SeasonEnd { get; set; }
     public string Title { get; set; } = "";
     public string[] Images { get; set; } = [];
+    [BsonIgnoreIfNull] public string[]? BookingClips { get; set; }
+    [BsonIgnoreIfNull] public string? BookingCoverClip { get; set; }
     public int? MaxPax { get; set; }
     public bool Deleted { get; set; }
     public string DepositType { get; set; } = "None";
@@ -29,6 +31,7 @@ public sealed class ServiceCatalogRecord
     public string Details { get; set; } = "";
     public string BookingService { get; set; } = "";
     [BsonIgnoreIfNull] public bool? CustomerSelectsBays { get; set; }
+    [BsonIgnoreIfNull] public string[]? AllowedBayIds { get; set; }
     [BsonIgnoreIfNull] public string[]? CoachIds { get; set; }
     public string BookingTypeName { get; set; } = "";
     [BsonIgnoreIfNull] public ServiceAvailabilityRule[]? AvailabilityRules { get; set; }

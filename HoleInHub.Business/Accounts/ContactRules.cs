@@ -12,6 +12,15 @@ public static class ContactRules
     public const string PhonePattern = @"(?:09[0-9]{9}|\+?63(?:9[0-9]{9}|[2-8][0-9]{8})|010[0-9]{8}|02[0-9]{7,8}|\+?82(?:10[0-9]{8}|2[0-9]{7,8}|[3-6][1-5][0-9]{7,8}|70[0-9]{8})|(?!(?:09|010|02|\+?63|\+?82))\+?[0-9]{7,15})";
     public const string NameError = "Enter at least two letters. Numbers aren't allowed; spaces, commas, apostrophes, periods and hyphens are allowed.";
     public const string PhoneError = "Check the contact number's prefix and digit count. Mobile numbers starting with 09 or 010 need 11 digits; 639 or 8210 need 12. Drop the leading 0 after a country code.";
+    public static string? BirthdateError(DateOnly? birthdate, TimeProvider clock, bool adultRequired = false)
+    {
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), Reservations.ReservationRules.Manila).DateTime);
+        if (birthdate is not DateOnly date) { return "Enter your birthdate."; }
+        if (date > today || date <= today.AddYears(-121)) { return "Enter a valid birthdate."; }
+        if (adultRequired && date > today.AddYears(-18)) { return "You must be 18 or older to make a reservation."; }
+        return null;
+    }
+
     public static bool IsName(string? value) => !string.IsNullOrWhiteSpace(value) && value.Length <= 100
         && Regex.IsMatch(value.Trim(), @"\A" + NamePattern + @"\z", RegexOptions.CultureInvariant)
         && Regex.Matches(value, @"\p{L}", RegexOptions.CultureInvariant).Count >= 2;

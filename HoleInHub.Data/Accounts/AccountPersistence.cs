@@ -1,4 +1,5 @@
 using HoleInHub.Data.Context;
+using HoleInHub.Data.Website;
 using MongoDB.Bson;
 using MongoDB.Driver;
 
@@ -16,9 +17,25 @@ public sealed class AccountPersistence(IMongoDbContext context)
     internal const string RoleGuardId = "staff-role-administration";
     internal const string AccountCollection = "accounts";
     private IMongoCollection<AccountRecord> Accounts => context.Database.GetCollection<AccountRecord>(AccountCollection);
+    private IMongoCollection<WebsiteImage> ProfileImages => context.Database.GetCollection<WebsiteImage>(WebsiteContentPersistence.ImageCollection);
     private IMongoCollection<StaffRoleAuditRecord> RoleAudit =>
         context.Database.GetCollection<StaffRoleAuditRecord>(StaffRoleAuditRecord.CollectionName);
     public Task<AccountRecord?> FindByIdAsync(string id, CancellationToken ct) => Accounts.Find(x => x.Id == id).FirstOrDefaultAsync(ct)!;
+    // The public website image route accepts only GUIDs, so profile images use a separate key prefix.
+    public Task<bool> HasProfilePhotoAsync(string accountId, CancellationToken ct) =>
+        ProfileImages.Find(x => x.Id == "profile:" + accountId).AnyAsync(ct);
+    public async Task<IReadOnlySet<string>> ProfilePhotoIdsAsync(IEnumerable<string> accountIds, CancellationToken ct)
+    {
+        var keys = accountIds.Select(id => "profile:" + id).Distinct().ToArray();
+        if (keys.Length == 0) { return new HashSet<string>(StringComparer.Ordinal); }
+        var found = await ProfileImages.Find(Builders<WebsiteImage>.Filter.In(x => x.Id, keys)).Project(x => x.Id).ToListAsync(ct);
+        return found.Select(key => key["profile:".Length..]).ToHashSet(StringComparer.Ordinal);
+    }
+    public async Task<WebsiteImage?> ReadProfilePhotoAsync(string accountId, CancellationToken ct) =>
+        await ProfileImages.Find(x => x.Id == "profile:" + accountId).FirstOrDefaultAsync(ct);
+    public Task SaveProfilePhotoAsync(string accountId, string contentType, byte[] bytes, CancellationToken ct) =>
+        ProfileImages.ReplaceOneAsync(x => x.Id == "profile:" + accountId,
+            new WebsiteImage("profile:" + accountId, contentType, bytes), new ReplaceOptions { IsUpsert = true }, ct);
     public Task<DateTime?> GetNotificationReadTimeAsync(string id, CancellationToken ct) =>
         Accounts.Find(x => x.Id == id).Project(x => x.NotificationsReadThroughUtc).FirstOrDefaultAsync(ct);
     public Task<AccountRecord?> FindByEmailAsync(string email, CancellationToken ct) => Accounts.Find(x => x.NormalizedEmail == email).FirstOrDefaultAsync(ct)!;

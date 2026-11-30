@@ -13,8 +13,21 @@ public sealed class ServiceEditorTests
         Assert.Equal("Existing inclusions", command.Details);
         Assert.Equal(8, command.MaxPax);
     }
+
     [Fact]
-    public void RatesUsePhpAndNewBookingTypesRequireAName()
+    public void AssignedBaysRoundTripAndCanBeCleared()
+    {
+        var form = new ServiceEditorForm { RateAmount = 600, AllowedBayIds = ["bay-2"] };
+        Assert.Equal(form.AllowedBayIds, ServiceEditorForm.From(form.Command()).AllowedBayIds);
+        form.BookingService = "WholeShop";
+        Assert.Null(form.Command().AllowedBayIds);
+        form.BookingService = "Regular";
+        form.AllowedBayIds = [];
+        Assert.Null(form.Command().AllowedBayIds);
+    }
+
+    [Fact]
+    public void RatesUsePhpAndServiceTypeNameRoundTrips()
     {
         var form = new ServiceEditorForm { RateAmount = 25, RateUnit = "Percentage", Summary = "Summary", ImageOrder = ["upload:1", "upload:0"] };
         Assert.Throws<ArgumentException>(() => form.Command());
@@ -26,9 +39,7 @@ public sealed class ServiceEditorTests
         Assert.Throws<ArgumentException>(() => form.Command());
         form.RateAmount = 101;
         Assert.Contains("101", form.Command().RateText);
-        form.BookingTypeName = "__new";
-        Assert.Throws<ArgumentException>(() => form.Command());
-        form.NewBookingTypeName = " Weekend promo ";
+        form.BookingTypeName = "Weekend promo";
         var command = form.Command();
         Assert.Equal("Weekend promo", command.BookingTypeName);
         Assert.Equal("Book", command.Action);

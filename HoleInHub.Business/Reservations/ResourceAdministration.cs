@@ -11,6 +11,8 @@ public sealed record ResourceDirectoryEntry(string Id, string Name, string Servi
     int MaxPlayers, int MaxTotalGuests, int? MaxNonPlayers, long Revision)
 {
     public bool HasSavedPresentation { get; init; }
+    public string[] BookingClips { get; init; } = [];
+    public string? BookingCoverClip { get; init; }
     public string Location { get; init; } = "";
     public string Description { get; init; } = "";
     public string[] Images { get; init; } = [];
@@ -19,6 +21,8 @@ public sealed record ResourceDirectoryEntry(string Id, string Name, string Servi
 public sealed record BayPresentationEdit(string Location, string Description, string[] Images, string[] ImageOrder, IReadOnlyList<byte[]> Uploads)
 {
     public string[] LegacyImages { get; init; } = [];
+    public string[]? BookingClips { get; init; }
+    public string? BookingCoverClip { get; init; }
 }
 public sealed class ResourceCapacityWarningException(string message, string acknowledgement) : Exception(message)
 {
@@ -32,7 +36,8 @@ public sealed partial class ReservationService
         {
             var bay = MapResource(x);
             return new ResourceDirectoryEntry(x.Id, x.Name, x.Service, x.Active, bay.MaxPlayers, bay.MaxTotalGuests, bay.MaxNonPlayers, x.Revision)
-            { HasSavedPresentation = bay.HasSavedPresentation, Location = bay.Location, Description = bay.Description, Images = bay.Images };
+            { HasSavedPresentation = bay.HasSavedPresentation, Location = bay.Location, Description = bay.Description, Images = bay.Images,
+                BookingClips = bay.BookingClips, BookingCoverClip = bay.BookingCoverClip };
         }).ToArray();
 
     public async Task AddBayAsync(string id, string name, string service, int? maxPlayers, int? maxTotalGuests,
@@ -90,6 +95,12 @@ public sealed partial class ReservationService
         { throw new ReservationValidationException("Reload the current bay photos and try again."); }
         try
         {
+            if (edit.BookingClips is { } clips)
+            {
+                BookingGallery.Validate(clips, edit.BookingCoverClip);
+                bay.BookingClips = clips;
+                bay.BookingCoverClip = string.IsNullOrEmpty(edit.BookingCoverClip) ? null : edit.BookingCoverClip;
+            }
             var (images, paths) = ServiceCatalog.PrepareGallery("bay:" + bay.Id, edit.Images, edit.ImageOrder, edit.Uploads);
             bay.Images = paths;
             return images;
@@ -135,6 +146,8 @@ public sealed partial class ReservationService
             ? "A private simulator bay for a focused practice session or a round with your group."
             : "An open simulator bay for solo practice or a shared round with friends."),
         Images = bay.Images ?? [],
+        BookingClips = bay.BookingClips ?? [],
+        BookingCoverClip = bay.BookingCoverClip,
         MaxPlayers = bay.MaxPlayers ?? 6,
         MaxTotalGuests = bay.MaxTotalGuests ?? (bay.Service == "VIP" ? 10 : 8),
         MaxNonPlayers = bay.MaxNonPlayers

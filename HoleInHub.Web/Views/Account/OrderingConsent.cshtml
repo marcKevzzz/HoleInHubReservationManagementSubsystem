@@ -1,0 +1,21 @@
+@model IReadOnlyDictionary<string, string?>
+@{
+    ViewData["Title"] = "Continue to Ordering";
+}
+<section class="account-page">
+    <div class="account-inner">
+        <h1>Continue to Ordering</h1>
+        <p>Allow Ordering to use your Hole In Hub account ID to sign you in and link your orders to your account.</p>
+        <form method="post" asp-action="SubmitConsent" class="auth-credentials">
+            @foreach (var parameter in Model)
+            {
+                if (parameter.Value is not null)
+                {
+                    <input type="hidden" name="@parameter.Key" value="@parameter.Value" />
+                }
+            }
+            <button class="button" name="decision" value="allow">Continue to Ordering</button>
+            <button class="button button-secondary" name="decision" value="deny">Cancel</button>
+        </form>
+    </div>
+</section>

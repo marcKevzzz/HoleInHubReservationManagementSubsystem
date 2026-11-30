@@ -39,7 +39,7 @@ window.HoleInHubEditorGallery = function (form, notify, shake) {
     if (details && typeof ResizeObserver === 'function') {
         const observer = new ResizeObserver(() => {
             if (window.innerWidth <= 760) { gallery.style.removeProperty('--service-gallery-height'); return; }
-            const optionalHeight = [...form.querySelectorAll('[data-deposit-value], [data-new-type]')].reduce((sum, element) => {
+            const optionalHeight = [...form.querySelectorAll('[data-deposit-value]')].reduce((sum, element) => {
                 if (!element || element.hidden) return sum;
                 const gap = element.parentElement ? parseFloat(getComputedStyle(element.parentElement).rowGap) || 0 : 0;
                 return sum + element.getBoundingClientRect().height + gap;

@@ -1,9 +1,10 @@
 const AuthPasswordStrength = value => {
     if (!value) return { score: 0, label: '' };
-    if (!/^[A-Za-z0-9]{8,128}$/.test(value)) return { score: 1, label: 'Does not meet the requirements' };
-    const varied = /[a-z]/.test(value) && /[A-Z]/.test(value) && /[0-9]/.test(value);
+    if (value.length < 8 || value.length > 128 || !value.trim()) return { score: 1, label: 'Does not meet the requirements' };
+    const varieties = [/[a-z]/, /[A-Z]/, /[0-9]/, /[^\p{L}\p{N}\s]/u].filter(pattern => pattern.test(value)).length;
+    const varied = varieties >= 3;
     const repeated = /^(.)\1+$/.test(value) || /^(?:password|12345678|abcdefgh)/i.test(value);
-    const score = repeated ? 1 : value.length >= 16 && varied ? 4 : value.length >= 12 ? 3 : varied ? 2 : 1;
+    const score = repeated ? 1 : varied && (value.length >= 16 || value.length >= 12 && varieties === 4) ? 4 : value.length >= 12 ? 3 : varied ? 2 : 1;
     return { score, label: ['','Weak — try a longer password','Fair','Good','Strong'][score] };
 };
 if (typeof module !== 'undefined') module.exports = AuthPasswordStrength;
@@ -16,7 +17,7 @@ if (typeof document !== 'undefined') (() => {
         return window.HoleInHubToasts?.show({ kind, title: kind === 'error' ? 'Please check your details' : 'All set', message, replaceKey: `auth-feedback:${kind}:${message}`, autoDismiss: kind !== 'error' });
     }
     function invalid(inputs, message) {
-        inputs.forEach(input => shake(input.closest('.code-entry, .staff-pin-entry, .field') ?? input));
+        inputs.forEach(input => shake(input.closest('.code-entry, .field') ?? input));
         notify(message);
     }
     window.HoleInHubAuthFeedback = { shake, invalid, notify };
@@ -38,7 +39,7 @@ if (typeof document !== 'undefined') (() => {
     }
     if (serverInvalid.length) {
         serverInvalid[0].focus({ preventScroll: true });
-        serverInvalid.forEach(input => shake(input.closest('.code-entry, .staff-pin-entry, .field') ?? input));
+        serverInvalid.forEach(input => shake(input.closest('.code-entry, .field') ?? input));
     }
 
     scope.addEventListener('invalid', event => {
@@ -57,7 +58,7 @@ if (typeof document !== 'undefined') (() => {
         password.setAttribute('aria-describedby', `${password.getAttribute('aria-describedby') ?? ''} password-guidance password-strength-label`.trim());
         function update() {
             const result = AuthPasswordStrength(password.value);
-            strength.hidden = !/^[A-Za-z0-9]{8,128}$/.test(password.value);
+            strength.hidden = password.value.length < 8 || password.value.length > 128 || !password.value.trim();
             meter.value = result.score;
             label.textContent = result.label;
         }

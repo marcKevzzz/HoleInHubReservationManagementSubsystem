@@ -12,8 +12,42 @@
         if (!toggle) continue;
         toggle.checked = false;
         const field = editor.querySelector('textarea');
+        const formatting = editor.querySelector('[data-policy-formatting]');
         const badge = editor.querySelector('[data-policy-badge]');
         const error = editor.querySelector('[data-policy-error]');
+        if (formatting) {
+            formatting.hidden = false;
+            formatting.addEventListener('click', event => {
+                const button = event.target.closest('[data-policy-format]');
+                if (!button) return;
+
+                let { selectionStart: start, selectionEnd: end, value } = field;
+                const marker = button.dataset.policyFormat === 'bold' ? '**' : '*';
+                let replacement;
+                let cursor;
+                if (button.dataset.policyFormat === 'heading') {
+                    start = start === 0 ? 0 : value.lastIndexOf('\n', start - 1) + 1;
+                    end = start;
+                    replacement = '## ';
+                    cursor = start + replacement.length;
+                    if (value.startsWith(replacement, start)) {
+                        field.focus();
+                        return;
+                    }
+                } else {
+                    const selected = value.slice(start, end);
+                    replacement = selected
+                        ? selected.replace(/\S(?:[^\n]*\S)?/g, line => marker + line + marker)
+                        : marker + marker;
+                    cursor = start + (selected ? replacement.length : marker.length);
+                }
+                field.focus();
+                if (value.length - (end - start) + replacement.length > field.maxLength) return;
+                field.setRangeText(replacement, start, end);
+                field.setSelectionRange(cursor, cursor);
+                field.dispatchEvent(new Event('input', { bubbles: true }));
+            });
+        }
         let publishedText = badge.textContent === 'Published' ? field.value.trim() : null;
         function updateBadge() {
             badge.textContent = field.value.trim() === publishedText ? 'Published' : 'Draft';

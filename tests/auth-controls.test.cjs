@@ -22,7 +22,7 @@ test('code input keeps leading zeroes, filters paste and caps at six digits',()=
 test('password strength reflects validity, repetition, length and variety',()=>{
  assert.equal(strength('').score,0);
  assert.match(strength('short').label,/requirements/);
- assert.match(strength('Password123!').label,/requirements/);
+ assert.equal(strength('GolfRound123!').score,4);
  assert.equal(strength('aaaaaaaa').score,1);
  assert.equal(strength('Abcdef12').score,2);
  assert.equal(strength('GolfRound123').score,3);

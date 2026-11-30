@@ -1,77 +1,87 @@
+using System.Security.Claims;
 using HoleInHub.Business.Accounts;
 using HoleInHub.Web.Accounts;
 using HoleInHub.Web.ViewModels;
-using HoleInHubReservationManagementSubsystem.ViewModels;
-using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.RateLimiting;
 
 namespace HoleInHubReservationManagementSubsystem.Controllers;
 
 [Authorize(Policy = StaffAuthorization.Workspace), AutoValidateAntiforgeryToken]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed class StaffProfileController(UserManager<AccountUser> users, SignInManager<AccountUser> signIn, StaffPinAccess access) : Controller
+public sealed class StaffProfileController(UserManager<AccountUser> users, StaffPinAccess access, AccountService accounts) : Controller
 {
     [HttpGet("/staff/profile")]
-    public async Task<IActionResult> Index(CancellationToken ct)
+    public async Task<IActionResult> Index(CancellationToken ct, bool edit = false)
     {
-        ct.ThrowIfCancellationRequested();
         var user = await users.GetUserAsync(User);
-        return user is null ? Challenge(StaffPinAccess.Scheme) : View(await ModelAsync(user));
+        if (user is null) { return Challenge(StaffPinAccess.Scheme); }
+        ViewData["ProfileEditing"] = edit;
+        return await RenderAsync(user, new AccountProfileModel
+        {
+            FirstName = user.FirstName, LastName = user.LastName, Phone = ContactRules.PhoneDigits(user.Phone),
+            Address = user.Address, Birthdate = user.Birthdate
+        }, ct);
     }
 
     [HttpPost("/staff/profile")]
-    public async Task<IActionResult> Save(AccountContactModel model, CancellationToken ct)
+    public async Task<IActionResult> Save(AccountProfileModel model, CancellationToken ct)
     {
-        ct.ThrowIfCancellationRequested();
         var user = await users.GetUserAsync(User);
         if (user is null) { return Challenge(StaffPinAccess.Scheme); }
-        if (!ModelState.IsValid) { return View("Index", await ModelAsync(user, model)); }
+        if (!string.IsNullOrEmpty(model.PhoneCountry) && !ContactRules.IsCountryPhone(model.PhoneCountry, model.Phone))
+        {
+            ModelState.AddModelError(nameof(model.Phone), "Check the contact number's length and selected country code.");
+        }
+        if (!ModelState.IsValid) { return await RenderAsync(user, model, ct); }
         user.FirstName = model.FirstName.Trim();
         user.LastName = model.LastName.Trim();
         user.Phone = ContactRules.PhoneDigits(model.Phone);
+        user.Birthdate = model.Birthdate;
+        user.Address = string.IsNullOrWhiteSpace(model.Address) ? null : model.Address.Trim();
         if (!(await users.UpdateAsync(user)).Succeeded)
         {
             ModelState.AddModelError("", "Your profile could not be saved. Reload the page and try again.");
-            return View("Index", await ModelAsync(user, model));
+            return await RenderAsync(user, model, ct);
         }
-        new ToastNotice("success", "Profile updated", "Your details have been saved.").Store(TempData);
+        TempData["ProfileSaved"] = "Your profile has been updated.";
         return RedirectToAction(nameof(Index));
     }
 
-    [HttpPost("/staff/profile/password"), EnableRateLimiting("accounts")]
-    public async Task<IActionResult> Password(StaffPasswordModel model, CancellationToken ct)
+    [HttpGet("/staff/profile/photo")]
+    [HttpGet("/staff/profile/photos/{accountId}", Name = "staff-account-avatar")]
+    public async Task<IActionResult> Photo([FromRoute] string? accountId, CancellationToken ct)
     {
-        ct.ThrowIfCancellationRequested();
-        var user = await users.GetUserAsync(User);
-        if (user is null) { return Challenge(StaffPinAccess.Scheme); }
-        if (!ModelState.IsValid) { return View("Index", await ModelAsync(user)); }
-        if (!(await signIn.CheckPasswordSignInAsync(user, model.CurrentPassword, lockoutOnFailure: true)).Succeeded)
-        {
-            ModelState.AddModelError(nameof(model.CurrentPassword), "Unable to verify your current password. Try again later if your account is locked.");
-            return View("Index", await ModelAsync(user));
-        }
-        var result = await users.ChangePasswordAsync(user, model.CurrentPassword, model.Password);
-        if (!result.Succeeded)
-        {
-            ModelState.AddModelError(nameof(model.Password), "Your password could not be changed. Reload the page and try again.");
-            return View("Index", await ModelAsync(user));
-        }
-        await HttpContext.SignOutAsync(StaffPinAccess.Scheme);
-        await signIn.SignOutAsync();
-        var admin = user.Roles.Contains(StaffRoles.Admin);
-        new ToastNotice("success", "Password changed", admin ? "Sign in with your new password." : "Set a new PIN with your updated password to reopen your workspace.").Store(TempData);
-        return RedirectToAction(admin ? "SignIn" : "Setup", admin ? "Account" : "StaffAccess");
+        accountId ??= User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrEmpty(accountId) || accountId.Length > 100) { return NotFound(); }
+        var image = await accounts.ReadProfilePhotoAsync(accountId, ct);
+        if (image is not { } photo) { return NotFound(); }
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        return File(photo.Bytes, photo.ContentType);
     }
 
-    private async Task<StaffProfileModel> ModelAsync(AccountUser user, AccountContactModel? contact = null) => new()
+    [HttpPost("/staff/profile/photo")]
+    [RequestSizeLimit(ProfilePhotoUpload.RequestBytes), RequestFormLimits(MultipartBodyLengthLimit = ProfilePhotoUpload.RequestBytes)]
+    public async Task<IActionResult> SavePhoto([FromForm] IFormFile? photo, CancellationToken ct)
     {
-        Contact = contact ?? new() { FirstName = user.FirstName, LastName = user.LastName, Phone = ContactRules.PhoneDigits(user.Phone) },
-        Email = user.Email,
-        Role = user.Roles.Contains(StaffRoles.Admin) ? "Admin" : user.Roles.Contains(StaffRoles.Manager) ? "Manager" : "Staff",
-        HasPassword = await users.HasPasswordAsync(user),
-        CanSetPin = access.Enabled && !access.IsPresentation && StaffPinAccess.GetPinRoles(user).Any()
-    };
+        var accountId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (accountId is null) { return Challenge(StaffPinAccess.Scheme); }
+        try
+        {
+            await ProfilePhotoUpload.SaveAsync(accounts, accountId, ModelState.IsValid ? photo : null, ct);
+            TempData["ProfileSaved"] = "Your profile photo has been updated.";
+        }
+        catch (ArgumentException error) { TempData["ProfilePhotoError"] = error.Message; }
+        return RedirectToAction(nameof(Index));
+    }
+
+    private async Task<IActionResult> RenderAsync(AccountUser user, AccountProfileModel model, CancellationToken ct)
+    {
+        ViewData["Email"] = user.Email;
+        ViewData["ProfileRole"] = StaffRoles.Workspace.FirstOrDefault(role => user.Roles.Contains(role));
+        ViewData["HasProfilePhoto"] = await accounts.HasProfilePhotoAsync(user.Id, ct);
+        ViewData["CanSetPin"] = access.Enabled && !access.IsPresentation && StaffPinAccess.GetPinRoles(user).Any();
+        return View("Index", model);
+    }
 }

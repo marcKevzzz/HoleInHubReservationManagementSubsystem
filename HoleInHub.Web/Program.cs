@@ -2,6 +2,7 @@ using System.Globalization;
 using HoleInHub.Business.Extensions;
 using HoleInHub.Business.Services;
 using HoleInHub.Web.Accounts;
+using HoleInHub.Web.Integrations;
 using Microsoft.AspNetCore.Localization;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -15,6 +16,11 @@ builder.Services.AddHoleInHubBusiness(builder.Configuration);
 
 // Add services to the container.
 builder.Services.AddScoped<HoleInHub.Business.Services.IntegrationAccess>();
+builder.Services.AddHttpClient<HoleInHub.Business.Reservations.IPosCheckoutClient, PosCheckoutClient>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(5);
+    client.MaxResponseContentBufferSize = 64 * 1024;
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
 builder.Services.AddControllersWithViews(options => { options.Filters.Add<HoleInHubReservationManagementSubsystem.Filters.ServiceUnavailableFilter>(); options.Filters.Add<HoleInHubReservationManagementSubsystem.Filters.CustomerLanguageFilter>(); });
 builder.Services.AddLocalization();
 builder.Services.Configure<RequestLocalizationOptions>(options =>
@@ -28,6 +34,7 @@ builder.Services.Configure<RequestLocalizationOptions>(options =>
 });
 builder.Services.AddHealthChecks();
 builder.Services.AddCustomerAccounts(builder.Configuration, builder.Environment);
+builder.Services.AddOrderingSignIn(builder.Configuration);
 if (builder.Environment.IsEnvironment("Testing") && builder.Configuration.GetValue<bool>("BrowserTests:ShortSessions"))
 {
     builder.Services.PostConfigureAll<Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationOptions>(options =>

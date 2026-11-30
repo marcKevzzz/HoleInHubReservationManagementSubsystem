@@ -34,6 +34,8 @@
    data-search-day="@(searchMatch ? bookingDay.ToString("yyyy-MM-dd") : null)" data-guest="@name" data-party="@party" data-reference="@entry.Reference" data-interval="@time"
    data-state="@status" data-service="@service" data-location="@Model.Location" data-booked-bays="@entry.Location"
    data-move-booking="@(canDrag ? Url.Action("Move", new { id = entry.ReservationId }) : null)" data-move-restriction="@moveRestriction"
+   data-move-bays="@(entry.AllowedBayIds is null ? null : System.Text.Json.JsonSerializer.Serialize(entry.AllowedBayIds))"
+   data-booking-rule="@entry.Service"
    draggable="@(Model.Style is not null ? "false" : null)"
    data-bay-count="@entry.BayCount" data-revision="@entry.Revision" data-start-minute="@entry.Start.TimeOfDay.TotalMinutes" data-duration="@((entry.End - entry.Start).TotalMinutes)"
    asp-action="Details" asp-route-id="@entry.ReservationId" asp-route-date="@bookingDay.ToString("yyyy-MM-dd")">

@@ -19,6 +19,19 @@ if (typeof document !== 'undefined') (() => {
             if (feedback) feedback.textContent = '';
             render();
         });
+        input.addEventListener('paste', event => {
+            const text = event.clipboardData?.getData('text');
+            if (!text) return;
+            event.preventDefault();
+            const digits = CodeInput(text);
+            if (!digits) return;
+            if (digits.length === 6) input.value = digits;
+            else {
+                const remaining = 6 - (input.value.length - (input.selectionEnd - input.selectionStart));
+                input.setRangeText(digits.slice(0, remaining), input.selectionStart, input.selectionEnd, 'end');
+            }
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+        });
         // One real input preserves paste, autofill, arrow keys, selection and screen reader semantics.
         entry.dataset.enhanced = '';
         slots.hidden = false;

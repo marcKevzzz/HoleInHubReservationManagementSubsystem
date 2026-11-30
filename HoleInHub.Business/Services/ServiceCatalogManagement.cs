@@ -14,6 +14,10 @@ public sealed record ServiceEdit(string Id, long Revision, string CommandId, boo
     string RateText, string Details, string BookingService, string Action, string ActionLabel, int Order, bool Active,
     string DepositType, decimal DepositValue, string[] Images)
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string[]? BookingClips { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? BookingCoverClip { get; init; }
     public string[]? CoachIds { get; init; }
     public bool JuniorOnly { get; set; }
     public DateOnly? SeasonStart { get; set; }
@@ -21,6 +25,8 @@ public sealed record ServiceEdit(string Id, long Revision, string CommandId, boo
     public int? MaxPax { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public bool? CustomerSelectsBays { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string[]? AllowedBayIds { get; init; }
     public ServicePricing? Pricing { get; init; }
     public string BookingTypeName { get; init; } = "";
     public string[] ImageOrder { get; init; } = [];
@@ -56,11 +62,30 @@ public sealed partial class ServiceCatalog
         Guid.NewGuid().ToString("N"), false, record.Title, record.Summary, record.RateText, record.Details,
         record.BookingService, record.Action, record.ActionLabel, record.Order, record.Active,
         record.DepositType, record.DepositValue, ImagePaths(record))
-    { CoachIds = record.CoachIds, JuniorOnly = record.JuniorOnly, SeasonStart = record.SeasonStart, SeasonEnd = record.SeasonEnd, MaxPax = record.MaxPax, CustomerSelectsBays = record.CustomerSelectsBays, Pricing = record.Pricing, BookingTypeName = record.BookingTypeName, AvailabilityRules = record.AvailabilityRules };
+    { CoachIds = record.CoachIds, JuniorOnly = record.JuniorOnly, SeasonStart = record.SeasonStart, SeasonEnd = record.SeasonEnd, MaxPax = record.MaxPax, CustomerSelectsBays = record.CustomerSelectsBays, AllowedBayIds = record.AllowedBayIds, Pricing = record.Pricing, BookingTypeName = record.BookingTypeName, AvailabilityRules = record.AvailabilityRules, BookingClips = record.BookingClips, BookingCoverClip = record.BookingCoverClip };
     public async Task<IReadOnlyList<ServiceEdit>> GetAllAsync(CancellationToken ct) =>
         (await persistence.GetAllAsync(ct)).Select(Edit).ToArray();
     public async Task<ServiceEdit?> GetAsync(string id, CancellationToken ct) =>
         await persistence.GetAsync(id, ct) is { } record ? Edit(record) : null;
+
+    public Task<string[]> GetTypeNamesAsync(CancellationToken ct) => persistence.GetTypeNamesAsync(ct);
+
+    public Task RemoveTypeAsync(string? name, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(name) || name.Length > 80)
+        { throw new ArgumentException("Choose a saved service type."); }
+        return persistence.RemoveTypeAsync(name, ct);
+    }
+
+    public Task SaveTypeAsync(string? currentName, string? name, string actor, CancellationToken ct)
+    {
+        var trimmed = name?.Trim();
+        if (string.IsNullOrEmpty(trimmed) || trimmed.Length > 80 || trimmed.Any(char.IsControl))
+        { throw new ArgumentException("Enter a service type name of up to 80 characters."); }
+        if (string.IsNullOrWhiteSpace(actor))
+        { throw new ArgumentException("Sign in again before saving."); }
+        return persistence.SaveTypeAsync(string.IsNullOrEmpty(currentName) ? null : currentName, trimmed, actor, ct);
+    }
     public async Task<ServiceMedia?> ImageAsync(string id, CancellationToken ct)
     {
         if (!Guid.TryParseExact(id, "N", out _))
@@ -73,6 +98,10 @@ public sealed partial class ServiceCatalog
     }
     public static void Validate(ServiceEdit edit)
     {
+        if (edit.AllowedBayIds is { } bays && (edit.BookingService == "WholeShop" || bays.Length is < 1 or > 100
+            || bays.Any(string.IsNullOrWhiteSpace) || bays.Distinct(StringComparer.Ordinal).Count() != bays.Length))
+        { throw new ArgumentException("Choose distinct bays for this service type."); }
+
         if (edit.CoachIds is { } coaches && (coaches.Length > 100 || coaches.Any(string.IsNullOrWhiteSpace)
             || coaches.Distinct(StringComparer.Ordinal).Count() != coaches.Length
             || coaches.Length > 0 && edit.BookingService is not ("PhilippineCoach" or "KpgaPro" or "KpgaGroup")))
@@ -196,6 +225,7 @@ public sealed partial class ServiceCatalog
         }
 
         var (images, paths) = PrepareGallery(edit.Id, edit.Images, edit.ImageOrder, uploads);
+        if (edit.BookingClips is { } clips) { BookingGallery.Validate(clips, edit.BookingCoverClip); }
         var commandHash = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { edit = edit with { ImpactAcknowledgement = null }, paths, actor })));
         var record = new ServiceCatalogRecord
         {
@@ -209,6 +239,7 @@ public sealed partial class ServiceCatalog
             BookingService = edit.BookingService,
             CoachIds = edit.CoachIds,
             CustomerSelectsBays = edit.BookingService == "WholeShop" ? null : edit.CustomerSelectsBays,
+            AllowedBayIds = edit.AllowedBayIds,
             JuniorOnly = edit.BookingService == "KpgaGroup" && edit.JuniorOnly,
             SeasonStart = edit.SeasonStart,
             SeasonEnd = edit.SeasonEnd,
@@ -220,6 +251,9 @@ public sealed partial class ServiceCatalog
             Active = edit.Active,
             Images = paths,
             ImagePath = paths[0],
+            BookingClips = edit.BookingClips ?? prior?.BookingClips,
+            BookingCoverClip = edit.BookingClips is null ? prior?.BookingCoverClip
+                : string.IsNullOrEmpty(edit.BookingCoverClip) ? null : edit.BookingCoverClip,
             DepositType = edit.DepositType,
             DepositValue = edit.DepositType == "None" ? 0 : edit.DepositValue,
             CommandId = edit.CommandId,
@@ -236,7 +270,8 @@ public sealed partial class ServiceCatalog
                 var duration = (int)(booking.EndUtc - booking.StartUtc).TotalMinutes;
                 try
                 {
-                    if (record.BookingService != booking.Service || record.MaxPax is int max && booking.Attendees > max)
+                    if (record.BookingService != booking.Service || record.MaxPax is int max && booking.Attendees > max
+                        || record.AllowedBayIds is { } allowed && booking.ResourceIds.Any(id => !allowed.Contains(id)))
                     { affected.Add(booking.Reference); continue; }
                     if (booking.ClassSessionId is not null || booking.PackageId is not null) { continue; }
                     Reservations.ReservationService.PreviewServiceInterval(record, DateOnly.FromDateTime(local), TimeOnly.FromDateTime(local), duration, booking.Service);

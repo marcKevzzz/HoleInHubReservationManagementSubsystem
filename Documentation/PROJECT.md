@@ -20,7 +20,7 @@ Multi-bay group appointments and consolidated POS billing are distinct: sequenti
 
 | Topic | Revised requirement |
 | --- | --- |
-| Resources | Five regular bays (Bay 1–5) and two VIP bays (VIP 1–2); coaching uses regular bays; whole-shop rentals allocate every active bay |
+| Resources | Five regular bays (Bay 1–5) and two VIP bays (VIP 1–2). Coaching uses regular bays by default. Managers and admins can explicitly include Regular or VIP bays on individual services. Whole-shop rentals allocate their full bay set. |
 | Public access | Browse services and availability without signing in |
 | Online submission | Guest submits details, verifies an email code, then receives a Pending request receipt; verified accounts skip codes. No account required; unverified drafts hold no capacity |
 | Staff-assisted booking | Authorized staff may book for walk-in, phone, or messaging customers without requiring customer accounts |

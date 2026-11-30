@@ -33,12 +33,13 @@ public sealed partial class ReservationService(ReservationPersistence persistenc
         var bays = (await GetCatalogAsync(ct)).Where(bay => SeasonalRental.Includes(entryId, bay.Service)).ToArray();
         return entryId == SeasonalRental.Vip && bays.Length != 2 ? [] : bays;
     }
-    public async Task<Dictionary<int, string[]>> GetBayDayAsync(DateOnly date, string service, CancellationToken ct)
+    public async Task<Dictionary<int, string[]>> GetBayDayAsync(DateOnly date, string service, CancellationToken ct, string? serviceEntryId = null)
     {
+        var entry = await ResolveBookingServiceAsync(service, serviceEntryId, ct);
         var midnight = DashboardMetrics.Utc(date);
         var now = (clock ?? TimeProvider.System).GetUtcNow().UtcDateTime;
         var occupancy = await persistence.ReadBayOccupancyAsync(midnight, midnight.AddDays(1), now, ct);
-        var ids = (await GetCatalogAsync(ct)).Where(bay => bay.Service == service).Select(bay => bay.Id).ToArray();
+        var ids = (await GetServiceBaysAsync(service, entry, ct)).Select(bay => bay.Id).ToArray();
         var slots = new Dictionary<int, string[]>();
         for (var minute = ReservationRules.OpeningHour(date.DayOfWeek) * 60; minute < 1440; minute += 30)
         {
@@ -52,17 +53,22 @@ public sealed partial class ReservationService(ReservationPersistence persistenc
     public async Task<IReadOnlyList<AvailabilityDto>> GetAvailabilityAsync(DateOnly date, TimeOnly startTime, int durationMinutes,
         string service, CancellationToken ct, string? serviceEntryId = null)
     {
-        var (start, end) = await PreviewBookingIntervalAsync(date, startTime, durationMinutes, service, ct, serviceEntryId);
+        var entry = await ResolveBookingServiceAsync(service, serviceEntryId, ct);
+        var (start, end) = PreviewServiceInterval(entry, date, startTime, durationMinutes, service);
         var now = (clock ?? TimeProvider.System).GetUtcNow();
         BookingRules.ValidateLeadTime(service, start, now);
         await ProcessPendingAsync(ct);
         var occupied = await persistence.OccupiedAsync(start, end, ct, now.UtcDateTime);
         var coachAvailable = !RequiresCoach(service) || (await persistence.AvailableCoachesAsync(start, end, now.UtcDateTime, ct, serviceEntryId: serviceEntryId ?? service)).Count > 0;
         var bays = service == "WholeShop" ? await GetRentalBaysAsync(serviceEntryId, ct)
-            : (await GetCatalogAsync(ct)).Where(bay => bay.Service == BookingRules.ResourceService(service));
+            : await GetServiceBaysAsync(service, entry, ct);
         return bays
             .Select(bay => new AvailabilityDto(bay, coachAvailable && !occupied.Contains(bay.Id))).ToArray();
     }
+
+    private async Task<ResourceDto[]> GetServiceBaysAsync(string service, ServiceCatalogRecord? entry, CancellationToken ct) =>
+        (await GetCatalogAsync(ct)).Where(bay => entry?.AllowedBayIds?.Contains(bay.Id)
+            ?? bay.Service == BookingRules.ResourceService(service)).ToArray();
     public Task<ReservationDto> SubmitAsync(SubmitReservationRequest request, string accountId, string verifiedEmail, CancellationToken ct, string? guestSessionHash = null, string? accessTokenHash = null, bool demoAllowed = false, string? encryptedReceipt = null) =>
         SubmitCoreAsync(request, accountId, verifiedEmail, ct, guestSessionHash, accessTokenHash, demoAllowed, encryptedReceipt, null, null, "Customer");
 
@@ -144,7 +150,7 @@ public sealed partial class ReservationService(ReservationPersistence persistenc
             LastName = request.LastName.Trim(),
             Phone = HoleInHub.Business.Accounts.ContactRules.PhoneDigits(request.Phone),
             Attendees = request.Attendees,
-            ContactAge = request.ContactAge,
+            ContactBirthdate = request.ContactBirthdate,
             ContactAddress = request.ContactAddress?.Trim(),
             NonPlayerGuests = request.NonPlayerGuests,
             Notes = request.Notes?.Trim() ?? "",
@@ -157,8 +163,8 @@ public sealed partial class ReservationService(ReservationPersistence persistenc
         try
         {
             var saved = await persistence.InsertAsync(record, ct, encryptedReceipt, customerProfileId, validateCapacity: ValidateStoredCapacity,
-                requireCoach: RequiresCoach(request.Service), automaticBay: automaticBay ? bay => bay.Service == BookingRules.ResourceService(request.Service)
-                    && MapResource(bay).MaxTotalGuests >= request.Attendees : null);
+                requireCoach: RequiresCoach(request.Service), automaticBay: automaticBay
+                    ? bay => MapResource(bay).MaxTotalGuests >= request.Attendees : null);
             if (saved.SubmissionHash != hash) { throw new ReservationValidationException("This submission key was already used for another request."); }
             return Map(saved);
         }
@@ -217,7 +223,8 @@ public sealed partial class ReservationService(ReservationPersistence persistenc
         {
             throw new ReservationValidationException(HoleInHub.Business.Accounts.ContactRules.PhoneError);
         }
-        if (request.ContactAge is < 0 or > 120) { throw new ReservationValidationException("Enter an age between 0 and 120.", nameof(request.ContactAge)); }
+        if (Accounts.ContactRules.BirthdateError(request.ContactBirthdate, clock ?? TimeProvider.System, adultRequired: true) is string birthdateError)
+        { throw new ReservationValidationException(birthdateError, nameof(request.ContactBirthdate)); }
         if (request.ContactAddress?.Length > 250) { throw new ReservationValidationException("Use up to 250 characters for your address.", nameof(request.ContactAddress)); }
         if (!request.PrivacyAccepted || request.Notes?.Length > 1000 || request.ResourceIds == null || request.ResourceIds.Length > 8 || request.ResourceIds.Distinct().Count() != request.ResourceIds.Length || request.ResourceIds.Any(string.IsNullOrWhiteSpace) || request.Participants == null || string.IsNullOrWhiteSpace(request.IdempotencyKey) || request.IdempotencyKey.Length > 100)
         {
@@ -442,6 +449,7 @@ public sealed partial class ReservationService(ReservationPersistence persistenc
         RentalTotal = x.RentalTotal,
         DepositAmount = x.DepositAmount,
         CoachId = x.CoachId,
+        ContactBirthdate = x.ContactBirthdate,
         ContactAge = x.ContactAge,
         ContactAddress = x.ContactAddress,
         CoachName = x.CoachName,

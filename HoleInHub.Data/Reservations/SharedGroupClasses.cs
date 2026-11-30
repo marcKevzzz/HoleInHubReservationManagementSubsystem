@@ -121,12 +121,13 @@ public sealed partial class ReservationPersistence
         }
         var offering = await context.Database.GetCollection<HoleInHub.Data.Services.ServiceCatalogRecord>("service_catalog")
             .Find(s, x => x.Id == occurrence.ServiceEntryId && x.BookingService == "KpgaGroup" && x.Active && !x.Deleted).FirstOrDefaultAsync(token);
-        var bays = await Resources.Find(s, Builders<ResourceRecord>.Filter.In(x => x.Id, occurrence.ResourceIds) & Builders<ResourceRecord>.Filter.Where(x => x.Active && x.Service == "Regular")).ToListAsync(token);
+        var bays = await Resources.Find(s, Builders<ResourceRecord>.Filter.In(x => x.Id, occurrence.ResourceIds) & Builders<ResourceRecord>.Filter.Where(x => x.Active)).ToListAsync(token);
         if (offering is null || occurrence.StartUtc <= now || occurrence.EndUtc <= occurrence.StartUtc || occurrence.State != "Open" ||
             (editing == null && occurrence.HeldSeats != 0) || occurrence.PricePerLearner < 0 || occurrence.Capacity is < 1 or > 10 ||
             bays.Count != occurrence.ResourceIds.Length ||
-            occurrence.Capacity > bays.Sum(x => Math.Min(x.MaxPlayers ?? 6, x.MaxTotalGuests ?? 8)))
-        { throw new AllocationConflictException("Check the class offering, time, price, active bays and learner capacity."); }
+            bays.Any(bay => !(offering.AllowedBayIds?.Contains(bay.Id) ?? bay.Service == "Regular")) ||
+            occurrence.Capacity > bays.Sum(x => Math.Min(x.MaxPlayers ?? 6, x.MaxTotalGuests ?? (x.Service == "VIP" ? 10 : 8))))
+        { throw new AllocationConflictException("Check the class offering, time, price, bookable bays and learner capacity."); }
         if (await HasAllocationConflictAsync(allocation, s, token, now))
         { throw new AllocationConflictException("A booking, block or class already holds these bays."); }
         if (offering.CoachIds is not null || occurrence.CoachId is not null)

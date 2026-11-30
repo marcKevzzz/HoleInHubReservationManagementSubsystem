@@ -69,6 +69,8 @@ The primary check must return `true`. Migrations create the database, collection
 
 ### Configuration scope and secrets
 
+Booking gallery clip assignments and poster selections are saved with each bay or service. Run migration `034_BookingMedia` through the Migrator before switching to the new booking gallery. It imports the shipped bay clips and keeps existing primary photos. If a deployment overrides `BookingMedia` video or cover settings, compare those assignments with the venue clip library and reconcile them in the service and bay editors before switching customer traffic. A saved empty clip list stays empty. Legacy bay photo settings still supply photos until that bay's presentation is saved.
+
 Both Web and Migrator currently read environment variables. A `.env` file is ignored by Git but is not automatically loaded by either application. Web has a project `UserSecretsId` and loads its local secrets in Development; Migrator uses an explicit configuration builder without a user-secrets provider.
 
 | Method | Scope | Current support |

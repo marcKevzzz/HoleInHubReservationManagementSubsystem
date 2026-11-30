@@ -2,7 +2,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const vm=require('node:vm');
 const fs=require('node:fs');
-function setup({savedScroll=null,signedIn=false}={}){
+function setup({savedScroll=null,signedIn=false,reduceMotion=true}={}){
     let document;
     function element(){return {attributes:{},events:{},style:{removeProperty(){}},querySelector(){return null;},querySelectorAll(){return [];},setAttribute(name,value){this.attributes[name]=value;},getAttribute(name){return this.attributes[name];},removeAttribute(name){delete this.attributes[name];},toggleAttribute(name,value){if(value)this.attributes[name]='';else delete this.attributes[name];},addEventListener(name,fn){this.events[name]=fn;},getClientRects(){return [{}];},closest(){return null;},focus(){document.activeElement=this;},contains(){return false;}};}
     const root=element(),toggle=element(),rail=element(),drawer=element(),main=element(),backdrop=element(),tooltip=element(),status=element(),skeleton=element(),first=element(),last=element();
@@ -27,16 +27,17 @@ function setup({savedScroll=null,signedIn=false}={}){
         constructor(update){ updateScrollbar=update; }
         observe(){}
     }
-    rail.querySelectorAll=selector=>selector==='[data-request-count]'?[]:[first,toggle,last];
+    rail.querySelectorAll=selector=>['[data-request-count]', '.staff-review-nav'].includes(selector)?[]:[first,toggle,last];
     const content=element();content.inert=false;main.children=[skeleton,content];
+    skeleton.hidden=true;
     skeleton.replaceChildren=()=>{};
     const template={content:{cloneNode(){return {};}}};
     main.querySelector=selector=>selector.includes('template')?template:skeleton;
     const timers=new Map(),windowEvents={},scrolls=[];let timerId=0;
     document={documentElement:root,querySelector:selector=>({'.staff-rail-toggle':toggle,'.staff-rail':rail,'[data-staff-nav-backdrop]':backdrop,'[data-staff-tooltip]':tooltip,'[data-staff-nav-status]':status})[selector],getElementById:id=>({'main-content':main,'staff-rail-content':drawer})[id]??null,events:{},addEventListener(name,fn){this.events[name]=fn;}};
-    const media={matches:true,events:{},addEventListener(name,fn){this.events[name]=fn;}},reduced={matches:true,addEventListener(){}};
+    const media={matches:true,events:{},addEventListener(name,fn){this.events[name]=fn;}},reduced={matches:reduceMotion,addEventListener(){}};
     const writes=[];
-    vm.runInNewContext(fs.readFileSync(require.resolve('../HoleInHub.Web/wwwroot/js/staff-sidebar.js'),'utf8'),{document,window:{matchMedia:query=>query.includes('reduced')?reduced:media,addEventListener:(name,fn)=>windowEvents[name]=fn,scrollTo:value=>scrolls.push(value),location:{origin:'http://localhost',href:'http://localhost/staff/dashboard'}},sessionStorage:{getItem:key=>key.endsWith('-scroll')?savedScroll:null,removeItem:key=>writes.push([key,null]),setItem:(...args)=>writes.push(args)},clearTimeout:id=>timers.delete(id),setTimeout:(fn,delay)=>{const id=++timerId;timers.set(id,{fn,delay});return id;},URL,ResizeObserver});
+    vm.runInNewContext(fs.readFileSync(require.resolve('../HoleInHub.Web/wwwroot/js/staff-sidebar.js'),'utf8'),{document,window:{matchMedia:query=>query.includes('reduced')?reduced:media,addEventListener:(name,fn)=>windowEvents[name]=fn,removeEventListener:(name)=>delete windowEvents[name],scrollTo:value=>scrolls.push(value),location:{origin:'http://localhost',href:'http://localhost/staff/dashboard'}},sessionStorage:{getItem:key=>key.endsWith('-scroll')?savedScroll:null,removeItem:key=>writes.push([key,null]),setItem:(...args)=>writes.push(args)},clearTimeout:id=>timers.delete(id),setTimeout:(fn,delay)=>{const id=++timerId;timers.set(id,{fn,delay});return id;},URL,ResizeObserver});
     return {root,toggle,rail,drawer,main,backdrop,first,last,media,writes,document,scrollbar,updateScrollbar,skeleton,content,windowEvents,scrolls,tick:delay=>{for(const [id,timer] of timers)if(timer.delay===delay){timers.delete(id);timer.fn();}}};
 }
 test('phone navigation opens over content, closes by backdrop, and preserves desktop preference',()=>{
@@ -77,9 +78,37 @@ test('navigation keeps the page still while placing its skeleton in view and res
  const ui=setup(),link={href:'http://localhost/staff/settings',dataset:{navLayout:'settings'},getAttribute:()=> 'Settings'};
  ui.document.events.click({target:{closest:()=>link}});ui.tick(160);
  assert.equal(ui.skeleton.hidden,false);assert.equal(ui.content.inert,true);assert.equal(ui.scrolls.length,0);assert.equal(ui.skeleton.style.top,'500px');
+ assert.equal(ui.root.attributes['data-staff-nav-loading'],'');
+ let blocked=0;
+ const scroll={preventDefault(){blocked++;}};
+ ui.windowEvents.wheel(scroll);ui.windowEvents.touchmove(scroll);
+ ui.windowEvents.keydown({...scroll,key:'PageDown'});
+ assert.equal(blocked,3);
  ui.tick(15000);assert.equal(ui.skeleton.hidden,true);assert.equal(ui.content.inert,false);
+ assert.equal(ui.windowEvents.wheel,undefined);
+ assert.equal(ui.windowEvents.touchmove,undefined);
+ assert.equal(blocked,3);
+ assert.equal(ui.root.attributes['data-staff-nav-loading'],undefined);
  ui.document.events.click({target:{closest:()=>link}});ui.tick(160);ui.windowEvents.pageshow({persisted:true});
  assert.equal(ui.skeleton.hidden,true);assert.equal(ui.content.inert,false);
+ assert.equal(ui.root.attributes['data-staff-nav-loading'],undefined);
+});
+
+test('crossfades only when a skeleton was displayed and motion is allowed',()=>{
+    const link={href:'http://localhost/admin/settings',dataset:{navLayout:'settings'},getAttribute:()=> 'Settings'};
+    const normal=setup({reduceMotion:false}), reduced=setup();
+    let skips=0;
+    const swap={viewTransition:{skipTransition(){skips++;}}};
+    normal.windowEvents.pageswap(swap);
+    assert.equal(skips,1);
+    for(const ui of [normal,reduced]){
+        ui.document.events.click({target:{closest:()=>link}});
+        ui.tick(160);
+        ui.windowEvents.pageswap(swap);
+    }
+    assert.equal(skips,2);
+    normal.windowEvents.pagehide();
+    assert.equal(normal.root.attributes['data-staff-nav-loading'],undefined);
 });
 
 test('sidebar position survives navigation and reload, and resets only after sign-in',()=>{

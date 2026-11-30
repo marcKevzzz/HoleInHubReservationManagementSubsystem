@@ -111,8 +111,12 @@ public sealed partial class ReservationPersistence
                 if (vipUpgrade && (directMove is null || booking.Service != "Regular" || booking.ResourceIds.Length != 1))
                 { throw new AllocationConflictException("Only a confirmed single-bay Regular move can upgrade to VIP."); }
                 var destinationService = vipUpgrade ? "VIP" : booking.Service;
-                var bayType = destinationService is "PhilippineCoach" or "KpgaPro" ? "Regular" : destinationService;
-                var catalog = await Resources.Find(s, x => x.Active && x.Service == bayType).ToListAsync(token);
+                booking.Service = destinationService;
+                if (vipUpgrade) { booking.ServiceEntryId = null; }
+                var service = await ReadAllocationServiceAsync(s, booking, token);
+                var bayType = destinationService == "VIP" ? "VIP" : "Regular";
+                var catalog = (await Resources.Find(s, x => x.Active).ToListAsync(token))
+                    .Where(bay => service?.AllowedBayIds?.Contains(bay.Id) ?? bay.Service == bayType).ToArray();
                 if (resources.Length != booking.ResourceIds.Length || resources.Distinct().Count() != resources.Length
                     || resources.Any(resource => !catalog.Any(bay => bay.Id == resource)))
                 {
@@ -127,15 +131,9 @@ public sealed partial class ReservationPersistence
                     await guards.UpdateOneAsync(s, new BsonDocument("_id", key), new BsonDocument("$inc", new BsonDocument("version", 1)),
                         new UpdateOptions { IsUpsert = true }, token);
                 }
-                booking.Service = destinationService;
-                if (vipUpgrade) { booking.ServiceEntryId = null; }
                 booking.StartUtc = proposal.StartUtc;
                 booking.EndUtc = proposal.EndUtc;
-                if (validateSession is not null)
-                {
-                    var service = await ReadAllocationServiceAsync(s, booking, token);
-                    validateSession(booking, service);
-                }
+                validateSession?.Invoke(booking, service);
                 if (booking.Service is "PhilippineCoach" or "KpgaPro") { await ClaimCoachAsync(s, booking, booking.CoachId, now, token); }
                 booking.ResourceIds = resources;
                 var selected = catalog.Where(bay => resources.Contains(bay.Id)).ToArray();

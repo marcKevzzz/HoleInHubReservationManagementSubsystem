@@ -14,7 +14,7 @@ public sealed class SubmitReservationRequest
     public string Phone { get; set; } = "";
     public int Attendees { get; set; } = 1;
     public string? JuniorRelationship { get; set; }
-    public int? ContactAge { get; set; }
+    public DateOnly? ContactBirthdate { get; set; }
     public string? ContactAddress { get; set; }
     public int? NonPlayerGuests { get; set; }
     public string? Notes { get; set; }
@@ -33,6 +33,8 @@ public sealed class SubmitReservationRequest
 }
 public sealed record ResourceDto(string Id, string Name, string Service)
 {
+    public string[] BookingClips { get; init; } = [];
+    public string? BookingCoverClip { get; init; }
     public bool HasSavedPresentation { get; init; }
     public string Location { get; init; } = "";
     public string Description { get; init; } = "";
@@ -69,6 +71,7 @@ public sealed record ReservationDto(string Id, string Reference, string Service,
     public decimal? RentalTotal { get; init; }
     public decimal? DepositAmount { get; init; }
     public string? CoachId { get; init; }
+    public DateOnly? ContactBirthdate { get; init; }
     public int? ContactAge { get; init; }
     public string? ContactAddress { get; init; }
     public string? CoachName { get; init; }
@@ -100,10 +103,12 @@ public sealed class ReservationPolicy
     public string? StaffEmailOverride { get; set; }
     public string TestDepositOutcome { get; set; } = "success";
     public bool DemoPaymentsEnabled { get; set; }
+    public bool HasReviewWindow => ReviewStart >= TimeSpan.Zero && ReviewEnd <= TimeSpan.FromDays(1) && ReviewEnd > ReviewStart &&
+        ReviewDays.Any(day => day is >= 0 and <= 6 && ReviewEnd > TimeSpan.FromHours(ReservationRules.OpeningHour((DayOfWeek)day)));
+
     public void ValidateCoverage(DateTimeOffset now, int minutes = 30)
     {
-        if (!Approved || !DurationsApproved || ReviewStart < TimeSpan.Zero || ReviewEnd > TimeSpan.FromDays(1) || ReviewEnd <= ReviewStart || StaffEmails.Length == 0 ||
-            !ReviewDays.Any(day => day is >= 0 and <= 6 && ReviewEnd > TimeSpan.FromHours(ReservationRules.OpeningHour((DayOfWeek)day))))
+        if (!Approved || !DurationsApproved || !HasReviewWindow || StaffEmails.Length == 0)
         {
             throw new ReservationValidationException("Online requests are unavailable until an approved staff review window and service policy apply. Please contact the venue.");
         }

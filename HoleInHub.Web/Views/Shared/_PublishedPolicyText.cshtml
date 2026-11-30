@@ -1,0 +1,44 @@
+@using System.Text.RegularExpressions
+@using Microsoft.AspNetCore.Html
+@model string
+@{
+    var content = new HtmlContentBuilder();
+    var inParagraph = false;
+    foreach (var line in Model.ReplaceLineEndings("\n").Split('\n'))
+    {
+        var heading = line.StartsWith("## ", StringComparison.Ordinal) && line.Length > 3;
+        if (heading || string.IsNullOrWhiteSpace(line))
+        {
+            if (inParagraph) { content.AppendHtml("</p>"); }
+            inParagraph = false;
+            if (heading)
+            {
+                content.AppendHtml("<h3>");
+                AppendText(content, line[3..]);
+                content.AppendHtml("</h3>");
+            }
+            continue;
+        }
+
+        content.AppendHtml(inParagraph ? "<br>" : "<p>");
+        AppendText(content, line);
+        inParagraph = true;
+    }
+    if (inParagraph) { content.AppendHtml("</p>"); }
+
+    static void AppendText(HtmlContentBuilder content, string line)
+    {
+        var offset = 0;
+        foreach (Match match in Regex.Matches(line, @"\*\*([^*]+)\*\*|(?<!\*)\*([^*]+)\*(?!\*)"))
+        {
+            content.Append(line[offset..match.Index]);
+            var bold = match.Groups[1].Success;
+            content.AppendHtml(bold ? "<strong>" : "<em>");
+            content.Append(match.Groups[bold ? 1 : 2].Value);
+            content.AppendHtml(bold ? "</strong>" : "</em>");
+            offset = match.Index + match.Length;
+        }
+        content.Append(line[offset..]);
+    }
+}
+<div class="policy-copy">@content</div>

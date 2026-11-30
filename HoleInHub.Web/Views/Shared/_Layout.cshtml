@@ -1,3 +1,5 @@
+@using System.Security.Claims
+@inject HoleInHub.Business.Accounts.AccountService Accounts
 <!DOCTYPE html>
 <html lang="@System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName" data-skip-page-transition="@(ViewData["GuestReservationList"] is true ? "true" : null)" data-page-arrival="@(TempData["PageArrival"] is true ? "true" : "false")">
 <head>
@@ -40,10 +42,18 @@
 
 			<a class="profile-link" href="/account/sign-in" aria-label="@T("Your account")" aria-haspopup="true" aria-controls="account-menu">
 				<span class="sr-only">@T("Your account")</span>
+				@if (User.Identity?.IsAuthenticated == true && User.FindFirstValue(ClaimTypes.NameIdentifier) is { } accountId
+					&& (ViewData["HasProfilePhoto"] as bool? ?? await Accounts.HasProfilePhotoAsync(accountId, Context.RequestAborted)))
+				{
+					<img class="account-menu-avatar" src="/my-profile/photo" width="44" height="44" alt="" />
+				}
+				else
+				{
 				<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
 					<circle cx="12" cy="8" r="3.5" />
 					<path d="M5 21v-2a7 7 0 0 1 14 0v2" />
 				</svg>
+				}
 				<partial name="_CustomerUnreadDot" />
 			</a>
 		<a class="button header-action" href="/Reservations/Create">@T("RESERVE A BAY")</a>

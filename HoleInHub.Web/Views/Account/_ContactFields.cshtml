@@ -1,6 +1,15 @@
 @model HoleInHub.Web.ViewModels.AccountContactModel
 <div class="auth-name-fields">
-<div class="field"><div class="auth-input-wrap"><input asp-for="FirstName" pattern="@HoleInHub.Business.Accounts.ContactRules.NamePattern" aria-describedby="FirstName-error" autocomplete="given-name" maxlength="100" placeholder=" " required /><label asp-for="FirstName">@T("First name")</label></div><span asp-validation-for="FirstName" id="FirstName-error" aria-live="polite" class="field-error"></span></div>
-<div class="field"><div class="auth-input-wrap"><input asp-for="LastName" pattern="@HoleInHub.Business.Accounts.ContactRules.NamePattern" aria-describedby="LastName-error" autocomplete="family-name" maxlength="100" placeholder=" " required /><label asp-for="LastName">@T("Last name")</label></div><span asp-validation-for="LastName" id="LastName-error" aria-live="polite" class="field-error"></span></div>
+<div class="field"><div class="auth-input-wrap"><input asp-for="FirstName" pattern="@HoleInHub.Business.Accounts.ContactRules.NamePattern" aria-describedby="FirstName-error" autocomplete="given-name" minlength="2" maxlength="100" placeholder=" " required /><label asp-for="FirstName">@T("First name")</label></div><span asp-validation-for="FirstName" id="FirstName-error" aria-live="polite" class="field-error"></span></div>
+<div class="field"><div class="auth-input-wrap"><input asp-for="LastName" pattern="@HoleInHub.Business.Accounts.ContactRules.NamePattern" aria-describedby="LastName-error" autocomplete="family-name" minlength="2" maxlength="100" placeholder=" " required /><label asp-for="LastName">@T("Last name")</label></div><span asp-validation-for="LastName" id="LastName-error" aria-live="polite" class="field-error"></span></div>
 </div>
-<div class="field"><div class="auth-input-wrap"><input asp-for="Phone" aria-describedby="Phone-error" type="tel" autocomplete="tel" maxlength="16" inputmode="tel" pattern="@HoleInHub.Business.Accounts.ContactRules.PhonePattern" placeholder=" " required /><label asp-for="Phone">@T("Contact number")</label></div><span asp-validation-for="Phone" id="Phone-error" aria-live="polite" class="field-error"></span></div>
+<div class="field">
+    <div class="profile-phone-field" data-signup-contact>
+        <partial name="_PhoneCountry" />
+        <div class="auth-input-wrap">
+            <input asp-for="Phone" data-profile-contact aria-describedby="Phone-error" type="tel" autocomplete="tel-national" maxlength="24" inputmode="tel" data-phone-pattern="@HoleInHub.Business.Accounts.ContactRules.PhonePattern" placeholder=" " required />
+            <label asp-for="Phone">@T("Mobile number") *</label>
+        </div>
+    </div>
+    <span asp-validation-for="Phone" id="Phone-error" aria-live="polite" class="field-error"></span>
+</div>

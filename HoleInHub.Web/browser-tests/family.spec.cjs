@@ -6,12 +6,6 @@ test(packageBooking ? 'book two children into a four-date lesson package' : 'a s
     await signInManager(page);
     await page.goto('/admin/services');
     await page.locator('[data-service-id="KpgaGroup"]').getByRole('link',{name:'Edit service'}).click();
-    if (packageBooking) {
-        await page.getByLabel(/Junior program/).check();
-        await page.getByRole('button', {name:'Save service'}).click();
-        await expect(page).toHaveURL(/admin\/services$/);
-        await page.locator('[data-service-id="KpgaGroup"]').getByRole('link',{name:'Edit service'}).click();
-    }
     await page.getByRole("link", {name:"Manage lesson schedule"}).click();
     await expect(page.getByRole("heading",{name:"Publish lesson package"})).toBeVisible();
     const day = new Date();
@@ -23,12 +17,14 @@ test(packageBooking ? 'book two children into a four-date lesson package' : 'a s
     for (let i = 0; i < (packageBooking ? 4 : 1); i++) {
     const date = new Date(day);
     date.setUTCDate(date.getUTCDate() + 7*i);
+    await page.getByText('Add a class', { exact: true }).click();
     await page.locator('#Date').fill(date.toISOString().slice(0,10));
     await page.locator('.staff-create-bays label').first().click();
     await page.locator('#StartTime').fill('13:30');
     await page.locator('#EndTime').fill('15:00');
     await page.locator('#Capacity').fill('3');
     await page.getByRole('button',{name:'Add class date'}).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Confirm', exact: true }).click();
     const session = page.locator('[name=sessions]').nth(priorCount+i);
     await expect(session).toBeAttached();
     sessions.push(await session.inputValue());
@@ -37,12 +33,14 @@ test(packageBooking ? 'book two children into a four-date lesson package' : 'a s
     await expect(page.locator('#Capacity')).toHaveValue('3');
     await expect(page.locator('#StartTime')).toHaveValue('13:30');
     await page.getByRole('button', {name:'Save class changes'}).click();
-    await expect(page.getByRole('button', {name:'Add class date'})).toBeVisible();
+    await page.getByRole('dialog').getByRole('button', { name: 'Confirm', exact: true }).click();
+    await expect(page.getByText('Add a class', { exact: true })).toBeVisible();
     if (packageBooking) {
         await page.goto('/admin/services/KpgaGroup/packages');
         for (const session of sessions) await page.locator('[name=sessions][value="'+session+'"]').check();
         await page.locator('#registration-deadline').fill(new Date(day.getTime()-86400000).toISOString().slice(0,10));
         await page.getByRole('button',{name:'Publish package'}).click();
+        await page.getByRole('dialog', {name:'Publish package?'}).getByRole('button', {name:'Confirm', exact:true}).click();
         await expect(page.getByRole('heading',{name:'Published package'}).last()).toBeVisible();
         await page.goto('/staff/group-classes/'+sessions[0]+'/roster');
     }
@@ -75,7 +73,7 @@ test(packageBooking ? 'book two children into a four-date lesson package' : 'a s
         await expect(guest.locator('#learner-first-1')).toBeVisible();
         const email = 'family-' + require('node:crypto').randomUUID() + '@example.test';
         await guest.locator('#FirstName').fill('Parent');
-        await guest.locator('#ContactAge').fill('30');
+        await guest.locator('#ContactBirthdate').fill('1990-01-01');
         await guest.locator('#ContactAddress').fill('Quezon City');
         if (await guest.locator('#JuniorRelationship').isVisible()) await guest.locator('#JuniorRelationship').fill('Parent');
         await guest.locator('#LastName').fill('Guest');
@@ -147,6 +145,6 @@ test('new Korean lesson program continues directly to scheduling', async ({ page
     await page.locator('#ClassCount').fill('4');
     await page.getByRole('button', {name:/and schedule dates/}).click();
     await expect(page.getByRole('heading', {name:'Junior lesson program'})).toBeVisible();
-    await expect(page.locator('#Date')).toBeVisible();
+    await expect(page.getByText('Add a class', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', {name:'Publish package'})).toBeDisabled();
 });

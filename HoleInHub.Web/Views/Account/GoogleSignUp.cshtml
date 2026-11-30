@@ -1,5 +1,5 @@
 @model HoleInHub.Web.ViewModels.GoogleSignUpModel
-@{ViewData["Title"]="Complete your account";}
+@{ ViewData["Title"] = "Complete your account"; ViewData["AccountRegistration"] = true; }
 <section class="account-page account-registration"><div class="account-inner">
 <a class="flow-back" asp-action="SignIn" asp-route-returnUrl="@Model.ReturnUrl"><partial name="_BackArrow" /> @T("Back to sign in")</a>
 <h1>@T("Complete your account")</h1>
@@ -9,6 +9,7 @@
 <input asp-for="ReturnUrl" type="hidden" />
 <div asp-validation-summary="ModelOnly" role="alert" class="validation-summary"></div>
 <partial name="_ContactFields" model="Model" />
+<div class="field"><div class="auth-input-wrap"><input asp-for="Birthdate" type="date" asp-format="{0:yyyy-MM-dd}" autocomplete="bday" aria-describedby="Birthdate-error" required /><label asp-for="Birthdate">@T("Birthdate")</label></div><span asp-validation-for="Birthdate" id="Birthdate-error" class="field-error"></span></div>
 <partial name="_AccountPolicyNotice" />
 <button class="button" type="submit">@T("Create account")</button>
 </form></div></section>

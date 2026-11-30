@@ -29,7 +29,7 @@ public sealed class GroupClassesController(ReservationService bookings, TimeProv
             Capacity = selected?.Capacity,
             BayIds = selected?.Bays ?? [],
 
-            Bays = (await bookings.GetCatalogAsync(ct)).Where(bay => bay.Service == "Regular").ToArray()
+            Bays = await bookings.GetGroupClassBaysAsync(offering, ct)
         };
         return View(editor);
     }
@@ -37,21 +37,28 @@ public sealed class GroupClassesController(ReservationService bookings, TimeProv
     [Authorize(Roles = StaffRoles.VenueManagement), HttpPost("/admin/services/{offering}/packages"), ValidateAntiForgeryToken]
     public async Task<IActionResult> Packages(string offering, string[] sessions, DateOnly? deadline, CancellationToken ct)
     {
-        if (deadline is null || deadline.Value.Year >= 9999)
-        { ModelState.AddModelError("deadline", "Enter a registration deadline."); return await Packages(offering, ct); }
-        try { await bookings.PublishPackageAsync(offering, sessions, deadline.Value, ct); }
-        catch (ReservationValidationException ex)
+        try
         {
-            ModelState.AddModelError("", ex.Message);
+            if (deadline is null || deadline.Value.Year >= 9999)
+            { throw new ReservationValidationException("Enter a valid registration deadline."); }
+            await bookings.PublishPackageAsync(offering, sessions, deadline.Value, ct);
+            new ToastNotice("success", "Package published", "Customers can now enroll.").Store(TempData);
+            return RedirectToAction(nameof(Packages), new { offering });
+        }
+        catch (ReservationValidationException error)
+        {
+            ModelState.AddModelError("", error.Message);
+            new ToastNotice("error", "Package could not be published", error.Message).Store(TempData);
             return await Packages(offering, ct);
         }
-        return RedirectToAction(nameof(Packages), new { offering });
     }
 
     [Authorize(Roles = StaffRoles.VenueManagement), HttpPost("/admin/services/{offering}/packages/{id}/close"), ValidateAntiForgeryToken]
     public async Task<IActionResult> ClosePackage(string offering, string id, CancellationToken ct)
     {
-        if (!await bookings.ClosePackageAsync(offering, id, ct)) { return NotFound(); }
+        var closed = await bookings.ClosePackageAsync(offering, id, ct);
+        new ToastNotice(closed ? "success" : "error", closed ? "Enrollment closed" : "Enrollment could not be closed",
+            closed ? null : "This package is no longer available.").Store(TempData);
         return RedirectToAction(nameof(Packages), new { offering });
     }
 
@@ -105,14 +112,18 @@ public sealed class GroupClassesController(ReservationService bookings, TimeProv
             {
                 var id = await bookings.PublishGroupClassAsync(model.Date!.Value, model.Offering, model.BayIds, model.Capacity!.Value,
                     User.FindFirstValue(ClaimTypes.NameIdentifier)!, ct, model.StartTime, model.EndTime, model.Editing, model.Revision, model.WeeklyPackage);
+                var feedback = model.Editing != null ? "Class updated" : model.WeeklyPackage ? "Weekly classes added" : "Class date added";
+                new ToastNotice("success", feedback).Store(TempData);
                 if (schedule) { return RedirectToAction(nameof(Packages), new { offering = model.Offering }); }
                 return RedirectToAction(nameof(Roster), new { id });
             }
             catch (ReservationValidationException error) { ModelState.AddModelError("", error.Message); }
         }
+        var message = ModelState.Values.SelectMany(state => state.Errors).FirstOrDefault()?.ErrorMessage;
+        new ToastNotice("error", "Class could not be saved", string.IsNullOrWhiteSpace(message) ? "Check the class details and try again." : message).Store(TempData);
         if (schedule && await bookings.PackageEditorAsync(model.Offering, ct) is { } editor)
         {
-            model.Bays = (await bookings.GetCatalogAsync(ct)).Where(bay => bay.Service == "Regular").ToArray();
+            model.Bays = await bookings.GetGroupClassBaysAsync(model.Offering, ct);
             ViewData["ClassDate"] = model;
             ViewData["ClassDateError"] = true;
             return View("Packages", editor);

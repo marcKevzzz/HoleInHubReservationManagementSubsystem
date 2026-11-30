@@ -41,11 +41,14 @@ public sealed partial class ReservationPersistence(IMongoDbContext context)
         context.Database.GetCollection<BsonDocument>("allocation_guards").UpdateOneAsync(session, new BsonDocument("_id", "catalog"),
             new BsonDocument("$inc", new BsonDocument("version", 1)), new UpdateOptions { IsUpsert = true }, ct);
 
-    private Task<HoleInHub.Data.Services.ServiceCatalogRecord?> ReadAllocationServiceAsync(
-        IClientSessionHandle session, ReservationRecord booking, CancellationToken ct) =>
-        context.Database.GetCollection<HoleInHub.Data.Services.ServiceCatalogRecord>("service_catalog")
-            .Find(session, item => item.Id == (booking.ServiceEntryId ?? booking.Service) &&
-                item.BookingService == booking.Service && !item.Deleted).FirstOrDefaultAsync(ct)!;
+    private Task<ServiceCatalogRecord?> ReadAllocationServiceAsync(
+        IClientSessionHandle? session, ReservationRecord booking, CancellationToken ct)
+    {
+        var catalog = context.Database.GetCollection<ServiceCatalogRecord>("service_catalog");
+        var filter = Builders<ServiceCatalogRecord>.Filter.Where(item => item.Id == (booking.ServiceEntryId ?? booking.Service)
+            && item.BookingService == booking.Service && !item.Deleted);
+        return (session is null ? catalog.Find(filter) : catalog.Find(session, filter)).FirstOrDefaultAsync(ct)!;
+    }
     public async Task<ReservationRecord> InsertAsync(ReservationRecord record, CancellationToken ct, string? encryptedReceipt = null,
         string? customerProfileId = null, Action<ReservationRecord, IReadOnlyList<ResourceRecord>>? validateCapacity = null,
         Func<ResourceRecord, bool>? automaticBay = null, bool requireCoach = false)
@@ -66,14 +69,18 @@ public sealed partial class ReservationPersistence(IMongoDbContext context)
                     return prior;
                 }
 
-                if (record.ServiceEntryId is { } serviceId && record.ServiceRevision is { } serviceRevision)
+                var offering = await ReadAllocationServiceAsync(s, record, token);
+                if (record.ServiceEntryId is not null && record.ServiceRevision is { } serviceRevision)
                 {
-                    var current = await context.Database.GetCollection<HoleInHub.Data.Services.ServiceCatalogRecord>("service_catalog")
-                        .Find(s, item => item.Id == serviceId).FirstOrDefaultAsync(token);
-                    if (current is null || current.Revision != serviceRevision || !current.Active || current.Deleted)
-                    { throw new AllocationConflictException("The service changed. Review its hours and price before submitting again."); }
+                    if (offering is null || offering.Revision != serviceRevision || !offering.Active)
+                    { throw new AllocationConflictException("The service changed. Review its availability and price before submitting again."); }
                 }
                 var catalog = await Resources.Find(s, x => x.Active).ToListAsync(token);
+                if (record.Service != "WholeShop")
+                {
+                    var bayType = record.Service == "VIP" ? "VIP" : "Regular";
+                    catalog = catalog.Where(bay => offering?.AllowedBayIds?.Contains(bay.Id) ?? bay.Service == bayType).ToList();
+                }
                 var now = record.CreatedUtc == default ? DateTime.UtcNow : record.CreatedUtc;
                 if (automaticBay is not null)
                 {
@@ -100,9 +107,9 @@ public sealed partial class ReservationPersistence(IMongoDbContext context)
                     await GuardAsync(s, record, token);
                 }
 
-                if (record.ResourceIds.Length == 0 || record.ResourceIds.Any(id => !catalog.Any(r => r.Id == id && (record.Service == "WholeShop" || r.Service == (record.Service == "VIP" ? "VIP" : "Regular")))))
+                if (record.ResourceIds.Length == 0 || record.ResourceIds.Any(id => !catalog.Any(r => r.Id == id)))
                 {
-                    throw new AllocationConflictException("One or more selected resources are unavailable for this service.", sessionUnavailable: record.Service == "WholeShop");
+                    throw new AllocationConflictException("One or more selected bays are unavailable for this service.", sessionUnavailable: true);
                 }
 
                 if (record.PolicyVersion == 1 && !record.Participants.Select(x => x.ResourceId).Order().SequenceEqual(record.ResourceIds.Order()))
@@ -283,6 +290,8 @@ public sealed partial class ReservationPersistence(IMongoDbContext context)
             if (edited.Images is not null)
             {
                 update = update.Set(x => x.Images, edited.Images).Set(x => x.Location, edited.Location).Set(x => x.Description, edited.Description);
+                if (edited.BookingClips is not null)
+                { update = update.Set(x => x.BookingClips, edited.BookingClips).Set(x => x.BookingCoverClip, edited.BookingCoverClip); }
                 await ServiceCatalogPersistence.StoreImagesAsync(context, s, images ?? [], token);
             }
             await Resources.UpdateOneAsync(s, x => x.Id == edited.Id, update, cancellationToken: token);

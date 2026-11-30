@@ -101,7 +101,9 @@ public sealed partial class ReservationPersistence
     public async Task<(List<ResourceRecord> Resources, List<DashboardRow> Bookings, List<ScheduleBlock> Blocks)> ReadDashboardLiveAsync(DateTime now, CancellationToken ct)
     {
         var resources = Resources.Find(x => x.Active).SortBy(x => x.Id).ToListAsync(ct);
-        var bookings = Reservations.Find(HoldingCapacity(now) & Builders<ReservationRecord>.Filter.Where(x => x.StartUtc <= now && x.EndUtc > now))
+        var filter = Builders<ReservationRecord>.Filter;
+        var scheduled = HoldingCapacity(now) & filter.Where(x => x.StartUtc <= now && x.EndUtc > now);
+        var bookings = Reservations.Find(filter.Eq(x => x.Status, "Checked-In") | scheduled)
             .Project(DashboardProjection).ToListAsync(ct);
         var blocks = context.Database.GetCollection<ScheduleBlock>("schedule_blocks")
             .Find(x => x.ReleasedUtc == null && x.StartUtc <= now && x.EndUtc > now).ToListAsync(ct);

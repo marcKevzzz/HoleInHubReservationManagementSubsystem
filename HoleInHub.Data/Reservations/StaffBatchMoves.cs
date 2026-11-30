@@ -48,9 +48,10 @@ public sealed partial class ReservationPersistence
                 {
                     throw new AllocationConflictException($"Booking {booking.Reference} changed. Reload the schedule.");
                 }
-                var (start, end) = destination(booking, await ReadAllocationServiceAsync(s, booking, token));
+                var offering = await ReadAllocationServiceAsync(s, booking, token);
+                var (start, end) = destination(booking, offering);
                 if (booking.ResourceIds.Length == 0 || booking.ResourceIds.Any(id =>
-                    !catalog.TryGetValue(id, out var bay) || bay.Service != booking.Service))
+                    !catalog.TryGetValue(id, out var bay) || !(offering?.AllowedBayIds?.Contains(id) ?? bay.Service == booking.Service)))
                 {
                     throw new AllocationConflictException($"An assigned bay for {booking.Reference} is unavailable.");
                 }

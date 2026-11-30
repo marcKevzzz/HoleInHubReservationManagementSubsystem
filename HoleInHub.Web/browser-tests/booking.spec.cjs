@@ -27,12 +27,12 @@ test('guest receives a receipt and the approved reservation is visible to the gu
     await expect(page.locator('[name=QuoteKey]')).toHaveValue(/.+/);
     await page.locator('#step-next').click();
     await page.locator('#FirstName').fill('Browser');
-    await page.locator('#ContactAge').fill('30');
+    await page.locator('#ContactBirthdate').fill('1990-01-01');
     await page.locator('#ContactAddress').fill('Quezon City');
     await page.locator('#LastName').fill('Guest');
     await page.locator('#Phone').fill('09123456789');
     await page.locator('#Email').fill(email);
-    await page.locator('#ContactAge').fill('32');
+    await page.locator('#ContactBirthdate').fill('1990-01-02');
     await page.locator('#ContactAddress').fill('Quezon City');
     const playerLimit = Number(await availableBay.locator('input').getAttribute('data-max-players'));
     const totalLimit = Number(await availableBay.locator('input').getAttribute('data-max-guests'));

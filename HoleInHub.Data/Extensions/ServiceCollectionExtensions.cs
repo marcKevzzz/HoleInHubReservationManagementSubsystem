@@ -20,6 +20,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IMongoDbContext, MongoDbContext>();
         services.AddScoped<HoleInHub.Data.Activity.WorkspaceChangePersistence>();
         services.AddScoped<HoleInHub.Data.Accounts.AccountPersistence>();
+        services.AddScoped<HoleInHub.Data.Accounts.OrderingCodeRedemptions>();
         services.AddScoped<HoleInHub.Data.Activity.ActivityPersistence>();
         services.AddScoped<HoleInHub.Data.Customers.CustomerProfilePersistence>();
         services.AddScoped<HoleInHub.Data.Accounts.StaffPinPersistence>();
@@ -68,6 +69,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IMongoMigration, Migrations.Definitions.Migration_030_JuniorGolfProgram>();
         services.AddSingleton<IMongoMigration, Migrations.Definitions.Migration_031_CoachServiceAssignments>();
         services.AddSingleton<IMongoMigration, Migrations.Definitions.Migration_032_WebsiteContent>();
+        services.AddSingleton<IMongoMigration, Migrations.Definitions.Migration_033_OrderingCodeRedemptions>();
+        services.AddSingleton<IMongoMigration, Migrations.Definitions.Migration_034_BookingMedia>();
         services.AddSingleton<MongoMigrationRunner>();
 
         return services;

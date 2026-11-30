@@ -8,7 +8,7 @@ public class ReservationPolicyTests
     public async Task OversizedNotesAreRejectedBeforePersistence()
     {
         var service = new ReservationService(null!, null!, null!);
-        var request = new SubmitReservationRequest { FirstName = "Test", LastName = "Guest", Phone = "09123456789", ResourceIds = ["bay-1"], IdempotencyKey = "test", Notes = new string('x', 1001) };
+        var request = new SubmitReservationRequest { ContactBirthdate = new(1990, 1, 1), FirstName = "Test", LastName = "Guest", Phone = "09123456789", ResourceIds = ["bay-1"], IdempotencyKey = "test", Notes = new string('x', 1001) };
         await Assert.ThrowsAsync<ReservationValidationException>(() => service.SubmitAsync(request, "account", "guest@example.test", CancellationToken.None));
     }
 
