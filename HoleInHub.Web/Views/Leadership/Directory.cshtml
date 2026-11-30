@@ -1,11 +1,13 @@
 @using System.Security.Claims
 @using HoleInHub.Business.Accounts
+@inject AccountService Accounts
 @model HoleInHub.Business.Accounts.AccountDirectory
 @{
     ViewData["Title"] = "Team & access";
     var isAdmin = User.IsInRole(StaffRoles.Admin);
     var scope = ViewData["SelectedRole"] as string ?? "all";
     var actorId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+    var photos = await Accounts.ProfilePhotoIdsAsync(Model.Entries.Select(entry => entry.Id), Context.RequestAborted);
 }
 <section class="staff-workspace staff-customers leadership-page people-page">
     <header class="staff-workspace-heading people-directory-heading">
@@ -34,7 +36,10 @@
                 @foreach (var entry in Model.Entries)
                 {
                     <tr>
-                        <th scope="row">@(string.IsNullOrWhiteSpace(entry.Name) ? (entry.Roles.Contains(StaffRoles.Admin) ? "Administrator" : "Name not recorded") : entry.Name) @if (entry.Id == actorId) { <span class="people-self">You</span> }</th>
+                        <th scope="row"><div class="people-name">
+                            <partial name="_PersonAvatar" model='(string.IsNullOrWhiteSpace(entry.Name) ? entry.Email : entry.Name, photos.Contains(entry.Id) ? Url.RouteUrl("staff-account-avatar", new { accountId = entry.Id }) : null)' />
+                            <span>@(string.IsNullOrWhiteSpace(entry.Name) ? (entry.Roles.Contains(StaffRoles.Admin) ? "Administrator" : "Name not recorded") : entry.Name) @if (entry.Id == actorId) { <span class="people-self">You</span> }</span>
+                        </div></th>
                         <td>@BusinessIds.Account(entry.Id)</td><td>@entry.Email</td><td><span class="people-role-list">@foreach (var role in entry.Roles.Where(StaffRoles.Workspace.Contains)) { <span class="people-pill">@role</span> }</span></td>
                         <td class="review-row-actions"><a class="people-detail-link" asp-action="Person" asp-route-id="@entry.Id" asp-route-scope="@scope" asp-route-page="@Model.Page"
                             aria-label="View account for @entry.Email" title="View account"><partial name="_StaffIcon" model='"arrow-right"' /></a></td>

@@ -46,7 +46,7 @@ public sealed class AccountVerificationTests
     private static async Task<string> SignUp(HttpClient client)
     {
         var page = await client.GetStringAsync("/account/sign-up?returnUrl=%2FReservations%2FCreate");
-        var result = await client.PostAsync("/account/sign-up", new FormUrlEncodedContent(new Dictionary<string, string> { ["__RequestVerificationToken"] = Csrf(page), ["Email"] = "verify@example.test", ["Password"] = "TestingPassword123", ["ConfirmPassword"] = "TestingPassword123", ["FirstName"] = "Verified", ["LastName"] = "Player", ["Phone"] = "09123456789", ["ReturnUrl"] = "/Reservations/Create" }));
+        var result = await client.PostAsync("/account/sign-up", new FormUrlEncodedContent(new Dictionary<string, string> { ["__RequestVerificationToken"] = Csrf(page), ["Email"] = "verify@example.test", ["Password"] = "TestingPassword123!@#", ["ConfirmPassword"] = "TestingPassword123!@#", ["FirstName"] = "Verified", ["LastName"] = "Player", ["Birthdate"] = "1990-01-01", ["Phone"] = "09123456789", ["ReturnUrl"] = "/Reservations/Create" }));
         Assert.Equal(HttpStatusCode.Redirect, result.StatusCode);
         return await client.GetStringAsync(result.Headers.Location);
     }

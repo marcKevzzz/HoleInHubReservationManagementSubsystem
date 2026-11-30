@@ -1,5 +1,5 @@
 .venue-policies [id] { scroll-margin-top: 1.5rem; }
-.venue-policies .policy-copy { white-space: pre-line; }
+.policy-copy p { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .venue-policies > h1 { margin-bottom: 24px; font-family: var(--display); font-size: clamp(38px, 5vw, 58px); line-height: 1.1; letter-spacing: .025em; text-transform: uppercase; }
 .policy-tabs { display: flex; gap: clamp(18px, 3vw, 34px); overflow-x: auto; margin: 0 0 28px; padding: 0 0 4px; border: 0; scrollbar-width: thin; }
@@ -204,7 +204,7 @@ body.legal-policy-open { overflow: hidden; }
 .legal-policy-dialog-content li { padding-left: 3px; }
 .legal-policy-dialog-content a { text-decoration: underline; text-underline-offset: 3px; }
 .auth-policy-notice { display: block; margin: 18px 0 20px; color: var(--muted); font-size: 12px; line-height: 1.8; }
-.auth-policy-notice a { color: var(--ink); font-family: inherit; font-size: inherit; font-weight: 600; line-height: inherit; letter-spacing: inherit; text-decoration: none; }
+.auth-policy-notice a { color: var(--ink); font-family: inherit; font-size: inherit; font-weight: 600; line-height: inherit; letter-spacing: inherit; text-decoration: none; white-space: nowrap; }
 .auth-policy-notice a:is(:hover,:focus-visible) { color: var(--green); }
 
 @media (max-width: 700px) {

@@ -42,7 +42,7 @@ public sealed partial class CustomerProfilePersistence(IMongoDbContext context)
     }
     private static CustomerContactVariant Contact(ReservationRecord r) => new(r.FirstName, r.LastName, r.Email, r.Phone, r.Id, r.CreatedUtc);
     private static CustomerContactVariant[] Variants(IEnumerable<CustomerContactVariant> variants) => variants.OrderByDescending(x => x.RecordedUtc)
-        .DistinctBy(x => (x.FirstName, x.LastName, x.Email.ToLowerInvariant(), x.Phone)).ToArray();
+        .DistinctBy(x => (x.FirstName, x.LastName, x.Email.ToLowerInvariant(), x.Phone, x.Birthdate)).ToArray();
     private static void SetSearchNames(CustomerProfileRecord profile) => profile.SearchNames = profile.Variants
         .Select(v => (v.FirstName + " " + v.LastName).Trim()).Append((profile.FirstName + " " + profile.LastName).Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
     private async Task<CustomerProfileRecord?> FindByEmailAsync(IClientSessionHandle session, string email, CancellationToken ct)
@@ -117,7 +117,8 @@ public sealed partial class CustomerProfilePersistence(IMongoDbContext context)
             var prior = await Profiles.Find(s, x => x.Id == profile.Id).FirstOrDefaultAsync(token);
             if (prior is not null)
             {
-                if (prior.FirstName != profile.FirstName || prior.LastName != profile.LastName || prior.Phone != profile.Phone || prior.Email != profile.Email)
+                if (prior.FirstName != profile.FirstName || prior.LastName != profile.LastName || prior.Phone != profile.Phone || prior.Email != profile.Email
+                    || prior.Birthdate != profile.Birthdate)
                 {
                     throw new CustomerProfileConflictException("This form already added different contact details. Open Add customer again.");
                 }
@@ -126,7 +127,8 @@ public sealed partial class CustomerProfilePersistence(IMongoDbContext context)
             var existing = await FindByEmailAsync(s, profile.Email, token);
             if (existing is not null)
             {
-                var contact = new CustomerContactVariant(profile.FirstName, profile.LastName, profile.Email, profile.Phone, "", profile.CreatedUtc);
+                var contact = new CustomerContactVariant(profile.FirstName, profile.LastName, profile.Email, profile.Phone, "", profile.CreatedUtc)
+                { Birthdate = profile.Birthdate };
                 var variants = Variants(existing.Variants.Append(contact));
                 if (variants.Length != existing.Variants.Length)
                 {

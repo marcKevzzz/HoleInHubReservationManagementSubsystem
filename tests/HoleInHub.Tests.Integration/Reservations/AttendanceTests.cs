@@ -60,6 +60,15 @@ public sealed partial class AttendanceTests(MongoDbFixture fixture) : IClassFixt
     private static ReservationService Service(ReservationPersistence store, HoleInHub.Data.Context.IMongoDbContext context, Clock clock) =>
         new(store, new OutboxPersistence(context), Options.Create(new ReservationPolicy()), clock);
 
+    private sealed class PosLookup(PosCheckoutEvidence evidence) : IPosCheckoutClient
+    {
+        public Task<PosCheckoutEvidence> LookupAsync(string reservationId, CancellationToken ct)
+        {
+            Assert.Equal(evidence.ReservationId, reservationId);
+            return Task.FromResult(evidence);
+        }
+    }
+
     [Fact]
     public async Task DepartureReleasesBaysAndFinalCheckoutRequiresVerifiedSettlement()
     {
@@ -90,19 +99,34 @@ public sealed partial class AttendanceTests(MongoDbFixture fixture) : IClassFixt
         Assert.Equal(AttendanceResult.NotEligible, await legacy.RecordAttendanceAsync(Command(booking.Id, "check-out", 2), "staff", default));
         var final = Command(booking.Id, "complete-checkout", 2);
         Assert.Equal(AttendanceResult.NotEligible, await Apply(final));
-        var records = context.Database.GetCollection<ReservationRecord>("reservations");
-        await records.UpdateOneAsync(x => x.Id == booking.Id, Builders<ReservationRecord>.Update.Set(
-            x => x.FinalSettlement, new PosSettlement("another reservation", "bill-1", clock.Now)));
-        Assert.Equal(AttendanceResult.NotEligible, await Apply(final));
         clock.Now = Start.AddMinutes(42);
-        await records.UpdateOneAsync(x => x.Id == booking.Id, Builders<ReservationRecord>.Update.Set(
-            x => x.FinalSettlement, new PosSettlement(booking.Reference, "bill-1", clock.Now)));
+        var verifiedAt = new DateTimeOffset(clock.Now);
+        Assert.Equal(SettlementConfirmation.Missing, await service.ConfirmFinalSettlementAsync(
+            "another reservation", "bill-1", "event-1", verifiedAt, "pos-key", default));
+        var row = Assert.Single(await service.GetSettlementQueueAsync(booking.Reference, 1, default));
+        Assert.False(row.Ready);
+        Assert.Equal(booking.Id, row.Booking.Id);
+        Assert.Equal(booking.Id, Assert.Single(await service.GetSettlementQueueAsync("alex santos", 1, default)).Booking.Id);
+        Assert.Empty(await service.GetSettlementQueueAsync("alex.*", 1, default));
+        var evidence = new PosCheckoutEvidence(booking.Reference, "partially_settled", null, null, null);
+        Assert.Equal(SettlementConfirmation.Unsettled, await service.CheckPosCheckoutAsync(booking.Id, new PosLookup(evidence), default));
+        Assert.False(Assert.Single(await service.GetSettlementQueueAsync(null, 1, default)).Ready);
+        evidence = new PosCheckoutEvidence(booking.Reference, "fully_settled", "bill-1", "event-1", verifiedAt);
+        Assert.Equal(SettlementConfirmation.Recorded, await service.CheckPosCheckoutAsync(booking.Id, new PosLookup(evidence), default));
+        Assert.True(Assert.Single(await service.GetSettlementQueueAsync(null, 1, default)).Ready);
+        Assert.Equal(SettlementConfirmation.Recorded, await service.ConfirmFinalSettlementAsync(
+            booking.Reference, "bill-1", "event-1", verifiedAt, "rotated-key", default));
+        Assert.Equal(SettlementConfirmation.Conflict, await service.ConfirmFinalSettlementAsync(
+            booking.Reference, "bill-2", "event-2", verifiedAt, "pos-key", default));
+        Assert.Equal(AttendanceResult.Stale, await Apply(final));
+        final = Command(booking.Id, "complete-checkout", 3);
         Assert.Equal(AttendanceResult.Applied, await Apply(final));
         Assert.Equal(AttendanceResult.AlreadyApplied, await Apply(final));
         var completed = await store.ByIdAsync(booking.Id, default);
         Assert.Equal("Completed", completed!.Status);
         Assert.Equal(Start.AddMinutes(30), completed.CheckedOutUtc);
         Assert.Equal(clock.Now, completed.CheckoutCompletedUtc);
+        Assert.Empty(await service.GetSettlementQueueAsync(null, 1, default));
     }
 
     [Fact]

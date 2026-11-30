@@ -10,7 +10,10 @@ public sealed class AccountPageTests : IClassFixture<WebApplicationFactory<Progr
     private readonly HttpClient _client;
     [Theory]
     [InlineData("FirstName", "Guest2", "Enter at least two letters.")]
+    [InlineData("FirstName", "J.", "Enter at least two letters.")]
     [InlineData("LastName", "Player٣", "Enter at least two letters.")]
+    [InlineData("Birthdate", "", "Enter your birthdate.")]
+    [InlineData("Birthdate", "2999-01-01", "Enter a valid birthdate.")]
     [InlineData("Phone", "0912abc6789", "prefix and digit count")]
     public async Task SignUpRejectsForgedNamesAndNonNumericPhones(string field, string value, string message)
     {
@@ -22,7 +25,7 @@ public sealed class AccountPageTests : IClassFixture<WebApplicationFactory<Progr
             ["__RequestVerificationToken"] = WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Match(html, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value),
             ["FirstName"] = "Guest",
             ["LastName"] = "Player",
-            ["Phone"] = "09123456789",
+            ["Birthdate"] = "1990-01-01", ["Phone"] = "09123456789",
             ["Email"] = "validation@example.test",
             ["Password"] = "ValidPassword123",
             ["ConfirmPassword"] = "ValidPassword123"
@@ -40,7 +43,11 @@ public sealed class AccountPageTests : IClassFixture<WebApplicationFactory<Progr
         var html = await client.GetStringAsync("/account/sign-up");
         Assert.Contains("autocomplete=\"given-name\"", html);
         Assert.Contains("autocomplete=\"family-name\"", html);
-        Assert.Contains("autocomplete=\"tel\"", html);
+        Assert.Contains("autocomplete=\"tel-national\"", html);
+        Assert.Contains("id=\"PhoneCountry\"", html);
+        Assert.Contains("I agree to the", html);
+        Assert.Contains("href=\"/policies#terms\"", html);
+        Assert.Contains("href=\"/policies#privacy\"", html);
         Assert.DoesNotContain("Continue with Google", html);
         Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync("/account/google", new FormUrlEncodedContent(new Dictionary<string, string> { ["__RequestVerificationToken"] = WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Match(html, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value) }))).StatusCode);
     }

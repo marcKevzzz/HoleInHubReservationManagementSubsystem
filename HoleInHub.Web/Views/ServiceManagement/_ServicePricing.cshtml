@@ -1,8 +1,28 @@
+@using HoleInHub.Business.Reservations
+@using HoleInHub.Business.Services
 @model ServiceEditorForm
 <details open="@(ViewData["ConfigureRentalDates"] is true)" id="service-pricing" class="service-configuration-section service-disclosure" data-service-pricing>
     <summary>@(HoleInHub.Data.Services.SeasonalRental.IsPackage(Model.Id) ? "Pricing and rental dates" : "Pricing")</summary>
     <div class="service-configuration-content">
         <input type="hidden" name="EditPricing" value="true" />
+        @if (Model.Create)
+        {
+            foreach (var type in ServiceCatalog.BookingTypes)
+            {
+                var defaults = PricingRules.Default(type);
+                <template data-pricing-default="@type" data-rate="@defaults.BaseRate.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                          data-classes="@defaults.ClassCount" data-whole-day="@defaults.WholeDayRate.ToString(System.Globalization.CultureInfo.InvariantCulture)">
+                    <div data-default-bands>
+                        @for (var i = 0; i < defaults.Bands.Length; i++)
+                        { <partial name="_PricingRule" model='(i.ToString(), PricingBandForm.From(defaults.Bands[i]), (RentalPriceForm?)null)' /> }
+                    </div>
+                    <div data-default-rentals>
+                        @for (var i = 0; i < defaults.RentalOverrides.Length; i++)
+                        { <partial name="_PricingRule" model='(i.ToString(), (PricingBandForm?)null, RentalPriceForm.From(defaults.RentalOverrides[i]))' /> }
+                    </div>
+                </template>
+            }
+        }
         @if (HoleInHub.Data.Services.SeasonalRental.IsPackage(Model.Id))
         {
             <h3>Eight-hour rental rates</h3>

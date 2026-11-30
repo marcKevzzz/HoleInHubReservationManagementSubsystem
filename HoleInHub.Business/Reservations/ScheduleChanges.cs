@@ -38,8 +38,11 @@ public sealed partial class ReservationService
             throw new ReservationValidationException("Choose a bay from this booking and an active bay of the same type.");
         }
         var target = resourceId is null ? null : (await GetCatalogAsync(ct)).FirstOrDefault(bay => bay.Id == resourceId);
-        var upgrading = target?.Service == "VIP" && booking.Service == "Regular";
-        ValidateTimelineServiceChange(booking.Service, target?.Service ?? booking.Service, booking.ResourceIds.Length, confirmVipUpgrade);
+        var offering = await ResolveBookingServiceAsync(booking.Service, booking.ServiceEntryId, ct, existingBooking: true);
+        var assigned = target is not null && offering?.AllowedBayIds?.Contains(target.Id) == true;
+        var upgrading = !assigned && target?.Service == "VIP" && booking.Service == "Regular";
+        if (!assigned)
+        { ValidateTimelineServiceChange(booking.Service, target?.Service ?? booking.Service, booking.ResourceIds.Length, confirmVipUpgrade); }
         var resources = booking.ResourceIds.Select(resource => resource == sourceResourceId ? resourceId! : resource).ToArray();
         var duration = (int)(booking.EndUtc - booking.StartUtc).TotalMinutes;
         var (start, end) = await PreviewBookingIntervalAsync(date, time, duration,
@@ -68,6 +71,12 @@ public sealed partial class ReservationService
             : booking.Status == "Confirmed" && !booking.CancellationRequested && booking.ScheduleChange?.Status != "Pending");
 
     public static bool CanMoveStaffBooking(ReservationDto booking, DateTime now) => StaffMoveRestriction(booking, now) is null;
+
+    public async Task<IReadOnlyList<ResourceDto>> GetScheduleChangeBaysAsync(ReservationDto booking, CancellationToken ct)
+    {
+        var offering = await ResolveBookingServiceAsync(booking.Service, booking.ServiceEntryId, ct, existingBooking: true);
+        return await GetServiceBaysAsync(booking.Service, offering, ct);
+    }
 
     private static string? StaffMoveRestriction(ReservationDto booking, DateTime now)
     {

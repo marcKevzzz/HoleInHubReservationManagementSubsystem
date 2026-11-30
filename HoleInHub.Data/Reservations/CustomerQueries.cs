@@ -12,6 +12,10 @@ public sealed record CustomerProfileRecords(CustomerContactRecord Customer, IRea
 
 public sealed partial class ReservationPersistence
 {
+    public Task<List<ReservationRecord>> ReadCustomerAccountLinksAsync(string[] reservationIds, CancellationToken ct) =>
+        Reservations.Find(Builders<ReservationRecord>.Filter.In(x => x.Id, reservationIds))
+            .Project(x => new ReservationRecord { Id = x.Id, AccountId = x.AccountId, CustomerAccountId = x.CustomerAccountId }).ToListAsync(ct);
+
     private static readonly TimeSpan CustomerQueryTimeout = TimeSpan.FromSeconds(5);
     private static BsonDocument ContactProjection() => new()
     {
@@ -82,6 +86,7 @@ public sealed partial class ReservationPersistence
     {
         var fields = new BsonDocument();
         foreach (var name in ContactProjection().Names) { fields[name] = prefix + "." + name; }
+        fields.Add("AccountId", prefix + ".AccountId").Add("CustomerAccountId", prefix + ".CustomerAccountId");
         return fields;
     }
     private static BsonDocument ContactProjectionWithIdentity() => ContactProjection()
@@ -115,7 +120,8 @@ public sealed partial class ReservationPersistence
             }).FirstOrDefaultAsync(ct);
         if (summary is null) { return null; }
         var latest = await Reservations.Find(filter, new FindOptions { MaxTime = CustomerQueryTimeout })
-            .SortByDescending(x => x.CreatedUtc).ThenByDescending(x => x.Id).Project<ReservationRecord>(ContactProjection()).FirstOrDefaultAsync(ct);
+            .SortByDescending(x => x.CreatedUtc).ThenByDescending(x => x.Id)
+            .Project<ReservationRecord>(ContactProjectionWithIdentity().Add("ContactBirthdate", 1)).FirstOrDefaultAsync(ct);
         if (latest is null) { return null; }
         var bookingFilter = upcomingOnly ? (FilterDefinition<ReservationRecord>)filter & new BsonDocument("$expr", upcoming) : (FilterDefinition<ReservationRecord>)filter;
         var bookings = await Reservations.Find(bookingFilter, new FindOptions { MaxTime = CustomerQueryTimeout })

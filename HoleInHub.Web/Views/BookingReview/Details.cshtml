@@ -63,6 +63,7 @@
             else if (Model.FromQueue)
             {
                 <a class="flow-back" asp-route="staff-review-section" asp-route-section="@Model.Queue.Filter"
+                   asp-route-reference="@(Model.Queue.Filter == "settlement" ? Context.Request.Query["reference"].FirstOrDefault() : null)"
                    asp-route-date="@date" asp-route-day="@Model.Queue.Day" asp-route-page="@(Model.Queue.Page > 1 ? Model.Queue.Page : (int?)null)" asp-route-sort="@Model.Queue.Sort">
                     <partial name="_BackArrow" /> Back to review queue
                 </a>
@@ -144,7 +145,8 @@
                             <a class="staff-hover-link" asp-controller="Coaches" asp-action="Assignment" asp-route-id="@booking.Id">Change assignment</a>
                         }</dd>
                     }
-                    @if (booking.ContactAge.HasValue) { <dt>Customer age</dt><dd>@booking.ContactAge</dd> }
+                    @if (booking.ContactBirthdate is DateOnly birthdate) { <dt>Customer birthdate</dt><dd>@birthdate.ToString("yyyy-MM-dd")</dd> }
+                    else if (booking.ContactAge.HasValue) { <dt>Customer age</dt><dd>@booking.ContactAge</dd> }
                     @if (!string.IsNullOrWhiteSpace(booking.ContactAddress)) { <dt>Customer address</dt><dd>@booking.ContactAddress</dd> }
                     @if (coaching) { <dt>Coach</dt><dd>@(booking.CoachConfirmed ? "Confirmed" : "Confirmation required")</dd> }
                     @foreach (var p in booking.Participants)

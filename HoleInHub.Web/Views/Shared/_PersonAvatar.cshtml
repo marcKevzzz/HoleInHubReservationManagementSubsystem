@@ -1,0 +1,11 @@
+@model (string Name, string? PhotoUrl)
+@{
+    var words = Model.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    var initials = words.Length == 0 ? "" : System.Globalization.StringInfo.GetNextTextElement(words[0]);
+    if (words.Length > 1) { initials += System.Globalization.StringInfo.GetNextTextElement(words[^1]); }
+}
+<span class="person-avatar" aria-hidden="true">
+    @if (Model.PhotoUrl is not null) { <img src="@Model.PhotoUrl" alt="" /> }
+    else if (initials.Length > 0) { @initials.ToUpperInvariant() }
+    else { <partial name="_StaffIcon" model='"user-circle"' /> }
+</span>

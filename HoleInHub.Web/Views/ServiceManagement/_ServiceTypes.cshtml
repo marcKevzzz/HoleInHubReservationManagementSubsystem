@@ -1,0 +1,49 @@
+@model (string[] Names, HashSet<string> Used)
+@{
+    var open = Context.Request.Query["manageTypes"] == "true";
+    var error = TempData["ServiceTypeError"] as string;
+    var status = TempData["ServiceTypeStatus"] as string;
+    var pendingName = TempData["ServiceTypeAttempt"] as string;
+    var current = TempData["ServiceTypeCurrent"] as string;
+    if (!Model.Names.Contains(current, StringComparer.Ordinal)) { current = null; }
+}
+<dialog class="logout-confirmation service-types-dialog" data-service-types data-reopen="@open.ToString().ToLowerInvariant()"
+        aria-labelledby="service-types-heading" aria-describedby="service-types-description">
+    <button class="logout-close" type="button" data-close-service-types aria-label="Close service types"><partial name="_StaffIcon" model='"close"' /></button>
+    <h2 id="service-types-heading">Service types</h2>
+    <p id="service-types-description">Renaming a type updates every service that uses it. Unused types can be removed.</p>
+    <ul class="content-categories" data-service-type-list hidden="@(Model.Names.Length == 0)">
+        @foreach (var name in Model.Names)
+        {
+            <li>
+                <span>@name</span>
+                <button type="button" data-rename-type="@name" aria-label="Rename @name">Rename</button>
+                <button type="button" data-remove-type="@name" aria-label="Remove @name" disabled="@Model.Used.Contains(name)">Remove</button>
+            </li>
+        }
+    </ul>
+    <p data-service-type-empty hidden="@(Model.Names.Length > 0)">No custom service types yet.</p>
+    @if (error is not null) { <p class="staff-error" role="alert">@error</p> }
+    else if (status is not null) { <p role="status">@status</p> }
+    <form class="service-editor content-category-form" asp-action="SaveType" method="post">
+        <input type="hidden" name="currentName" value="@current" />
+        <div class="auth-input-wrap">
+            <input id="service-type-name" name="name" value="@pendingName" placeholder=" " required maxlength="80" autofocus />
+            <label for="service-type-name">Service type name</label>
+        </div>
+        <button class="button button-tertiary" type="button" data-cancel-type-rename data-no-icon hidden="@(current is null)">Cancel rename</button>
+        <div class="logout-actions">
+            <button class="button button-secondary" type="button" data-close-service-types data-no-icon>Done</button>
+            <button class="button" type="submit" data-save-service-type data-no-icon>@(current is null ? "Add service type" : "Save name")</button>
+        </div>
+    </form>
+</dialog>
+<dialog class="logout-confirmation" data-confirm-service-type-removal aria-labelledby="remove-service-type-title" aria-describedby="remove-service-type-message">
+    <h2 id="remove-service-type-title">Remove service type?</h2>
+    <p id="remove-service-type-message"></p>
+    <form asp-action="RemoveType" method="post" class="logout-actions">
+        <input type="hidden" name="name" />
+        <button class="button button-secondary" data-cancel-type-removal type="button" data-no-icon autofocus>Cancel</button>
+        <button class="button logout-confirm" type="submit" data-danger="true" data-no-icon>Remove type</button>
+    </form>
+</dialog>

@@ -1,17 +1,20 @@
 @using HoleInHub.Business.Accounts
 @using HoleInHub.Web.Accounts
+@model bool
 @{
-    var layouts = new List<string> { "dashboard", "activity", "schedule", "queue", "cancellations", "customers", "delivery", "notifications", "profile", "coaches", "coach-editor" };
-    if (User.ManagesVenue()) { layouts.AddRange(["team", "reports", "settings"]); }
-    if (User.IsInRole(StaffRoles.Admin)) { layouts.AddRange(["resources", "services", "gallery-content"]); }
+    var layouts = new List<string> { "dashboard", "activity", "schedule", "schedule-list", "queue", "settlement", "cancellations", "customers", "delivery", "notifications", "profile", "coaches", "coach-editor" };
+    if (Model) { layouts.Add("lessons"); }
+    if (User.ManagesVenue()) { layouts.AddRange(["team", "reports", "settings", "resources", "services", "coach-rollout"]); }
+    if (User.IsInRole(StaffRoles.Admin)) { layouts.AddRange(["gallery-content", "api-keys", "api-logs"]); }
 }
 @foreach (var layout in layouts)
 {
     <template data-staff-nav-template="@layout">
         <div class="staff-page-skeleton" data-skeleton-layout="@layout">
+            @if (layout is "lessons" or "coach-editor" or "coach-rollout") { <span class="staff-skeleton-fill staff-skeleton-back"></span> }
             <div class="@(layout == "schedule" ? "staff-schedule-heading" : "staff-skeleton-heading")">
                 <span class="staff-skeleton-fill staff-skeleton-title"></span>
-                @if (layout == "dashboard")
+                @if (layout is "dashboard" or "reports")
                 {
                     <div class="dashboard-skeleton-toolbar"><span class="staff-skeleton-fill staff-skeleton-date"></span><span class="staff-skeleton-fill staff-skeleton-action"></span></div>
                 }
@@ -25,21 +28,30 @@
                         }
                     </div>
                 }
-                else if (layout is "coaches" or "coach-editor" or "customers" or "team" or "services" || layout == "settings" && User.IsInRole(StaffRoles.Admin))
+                else if (layout == "services")
+                {
+                    <div class="service-admin-actions"><span class="staff-skeleton-fill staff-skeleton-action"></span><span class="staff-skeleton-fill staff-skeleton-action"></span></div>
+                }
+                else if (layout is "coaches" or "coach-editor" or "customers" or "team" or "resources" or "api-keys" or "lessons" or "coach-rollout"
+                    || layout == "notifications" && User.IsInRole(StaffRoles.Admin) || layout == "settings" && User.IsInRole(StaffRoles.Admin))
                 {
                     <span class="staff-skeleton-fill staff-skeleton-action"></span>
                 }
             </div>
-            @if (layout is "reports" or "resources" or "services")
+            @if (layout is "profile" or "lessons" or "coach-rollout")
             {
                 <span class="staff-skeleton-fill staff-skeleton-description"></span>
             }
             @if (layout == "coaches")
             {
-                <div class="coach-skeleton-list">
-                    @for (var i = 0; i < 3; i++)
+                <div class="coach-card-grid">
+                    @for (var i = 0; i < 4; i++)
                     {
-                        <div><span class="staff-skeleton-fill"></span><span class="staff-skeleton-fill"></span><span class="staff-skeleton-fill"></span></div>
+                        <article class="coach-directory-card">
+                            <span class="coach-card-photo staff-skeleton-fill"></span>
+                            <span class="staff-skeleton-fill staff-skeleton-section-title"></span>
+                            <span class="staff-skeleton-fill staff-skeleton-action"></span>
+                        </article>
                     }
                 </div>
             }
@@ -47,9 +59,10 @@
             {
                 <div class="coach-skeleton-editor">
                     <span class="staff-skeleton-fill staff-skeleton-section-title"></span>
-                    <span class="staff-skeleton-fill"></span>
-                    <div class="coach-contact-fields"><span class="staff-skeleton-fill"></span><span class="staff-skeleton-fill"></span></div>
-                    <div class="coach-contact-fields"><span class="staff-skeleton-fill"></span><span class="staff-skeleton-fill"></span></div>
+                    <div class="coach-profile-layout">
+                        <span class="staff-skeleton-fill staff-skeleton-photo"></span>
+                        <div class="coach-contact-fields">@for (var field = 0; field < 4; field++) { <span class="staff-skeleton-fill staff-skeleton-control"></span> }</div>
+                    </div>
                 </div>
             }
             else if (layout == "schedule")
@@ -67,16 +80,21 @@
                     }
                 </div>
             }
-            else if (layout is "delivery" or "notifications")
+            else if (layout == "notifications")
             {
-                @if (layout == "delivery") { <div class="staff-skeleton-tabs">@for(var tab=0;tab<4;tab++){<span class="staff-skeleton-fill"></span>}</div> }
-                <div class="staff-skeleton-rows staff-skeleton-activity">
-                    @for(var row=0;row<6;row++) { <div class="staff-skeleton-row"><span class="staff-skeleton-fill staff-skeleton-icon"></span><div class="staff-skeleton-copy"><span class="staff-skeleton-fill"></span><span class="staff-skeleton-fill"></span></div><span class="staff-skeleton-fill"></span></div> }
+                <div class="staff-skeleton-rows staff-skeleton-notifications">
+                    @for(var row=0;row<6;row++) { <div class="staff-skeleton-row"><span class="staff-skeleton-fill staff-skeleton-icon"></span><div class="staff-skeleton-copy"><span class="staff-skeleton-fill"></span><span class="staff-skeleton-fill"></span></div><span class="staff-skeleton-fill staff-skeleton-icon"></span></div> }
                 </div>
             }
             else if (layout == "profile")
             {
-                <section class="staff-skeleton-facts"><span class="staff-skeleton-fill staff-skeleton-section-title"></span>@for(var row=0;row<5;row++){<div><span class="staff-skeleton-fill"></span><span class="staff-skeleton-fill"></span></div>}</section>
+                <div class="account-profile-layout">
+                    <div class="account-profile-identity"><span class="staff-skeleton-fill staff-skeleton-avatar"></span><div class="staff-skeleton-copy"><span class="staff-skeleton-fill"></span><span class="staff-skeleton-fill"></span></div></div>
+                    <div class="account-profile-form">
+                        @for (var row = 0; row < 2; row++) { <div class="account-name-fields"><span class="staff-skeleton-fill staff-skeleton-control"></span><span class="staff-skeleton-fill staff-skeleton-control"></span></div> }
+                        <span class="staff-skeleton-fill staff-skeleton-control"></span>
+                    </div>
+                </div>
             }
             else if (layout == "activity")
             {
@@ -126,25 +144,31 @@
             }
             else if (layout == "reports")
             {
-                <section class="staff-skeleton-facts">
-                    <span class="staff-skeleton-fill staff-skeleton-section-title"></span>
+                <partial name="_ReportsSkeleton" />
+            }
+            else if (layout is "resources" or "settlement" or "schedule-list" or "lessons" or "api-keys" or "api-logs" or "coach-rollout" or "delivery")
+            {
+                var columns = layout switch { "api-keys" => 3, "api-logs" or "resources" => 6, "schedule-list" => 7, "coach-rollout" => 2, _ => 5 };
+                @if (layout == "settlement")
+                {
+                    <div class="staff-skeleton-tools"><span class="staff-skeleton-fill staff-skeleton-search"></span></div>
+                }
+                else if (layout == "schedule-list")
+                {
+                    <div class="staff-skeleton-tools"><span class="staff-skeleton-fill staff-skeleton-date"></span><span class="staff-skeleton-fill staff-skeleton-switch"></span></div>
+                }
+                else if (layout == "delivery")
+                {
+                    <div class="staff-skeleton-tools"><div class="staff-skeleton-tabs">@for (var tab = 0; tab < 4; tab++) { <span class="staff-skeleton-fill"></span> }</div><span class="staff-skeleton-fill staff-skeleton-count"></span></div>
+                }
+                <div class="staff-skeleton-rows staff-skeleton-table" style="--skeleton-columns:@columns">
+                    <div class="staff-skeleton-table-heading">@for (var cell = 0; cell < columns; cell++) { <span class="staff-skeleton-fill"></span> }</div>
                     @for (var row = 0; row < 5; row++)
                     {
-                        <div><span class="staff-skeleton-fill"></span><span class="staff-skeleton-fill"></span></div>
-                    }
-                </section>
-            }
-            else if (layout == "resources")
-            {
-                <section class="staff-skeleton-resource-form">
-                    <span class="staff-skeleton-fill staff-skeleton-section-title"></span>
-                    <div>@for (var field = 0; field < 3; field++) { <span class="staff-skeleton-fill"></span> }<span class="staff-skeleton-fill staff-skeleton-action"></span></div>
-                </section>
-                <div class="staff-skeleton-rows staff-skeleton-resource-table">
-                    <div class="staff-skeleton-table-heading">@for (var cell = 0; cell < 4; cell++) { <span class="staff-skeleton-fill"></span> }</div>
-                    @for (var row = 0; row < 7; row++)
-                    {
-                        <div class="staff-skeleton-row"><div class="staff-skeleton-copy"><span class="staff-skeleton-fill"></span><span class="staff-skeleton-fill"></span></div><span class="staff-skeleton-fill"></span><span class="staff-skeleton-fill staff-skeleton-pill"></span><span class="staff-skeleton-fill staff-skeleton-action"></span></div>
+                        <div class="staff-skeleton-row">
+                            <div class="staff-skeleton-copy"><span class="staff-skeleton-fill"></span><span class="staff-skeleton-fill"></span></div>
+                            @for (var cell = 1; cell < columns; cell++) { <span class="staff-skeleton-fill"></span> }
+                        </div>
                     }
                 </div>
             }

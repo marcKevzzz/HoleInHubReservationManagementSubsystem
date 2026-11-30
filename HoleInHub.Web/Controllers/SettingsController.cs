@@ -13,7 +13,12 @@ namespace HoleInHubReservationManagementSubsystem.Controllers;
 public sealed class SettingsController(OperationalSettings settings) : Controller
 {
     [HttpGet("/staff/settings")]
-    public async Task<IActionResult> Index(CancellationToken ct) => View(SettingsForm.From(await settings.GetAsync(ct)));
+    public async Task<IActionResult> Index(CancellationToken ct)
+    {
+        var form = SettingsForm.From(await settings.GetAsync(ct));
+        ViewData["SavedReservationPolicy"] = await settings.PolicyAsync(ct);
+        return View(form);
+    }
     [Authorize(Roles = StaffRoles.Admin), HttpGet("/staff/gallery-content")]
     public IActionResult GalleryContent() => View();
 
@@ -62,6 +67,7 @@ public sealed class SettingsController(OperationalSettings settings) : Controlle
         var saved = await settings.GetAsync(ct);
         form.Publications = saved.Publications;
         form.UpdatedUtc = saved.UpdatedUtc;
+        ViewData["SavedReservationPolicy"] = await settings.PolicyAsync(ct);
         new ToastNotice("error", "Settings not saved", "Review the highlighted fields.").Store(TempData);
         return View("Index", form);
     }

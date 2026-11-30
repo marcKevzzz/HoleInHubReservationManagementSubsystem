@@ -17,19 +17,19 @@
 
         <section class="policy-panel" id="privacy" data-policy-panel aria-labelledby="privacy-title">
             <h2 id="privacy-title">@T("Privacy Policy")</h2>
-            @if (Model?.Publications.TryGetValue(nameof(Model.PrivacyPolicy), out var livePrivacyPolicy) == true) { <p class="policy-copy">@livePrivacyPolicy.Text</p> }
+            @if (Model?.Publications.TryGetValue(nameof(Model.PrivacyPolicy), out var livePrivacyPolicy) == true) { <partial name="_PublishedPolicyText" model="livePrivacyPolicy.Text" /> }
             else { <partial name="_PrivacyPolicyBody" /> }
         </section>
 
         <section class="policy-panel" id="terms" data-policy-panel aria-labelledby="terms-title">
             <h2 id="terms-title">@T("Terms and Conditions")</h2>
-            @if (Model?.Publications.TryGetValue(nameof(Model.BookingPolicy), out var liveBookingPolicy) == true) { <p class="policy-copy">@liveBookingPolicy.Text</p> }
+            @if (Model?.Publications.TryGetValue(nameof(Model.BookingPolicy), out var liveBookingPolicy) == true) { <partial name="_PublishedPolicyText" model="liveBookingPolicy.Text" /> }
             else { <partial name="_TermsPolicyBody" /> }
         </section>
 
         <section class="policy-panel" id="rules" data-policy-panel aria-labelledby="rules-title">
             <h2 id="rules-title">@T("Venue Policy")</h2>
-            @if (Model?.Publications.TryGetValue(nameof(Model.VenueRules), out var liveVenueRules) == true) { <p class="policy-copy">@liveVenueRules.Text</p> }
+            @if (Model?.Publications.TryGetValue(nameof(Model.VenueRules), out var liveVenueRules) == true) { <partial name="_PublishedPolicyText" model="liveVenueRules.Text" /> }
             else {
             <h3>@T("Opening hours")</h3>
             <p>@T("The venue is open Monday from 11:00 AM to midnight and Tuesday through Sunday from 10:00 AM to midnight. All times are Asia/Manila time. The available booking times shown on the website control on holidays, special events, and temporary closures.")</p>

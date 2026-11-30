@@ -170,8 +170,11 @@
             });
         const sourceType = move.track.closest('[data-bay-type]').dataset.bayType;
         const targetType = target?.closest('[data-bay-type]').dataset.bayType;
-        move.upgrade = sourceType === 'Regular' && targetType === 'VIP';
-        const compatible = target?.dataset.createBay && (sourceType === targetType || (move.upgrade && Number(move.bar.dataset.bayCount) === 1));
+        const allowed = JSON.parse(move.bar.dataset.moveBays || 'null');
+        const targetBay = target?.dataset.createBay;
+        const assigned = allowed?.includes(targetBay);
+        move.upgrade = !assigned && (move.bar.dataset.bookingRule || sourceType) === 'Regular' && targetType === 'VIP';
+        const compatible = targetBay && ((assigned ?? sourceType === targetType) || (move.upgrade && Number(move.bar.dataset.bayCount) === 1));
         const alreadySelected = retained.includes(target);
         move.target = target;
         if (target) move.lastTarget = target;

@@ -1,6 +1,6 @@
 # Continue with Hole In Hub
 
-Proposed integration contract for the Ordering team. Shared sign-in requires an OpenID Connect provider in Hole In Hub and a client in Ordering. The existing customer profile API already supports a separate, one-time approval for sharing contact details.
+Hole In Hub provides an OpenID Connect provider for the Ordering team. Ordering implements its own confidential client. The existing customer profile API already supports a separate, one-time approval for sharing contact details.
 
 ## Customer journey
 
@@ -19,7 +19,11 @@ Hole In Hub sets the ID token's `sub` to the stable customer account ID returned
 
 ## Delivery and acceptance
 
-Hole In Hub can implement discovery, authorization, token issuance and signing-key management and verify the flow with a local test client before the Ordering repository exists. Ordering will supply its callback URL for each environment and implement the button, callback and order ownership. Exchange client credentials privately.
+Ordering implements the button, callback, session and order ownership. Discover the provider at `/.well-known/openid-configuration`. Request `response_type=code` and use query response mode. Store the verified issuer and subject together.
+
+Apply migration 033 through the Migrator to expire redeemed-code markers. The provider is disabled by default. Configure Web per environment with `OrderingIdentity__Enabled=true`, `OrderingIdentity__Issuer` (public HTTPS issuer with trailing slash), `OrderingIdentity__ClientId`, and `OrderingIdentity__RedirectUri` (exact HTTPS callback). Set `OrderingIdentity__SigningCertificatePath`, `OrderingIdentity__SigningKeyPath`, `OrderingIdentity__EncryptionCertificatePath`, and `OrderingIdentity__EncryptionKeyPath` to separate PEM certificate and private key pairs for signing and encryption. Use the same configuration and keys on each Web instance. In **API keys**, issue a key with `ordering.sign-in` and give it privately to Ordering to use as its OIDC client secret. An expired or deleted key can no longer redeem authorization codes.
+
+To request address, birthdate and profile photo along with the customer's contact details, use the separate `ordering.profile.read` permission and the [full-profile approval flow](../API-KEYS.md#full-profile-sharing-for-ordering).
 
 Before rollout, exercise password and Google sign-in, new account verification, password recovery and cancellation from an Ordering checkout. Verify two orders around an email change retain the same owner. Confirm a mismatched callback, replayed code, invalid token or ineligible account cannot start an Ordering session.
 

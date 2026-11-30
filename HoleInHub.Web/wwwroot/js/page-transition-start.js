@@ -5,7 +5,6 @@
         sessionStorage.removeItem(key);
         if (pending?.path === location.pathname && Date.now() - pending.at < 10000) {
             document.documentElement.classList.add('account-arriving');
-            if (pending.fromTab) document.documentElement.dataset.accountFromTab = pending.fromTab;
             setTimeout(() => document.documentElement.classList.remove('account-arriving'), 2000);
         }
     } catch { /* Native navigation remains usable without browser storage. */ }

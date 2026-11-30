@@ -10,8 +10,30 @@ using Microsoft.AspNetCore.Mvc;
 namespace HoleInHubReservationManagementSubsystem.Controllers;
 
 [Authorize, ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed class AccountHubController(UserManager<AccountUser> users, ReservationService reservations) : Controller
+public sealed class AccountHubController(UserManager<AccountUser> users, ReservationService reservations, AccountService accounts) : Controller
 {
+    [HttpGet("/my-profile/photo")]
+    public async Task<IActionResult> ProfilePhoto(CancellationToken ct)
+    {
+        var image = await accounts.ReadProfilePhotoAsync(User.FindFirstValue(ClaimTypes.NameIdentifier)!, ct);
+        if (image is not { } photo) { return NotFound(); }
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        return File(photo.Bytes, photo.ContentType);
+    }
+
+    [HttpPost("/my-profile/photo"), ValidateAntiForgeryToken]
+    [RequestSizeLimit(ProfilePhotoUpload.RequestBytes), RequestFormLimits(MultipartBodyLengthLimit = ProfilePhotoUpload.RequestBytes)]
+    public async Task<IActionResult> SaveProfilePhoto([FromForm] IFormFile? photo, CancellationToken ct)
+    {
+        try
+        {
+            await ProfilePhotoUpload.SaveAsync(accounts, User.FindFirstValue(ClaimTypes.NameIdentifier)!, ModelState.IsValid ? photo : null, ct);
+            TempData["ProfileSaved"] = "Your profile photo has been updated.";
+        }
+        catch (ArgumentException error) { TempData["ProfilePhotoError"] = error.Message; }
+        return RedirectToAction(nameof(Profile));
+    }
+
     [HttpGet("/notifications")]
     public async Task<IActionResult> Notifications(int page, CancellationToken ct, string? filter = null)
     {
@@ -62,23 +84,26 @@ public sealed class AccountHubController(UserManager<AccountUser> users, Reserva
     }
 
     [HttpGet("/my-profile/share/{keyId}")]
-    public async Task<IActionResult> Share(string keyId, [FromServices] HoleInHub.Business.Services.IntegrationAccess access, CancellationToken ct)
+    public async Task<IActionResult> Share(string keyId, [FromServices] HoleInHub.Business.Services.IntegrationAccess access, CancellationToken ct, bool full = false)
     {
         if (StaffRoles.Workspace.Any(User.IsInRole)) { return Forbid(); }
-        var recipient = await access.ProfileRecipientAsync(keyId, ct);
+        ViewData["FullProfile"] = full;
+        var recipient = await access.ProfileRecipientAsync(keyId, ct, full);
         return recipient is null ? NotFound() : View("Share", recipient);
     }
 
     [HttpPost("/my-profile/share/{keyId}"), ValidateAntiForgeryToken]
     public async Task<IActionResult> ApproveShare(string keyId, [FromServices] HoleInHub.Business.Services.IntegrationAccess access,
-        [FromServices] CustomerShareCode codes, CancellationToken ct)
+        [FromServices] CustomerShareCode codes, CancellationToken ct, bool full = false)
     {
         if (StaffRoles.Workspace.Any(User.IsInRole)) { return Forbid(); }
         var user = await users.GetUserAsync(User);
         if (user is null) { return Challenge(); }
-        var recipient = await access.ProfileRecipientAsync(keyId, ct);
+        ViewData["FullProfile"] = full;
+        var recipient = await access.ProfileRecipientAsync(keyId, ct, full);
         if (recipient is null) { return NotFound(); }
-        ViewData["ShareCode"] = codes.Issue(keyId, SharedContact.FromAccount(user));
+        if (full && (!user.EmailConfirmed || !user.Roles.Contains("Customer") || user.Roles.Any(StaffRoles.Workspace.Contains))) { return Forbid(); }
+        ViewData["ShareCode"] = codes.Issue(keyId, SharedContact.FromAccount(user, full));
         return View("Share", recipient);
     }
 
@@ -94,6 +119,7 @@ public sealed class AccountHubController(UserManager<AccountUser> users, Reserva
 
         ViewData["ProfileEditing"] = edit;
         ViewData["Email"] = user.Email;
+        ViewData["HasProfilePhoto"] = await accounts.HasProfilePhotoAsync(user.Id, ct);
         return View(new AccountProfileModel { FirstName = user.FirstName, LastName = user.LastName, Phone = HoleInHub.Business.Accounts.ContactRules.PhoneDigits(user.Phone), Birthdate = user.Birthdate, Address = user.Address });
     }
 
@@ -108,6 +134,7 @@ public sealed class AccountHubController(UserManager<AccountUser> users, Reserva
         }
 
         ViewData["Email"] = user.Email;
+        ViewData["HasProfilePhoto"] = await accounts.HasProfilePhotoAsync(user.Id, ct);
         if (!string.IsNullOrEmpty(model.PhoneCountry) && !HoleInHub.Business.Accounts.ContactRules.IsCountryPhone(model.PhoneCountry, model.Phone))
         {
             ModelState.AddModelError(nameof(model.Phone), "Check the contact number's length and selected country code.");

@@ -26,10 +26,18 @@ test('coach photo and service assignments persist', async ({ page }, info) => {
     await page.getByRole('button', { name: 'Assigned coaches', exact: true }).click();
     await page.getByRole('option', { name, exact: true }).click();
     await expect(page.getByRole('button', { name: 'Assigned coaches', exact: true })).toHaveAttribute('aria-expanded', 'false');
+    await page.locator('[data-allowed-bays] summary').click();
+    const bay = page.getByRole('group', { name: 'Bookable bays' }).getByRole('checkbox', { name: 'Bay 1', exact: true });
+    await expect(bay).toBeChecked();
+    const excludedBay = page.getByRole('group', { name: 'Bookable bays' }).locator('label').filter({ hasText: /^Bay 2\s*$/ });
+    if (await excludedBay.locator('input').isChecked()) await excludedBay.click();
     await page.getByRole('button', { name: 'Save service', exact: true }).click();
     await expect(page).toHaveURL(/\/admin\/services$/);
     await page.goto('/admin/services/PhilippineCoach/edit');
     await expect(page.getByRole('button', { name: 'Assigned coaches', exact: true })).toContainText(name);
+    await page.locator('[data-allowed-bays] summary').click();
+    await expect(bay).toBeChecked();
+    await expect(excludedBay.locator('input')).not.toBeChecked();
     await page.screenshot({ path: '../.local/coach-service-' + info.project.name + '.png', fullPage: true });
     await page.goto(coachUrl);
     await page.getByRole('button', { name: 'Enlarge profile photo' }).hover();

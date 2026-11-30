@@ -1,0 +1,65 @@
+@model StaffSettlementQueue
+@{
+    Layout = "_StaffLayout";
+    ViewData["Title"] = "Awaiting settlement";
+    var queueUrl = Url.RouteUrl("staff-review-section", new { section = "settlement" });
+    string? PageUrl(int page) => Url.RouteUrl("staff-review-section", new { section = "settlement", reference = Model.Reference, page });
+}
+<div class="staff-workspace staff-review">
+    <header class="staff-workspace-heading"><h1>Awaiting settlement</h1></header>
+    <div class="staff-date-controls review-toolbar">
+        <form action="@queueUrl" method="get" class="staff-lookup" role="search" aria-label="Find a visit awaiting settlement" data-settlement-search>
+            <div class="auth-input-wrap">
+                <partial name="_StaffIcon" model='"search"' />
+                <label for="settlement-reference" class="sr-only">Search by reservation ID or guest name</label>
+                <input id="settlement-reference" name="reference" type="search" value="@Model.Reference" maxlength="100"
+                       placeholder="Reservation ID or guest name" aria-controls="settlement-results" />
+            </div>
+            <noscript><button class="button button-secondary" type="submit">Search</button></noscript>
+        </form>
+    </div>
+    <p class="activity-feedback" role="status" data-settlement-search-status hidden></p>
+    <div id="settlement-results" data-settlement-results aria-live="polite">
+    @if (Model.Rows.Count == 0)
+    {
+        <partial name="_StaffEmptyState" model='Model.Reference is not null
+            ? ("search", "No matching visits", "Try another reservation ID or guest name.", queueUrl, "Clear search")
+            : Model.Page > 1
+                ? ("pending", "No visits on this page", "Go back to see earlier visits awaiting settlement.", PageUrl(Model.Page - 1), "Previous page")
+                : ("pending", "No visits awaiting settlement", "Visits appear here after staff end the session and before they complete checkout.", (string?)null, (string?)null)' />
+    }
+    else
+    {
+        <div class="resource-table" role="region" aria-label="Visits awaiting settlement" tabindex="0">
+            <table>
+                <thead>
+                    <tr><th scope="col">Reservation ID</th><th scope="col">Customer</th><th scope="col">Bays</th><th scope="col">Departure (Manila)</th><th scope="col">Settlement</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in Model.Rows)
+                    {
+                        var booking = row.Booking;
+                        <tr>
+                            <th scope="row"><a class="staff-link" asp-action="Details" asp-route-id="@booking.Id" asp-route-fromQueue="true"
+                                               asp-route-filter="settlement" asp-route-reference="@Model.Reference" asp-route-page="@(Model.Page > 1 ? Model.Page : (int?)null)">@booking.Reference</a></th>
+                            <td>@booking.FirstName @booking.LastName</td>
+                            <td>@StaffReviewQueue.Bays(booking)</td>
+                            <td>@(booking.CheckedOutUtc is { } departure ? StaffReviewQueue.Local(departure).ToString("d MMM yyyy, h:mm tt") : "—")</td>
+                            <td>@(row.Ready ? "Ready to complete" : "Awaiting POS confirmation")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    @if (Model.Rows.Count > 0 && (Model.Page > 1 || Model.HasMore))
+    {
+        <nav class="dashboard-pagination" aria-label="Settlement queue pages">
+            @if (Model.Page > 1) { <a href="@PageUrl(Model.Page - 1)" rel="prev">Previous</a> }
+            <span>Page @Model.Page</span>
+            @if (Model.HasMore) { <a href="@PageUrl(Model.Page + 1)" rel="next">Next</a> }
+        </nav>
+    }
+    </div>
+</div>
+@section Scripts { <script src="~/js/settlement-search.js" asp-append-version="true"></script> }

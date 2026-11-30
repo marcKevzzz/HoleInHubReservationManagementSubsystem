@@ -38,7 +38,8 @@ public sealed partial class ReservationService
             record.Status == "Confirmed" && now >= AttendanceRules.FollowUpDue(record.StartUtc, record.EndUtc))
         {
             RequirePosSettlement = policy.Value.RequirePosSettlement,
-            CanCompleteCheckout = record.Status == AttendanceRules.AwaitingSettlement && AttendanceRules.HasFinalSettlement(record, now),
+            CanCompleteCheckout = record.Status == AttendanceRules.AwaitingSettlement && record.CheckedOutUtc.HasValue
+                && AttendanceRules.HasFinalSettlement(record, now),
             CheckoutCompletedUtc = record.CheckoutCompletedUtc,
             SettlementBill = record.FinalSettlement?.BillReference,
             AttendanceOperationsAvailable = attendanceOperations,

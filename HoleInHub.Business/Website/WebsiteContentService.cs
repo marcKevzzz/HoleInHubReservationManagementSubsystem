@@ -185,7 +185,7 @@ public sealed class WebsiteContentService(WebsiteContentPersistence persistence)
         return Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme is "https" or "http" && uri.Host.Length > 0;
     }
 
-    private static string ImageType(ReadOnlySpan<byte> bytes)
+    internal static string ImageType(ReadOnlySpan<byte> bytes)
     {
         if (bytes.Length >= 33 && bytes[..8].SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }) &&
             bytes[12..16].SequenceEqual("IHDR"u8))

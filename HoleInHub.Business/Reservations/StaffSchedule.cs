@@ -6,6 +6,7 @@ public sealed record StaffScheduleEntry(DateTime Start, DateTime End, string Sta
     long Revision = 0, bool CanMove = false, string Location = "", int BayCount = 1, string? MoveRestriction = null)
 {
     public bool HoldsCapacity => Status is "Pending" or "Confirmed" or "Checked-In" or "Blocked";
+    public string[]? AllowedBayIds { get; init; }
 }
 
 public sealed partial class ReservationService
@@ -33,6 +34,7 @@ public sealed partial class ReservationService
         var start = TimeZoneInfo.ConvertTimeToUtc(day.ToDateTime(TimeOnly.MinValue), ReservationRules.Manila);
         var end = TimeZoneInfo.ConvertTimeToUtc(day.AddDays(1).ToDateTime(TimeOnly.MinValue), ReservationRules.Manila);
         var (resources, bookings, blocks) = await persistence.ReadScheduleAsync(start, end, ct, (clock ?? TimeProvider.System).GetUtcNow().UtcDateTime);
+        var offerings = serviceCatalog is null || bookings.Count == 0 ? [] : (await serviceCatalog.GetAllAsync(ct)).ToArray();
         var bookingBays = bookings.SelectMany(booking => booking.ResourceIds.Select(id =>
             (Id: id, Name: booking.ResourceNames.GetValueOrDefault(id, id))));
         var bays = resources.Select(resource => (resource.Id, resource.Name, resource.Active, resource.Service))
@@ -42,7 +44,11 @@ public sealed partial class ReservationService
         return bays.Select(bay =>
         {
             var entries = bookings.Where(booking => booking.ResourceIds.Contains(bay.Id))
-                .Select(ScheduleEntry)
+                .Select(booking => ScheduleEntry(booking) with
+                {
+                    AllowedBayIds = offerings.FirstOrDefault(item => item.Id == (booking.ServiceEntryId ?? booking.Service)
+                        && item.BookingService == booking.Service)?.AllowedBayIds
+                })
                 .Concat(blocks.Where(block => block.ResourceIds.Contains(bay.Id) || (bay.Active && block.ResourceIds.Length == 0))
                     .Select(block => new StaffScheduleEntry(Local(block.StartUtc), Local(block.EndUtc), "Blocked", Reason: block.Reason, BlockId: block.Id)))
                 .OrderBy(entry => entry.Start).ThenBy(entry => entry.End).ToArray();

@@ -3,13 +3,20 @@ using HoleInHub.Business.Accounts;
 namespace HoleInHub.Business.Reservations;
 
 public sealed record StaffCustomer(string BookingId, string FirstName, string LastName, string Email, string Phone,
-    string Kind, string Reference, DateTime CreatedUtc, string? CustomerId = null);
+    string Kind, string Reference, DateTime CreatedUtc, string? CustomerId = null, string? AccountId = null);
 public sealed record StaffCustomerDirectory(IReadOnlyList<StaffCustomer> Items, string Search, int Page, bool HasMore);
 public sealed record StaffCustomerProfile(StaffCustomer Customer, IReadOnlyList<ReservationDto> Bookings, long Total,
-    long Upcoming, long Completed, long Cancelled, bool UpcomingOnly, int Page, bool HasMore);
+    long Upcoming, long Completed, long Cancelled, bool UpcomingOnly, int Page, bool HasMore, DateOnly? BookingContactBirthdate = null);
 
 public sealed partial class ReservationService
 {
+    public async Task<IReadOnlyDictionary<string, string>> GetCustomerAccountLinksAsync(string[] reservationIds, CancellationToken ct)
+    {
+        var rows = await persistence.ReadCustomerAccountLinksAsync(reservationIds, ct);
+        return rows.Select(row => (row.Id, Account: LinkedAccount(row))).Where(row => row.Account is not null)
+            .ToDictionary(row => row.Id, row => row.Account!);
+    }
+
     public async Task<StaffCustomerDirectory> SearchCustomersAsync(string? search, int page, CancellationToken ct)
     {
         var term = search?.Trim() ?? "";
@@ -35,12 +42,18 @@ public sealed partial class ReservationService
         page = Math.Clamp(page, 1, 1000);
         var result = await persistence.ReadCustomerProfileAsync(bookingId, upcomingOnly, page, (clock ?? TimeProvider.System).GetUtcNow().UtcDateTime, ct);
         return result is null ? null : new(Contact(result.Customer), result.Bookings.Select(Map).ToArray(),
-            result.Total, result.Upcoming, result.Completed, result.Cancelled, upcomingOnly, page, result.HasMore);
+            result.Total, result.Upcoming, result.Completed, result.Cancelled, upcomingOnly, page, result.HasMore, result.Customer.Contact.ContactBirthdate);
     }
 
     private static StaffCustomer Contact(HoleInHub.Data.Reservations.CustomerContactRecord row)
     {
         var record = row.Contact;
-        return new(record.Id, record.FirstName, record.LastName, record.Email, record.Phone, row.Kind, record.Reference, record.CreatedUtc, row.CustomerId);
+        return new(record.Id, record.FirstName, record.LastName, record.Email, record.Phone, row.Kind, record.Reference, record.CreatedUtc, row.CustomerId, LinkedAccount(record));
+    }
+
+    private static string? LinkedAccount(HoleInHub.Data.Reservations.ReservationRecord record)
+    {
+        var account = string.IsNullOrWhiteSpace(record.CustomerAccountId) ? record.AccountId : record.CustomerAccountId;
+        return string.IsNullOrWhiteSpace(account) || account.StartsWith("guest:", StringComparison.Ordinal) || account.StartsWith("staff:", StringComparison.Ordinal) ? null : account;
     }
 }

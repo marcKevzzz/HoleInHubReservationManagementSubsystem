@@ -7,6 +7,7 @@
     var early = checkout && now < booking.EndUtc;
     var complete = Model.Context.CanCompleteCheckout;
     var endSession = checkout && Model.Context.RequirePosSettlement;
+    var reference = Model.Queue.Filter == "settlement" ? Context.Request.Query["reference"].FirstOrDefault() : null;
     var action = complete ? "complete-checkout" : endSession ? "end-session" : checkout ? "check-out" : "check-in";
     var available = Model.Context.CanCheckIn || checkout || complete;
     var attendance = Model.AttendanceForm?.Action is "check-in" or "check-out" or "end-session" or "complete-checkout" ? Model.AttendanceForm : new StaffAttendanceForm
@@ -37,16 +38,26 @@
     <div asp-validation-summary="All" class="staff-error" role="alert"></div>
     @if (Model.Context.CheckoutCompletedUtc is DateTime completed)
     {
-        <p class="attendance-note">Checkout completed @StaffReviewQueue.Local(completed).ToString("d MMM yyyy, h:mm tt") Manila time � POS bill @Model.Context.SettlementBill</p>
+        <p class="attendance-note">Checkout completed @StaffReviewQueue.Local(completed).ToString("d MMM yyyy, h:mm tt") Manila time · POS bill @Model.Context.SettlementBill</p>
     }
     @if (booking.Status == AttendanceRules.AwaitingSettlement)
     {
         <p class="attendance-note">@(complete ? $"POS settlement confirmed for bill {Model.Context.SettlementBill}." : "Session ended. Waiting for POS to confirm all linked bills are settled.")</p>
+        @if (!complete && Model.Context.RequirePosSettlement)
+        {
+            <form asp-action="CheckPos" asp-route-id="@booking.Id" asp-route-date="@Model.ScheduleDate" asp-route-reference="@reference"
+                  asp-route-fromQueue="@Model.FromQueue" asp-route-filter="@(Model.FromQueue ? Model.Queue.Filter : null)"
+                  asp-route-returnSchedule="@ViewData["ScheduleListUrl"]" asp-route-day="@Model.Queue.Day" asp-route-sort="@Model.Queue.Sort"
+                  asp-route-page="@(Model.Queue.Page > 1 ? Model.Queue.Page : (int?)null)" method="post">
+                <button class="button button-secondary" type="submit">Check POS</button>
+            </form>
+        }
     }
     @if (available)
     {
         <p class="attendance-note">@(early ? $"{Math.Ceiling((booking.EndUtc - now).TotalMinutes)} minutes remain. Add an early checkout reason." : complete ? "Complete checkout for this settled visit." : endSession ? "End the session when all booked bays are clear." : checkout ? "Checking out releases all booked bays." : "Check-in keeps the original end time.")</p>
         <form asp-action="Attendance" asp-route-id="@booking.Id" asp-route-date="@Model.ScheduleDate" asp-route-returnSchedule="@ViewData["ScheduleListUrl"]"
+              asp-route-reference="@reference"
               asp-route-fromQueue="@Model.FromQueue" asp-route-filter="@(Model.FromQueue ? Model.Queue.Filter : null)"
               asp-route-day="@Model.Queue.Day" asp-route-page="@(Model.Queue.Page > 1 ? Model.Queue.Page : (int?)null)" asp-route-sort="@Model.Queue.Sort" method="post" class="staff-create-form"
               data-attendance-form data-check-in-opens="@AttendanceRules.CheckInOpens(booking.StartUtc).ToString("O")" data-session-start="@booking.StartUtc.ToString("O")" data-session-end="@booking.EndUtc.ToString("O")">
@@ -70,7 +81,7 @@
     {
         <button class="button" type="button" disabled>Check-in unavailable</button>
     }
-    else
+    else if (booking.Status != AttendanceRules.AwaitingSettlement)
     {
         <p class="attendance-note">@(booking.Status == "Completed" ? "Guest checked out." : "No attendance action is available.")</p>
     }

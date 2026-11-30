@@ -36,6 +36,19 @@ public sealed partial class StaffBlockHttpTests
             Assert.Contains("aria-label=\"Timeline\" title=\"Timeline\"", emptyTimeline);
             Assert.Contains("aria-label=\"List\" title=\"List\"", emptyTimeline);
             Assert.Contains("No reservations in this date range", await client.GetStringAsync(range));
+            using var admin = Client(factory, "Admin");
+            var adminNavigation = await admin.GetStringAsync(range);
+            Assert.Contains("data-nav-layout=\"api-keys\"", adminNavigation);
+            Assert.Contains("data-nav-layout=\"api-logs\"", adminNavigation);
+            Assert.Contains("data-staff-nav-template=\"api-keys\"", adminNavigation);
+            Assert.Contains("data-staff-nav-template=\"api-logs\"", adminNavigation);
+            Assert.Contains("data-nav-layout=\"settlement\"", adminNavigation);
+            Assert.Contains("data-staff-nav-template=\"settlement\"", adminNavigation);
+            using var manager = Client(factory, "Manager");
+            var managerNavigation = await manager.GetStringAsync(range);
+            Assert.Contains("data-staff-nav-template=\"resources\"", managerNavigation);
+            Assert.Contains("data-staff-nav-template=\"services\"", managerNavigation);
+            Assert.DoesNotContain("data-staff-nav-template=\"api-keys\"", managerNavigation);
             Assert.Contains("Choose a valid start date", await client.GetStringAsync("/staff/reservations/list?from=nope&to=2026-11-11"));
             Assert.Contains("Choose a start date on or before", await client.GetStringAsync("/staff/reservations/list?from=2026-11-12&to=2026-11-11"));
 
@@ -61,6 +74,9 @@ public sealed partial class StaffBlockHttpTests
             rows.Add(Booking(20, end.AddMinutes(-1), end.AddHours(1)));
             rows.Add(Booking(21, start.AddHours(-1), start));
             rows.Add(Booking(22, end, end.AddHours(1)));
+            rows.Single(row => row.Id == "row-07").CustomerAccountId = "schedule-customer";
+            await new HoleInHub.Data.Accounts.AccountPersistence(context).SaveProfilePhotoAsync(
+                "schedule-customer", "image/png", Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a93sAAAAASUVORK5CYII="), default);
             await context.Database.GetCollection<ReservationRecord>("reservations").InsertManyAsync(rows);
 
             var first = WebUtility.HtmlDecode(await client.GetStringAsync(range));
@@ -68,6 +84,10 @@ public sealed partial class StaffBlockHttpTests
             Assert.Equal(Enumerable.Range(0, 20).Select(i => $"HIH-LIST-{i:D2}"),
                 Regex.Matches(first, "HIH-LIST-[0-9]{2}").Select(match => match.Value));
             Assert.Contains("Bay One, bay-2", first);
+            Assert.Contains("/staff/profile/photos/schedule-customer", first);
+            Assert.Matches("class=\"person-avatar\"[^>]*>\\s*AS\\s*</span>", first);
+            var queue = await client.GetStringAsync("/staff/review-queue/expired?day=2026-11-10");
+            Assert.Contains("/staff/profile/photos/schedule-customer", queue);
             Assert.Contains("9 Nov 2026, 11:00 PM", first);
             foreach (var status in statuses) { Assert.Contains($"data-status=\"{status}\"", first); }
             Assert.Matches("(?s)HIH-LIST-00</a>(?:(?!</tr>).)*data-status=\"Expired\"", first);

@@ -1,4 +1,5 @@
 @using HoleInHub.Business.Reservations
+@inject HoleInHub.Business.Accounts.AccountService Accounts
 @model StaffCustomerDirectory
 @{
     Layout = "_StaffLayout";
@@ -6,6 +7,7 @@
     var error = ViewData["SearchError"] as string;
     var hint = ViewData["SearchHint"] as string;
     var mergeReady = ViewData["CustomerMergeReady"] is true;
+    var photos = await Accounts.ProfilePhotoIdsAsync(Model.Items.Select(customer => customer.AccountId).OfType<string>(), Context.RequestAborted);
 }
 <div class="staff-workspace staff-customers people-page" data-customer-directory-page>
     <header class="staff-workspace-heading people-directory-heading">
@@ -48,9 +50,15 @@
             @foreach (var customer in Model.Items)
             {
                 <div class="customer-directory-row customer-directory-item" role="row" data-customer-key="@customer.BookingId" data-customer-name="@CustomerLabels.Name(customer.FirstName,customer.LastName)" data-merge-url="@Url.Action("Merge",new { id=customer.BookingId })">
-                    <div role="cell" class="customer-identity-cell">@if (mergeReady && customer.Kind != "Manual") { <span class="customer-merge-grip" data-merge-handle hidden aria-hidden="true" title="Drag to another customer to review a merge"><partial name="_StaffIcon" model='"grip"' /></span> }<div><strong>@CustomerLabels.Name(customer.FirstName, customer.LastName)</strong><small>@CustomerLabels.Kind(customer.Kind)</small>
+                    <div role="cell" class="customer-identity-cell">
+                        @if (mergeReady && customer.Kind != "Manual") { <span class="customer-merge-grip" data-merge-handle hidden aria-hidden="true" title="Drag to another customer to review a merge"><partial name="_StaffIcon" model='"grip"' /></span> }
+                        <div class="people-name">
+                            <partial name="_PersonAvatar" model='(CustomerLabels.Name(customer.FirstName, customer.LastName), customer.AccountId is { } id && photos.Contains(id) ? Url.RouteUrl("staff-account-avatar", new { accountId = id }) : null)' />
+                            <div><strong>@CustomerLabels.Name(customer.FirstName, customer.LastName)</strong><small>@CustomerLabels.Kind(customer.Kind)</small>
 
-                        <small data-merge-row-feedback aria-hidden="true"></small></div></div>
+                            <small data-merge-row-feedback aria-hidden="true"></small></div>
+                        </div>
+                    </div>
                     <div role="cell">
                         <span><span class="sr-only">Customer ID </span>@(customer.CustomerId ?? "—")</span></div>
                     <div role="cell"><span>@(string.IsNullOrWhiteSpace(customer.Phone) ? "Phone not recorded" : CustomerLabels.Phone(customer.Phone))</span>

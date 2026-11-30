@@ -214,7 +214,7 @@ textarea {
   color: white;
   font-family: var(--display);
   font-size: 11px;
-  letter-spacing: 1px;
+  letter-spacing: 0.4px;
   line-height: 1;
   box-sizing: border-box;
   white-space: nowrap;
@@ -927,13 +927,19 @@ html:is(.mvc-arriving,.mvc-leaving) { overflow:hidden; overscroll-behavior:none;
 .auth-story-copy p{font-size:16px;line-height:1.7;max-width:36ch}
 .auth-story-caption{font-size:11px;letter-spacing:.16em}
 .auth-main{display:flex;flex-direction:column;padding:40px clamp(24px,6vw,100px);min-width:0}
+@media (width > 800px) {
+  html:has(.auth-registration){overflow:hidden;scrollbar-gutter:auto}
+  .auth-registration .auth-shell{height:100dvh;min-height:0;grid-template-rows:minmax(0,1fr)}
+  .auth-registration .auth-main{min-height:0;overflow-y:auto;overscroll-behavior-y:contain}
+  .auth-registration .account-page{flex-shrink:0}
+}
 .auth-page .account-page{width:100%;max-width:440px;margin:auto;padding:48px 0}
 .auth-page .account-inner{max-width:none}
 .auth-page .account-inner h1{font-size:clamp(34px,3.2vw,48px);line-height:1.15;letter-spacing:-.02em;margin:0 0 16px;text-transform:none}
 .auth-intro{color:var(--muted);font-size:15px;line-height:1.7;margin:0 0 32px}
 .auth-page .account-inner .field{margin:0 0 22px;gap:8px}
 .auth-page .account-inner .field label{margin:0;font-size:13px;font-weight:400}
-.auth-page .account-inner .field input{border:0;border-bottom:1px solid var(--color-control-line);border-radius:0;padding:26px 0 8px;min-height:64px;background:var(--paper);font-size:16px;caret-color:var(--green)}
+.auth-page .account-inner .field input,.account-profile-form .auth-input-wrap>input{border:0;border-bottom:1px solid var(--color-control-line);border-radius:0;padding:26px 0 8px;min-height:64px;background:var(--paper);font-size:16px;caret-color:var(--green)}
 .auth-page .account-inner .field input:focus{border-color:var(--green)}
 .auth-hint{font-size:12px;color:var(--muted);line-height:1.6;margin:0}
 .auth-page .field-error,.auth-page .validation-summary{font-size:13px;color:var(--color-error);line-height:1.6}
@@ -956,23 +962,25 @@ html:is(.mvc-arriving,.mvc-leaving) { overflow:hidden; overscroll-behavior:none;
 @media(max-width:800px){.auth-shell{grid-template-columns:1fr}.auth-story{min-height:0;padding:24px;background:var(--paper)}.auth-story::after,.auth-photo,.auth-story-copy,.auth-story-caption{display:none}.auth-brand{padding:0}.auth-brand img{width:150px}.auth-brand::after{opacity:0}.auth-main{padding:0 24px 32px}.auth-page .account-page{padding:32px 0;margin:0 auto}}
 
 .auth-input-wrap{position:relative}
-.auth-input-wrap::after{content:"";position:absolute;inset:auto 0 0;height:2px;background:var(--green);transform:scaleX(0);transform-origin:right;pointer-events:none}
-.auth-input-wrap:focus-within::after{transform:scaleX(1);transform-origin:left}
-.auth-page .account-inner .field input[aria-invalid=true]{border-bottom-color:var(--color-error-line)}
-.auth-input-wrap:has([aria-invalid=true],.input-validation-error:not([aria-invalid=false]))::after{background:var(--color-error)}
+.auth-input-wrap::after,.account-profile-form .profile-phone-field::after{content:"";position:absolute;inset:auto 0 0;height:2px;background:var(--green);transform:scaleX(0);transform-origin:right;pointer-events:none}
+.auth-input-wrap:focus-within::after,.account-profile-form .profile-phone-field:focus-within::after{transform:scaleX(1);transform-origin:left}
+.auth-page .account-inner .field input[aria-invalid=true],.account-profile-form .auth-input-wrap>input[aria-invalid=true]{border-bottom-color:var(--color-error-line)}
+.auth-input-wrap:has([aria-invalid=true],.input-validation-error:not([aria-invalid=false]))::after,.account-profile-form .profile-phone-field:has([aria-invalid=true])::after{background:var(--color-error)}
 .auth-page .account-inner .field{gap:4px;margin-bottom:12px}
 .auth-page .field-error{display:block;min-height:38px;padding-top:6px;font-size:12px;line-height:1.5}
 .auth-page .field-error[data-valid=true]{color:var(--green)}
-.auth-page .auth-input-wrap input:focus-visible{outline:none}
+:is(.auth-page,.account-profile-form) .auth-input-wrap input:focus-visible{outline:none}
 .auth-switch a,.auth-recovery{position:relative;text-decoration:none;overflow:hidden}
  .auth-page a:hover{text-decoration:none}
 .auth-page .button{overflow:hidden}
-.auth-page .account-inner .auth-input-wrap label{position:absolute;inset:4px auto auto 0;transform:translateY(24px);font-size:14px;line-height:1.5;font-weight:400;color:var(--color-account-placeholder);pointer-events:none;transform-origin:left top}
+.auth-page .account-inner .auth-input-wrap label,.account-profile-form .auth-input-wrap label{position:absolute;inset:4px auto auto 0;transform:translateY(24px);font-size:14px;line-height:1.5;font-weight:400;color:var(--color-account-placeholder);pointer-events:none;transform-origin:left top}
 .auth-page .account-inner .auth-input-wrap:focus-within label,
-.auth-page .account-inner .auth-input-wrap input:not(:placeholder-shown)+label{transform:translateY(0);font-size:12px}
+.auth-page .account-inner .auth-input-wrap input:not(:placeholder-shown)+label,
+.account-profile-form .auth-input-wrap:focus-within label,
+.account-profile-form .auth-input-wrap input:not(:placeholder-shown)+label{transform:translateY(0);font-size:12px}
 @media(prefers-reduced-motion:no-preference){
-.auth-input-wrap::after{transition:transform .35s var(--ease)}
-.auth-page .account-inner .auth-input-wrap label{transition:transform .25s var(--ease),font-size .25s var(--ease)}
+.auth-input-wrap::after,.account-profile-form .profile-phone-field::after{transition:transform .35s var(--ease)}
+.auth-page .account-inner .auth-input-wrap label,.account-profile-form .auth-input-wrap label{transition:transform .25s var(--ease),font-size .25s var(--ease)}
 .auth-page .button{transition:background-color .25s ease,transform .15s ease}
 .auth-page .button:active{transform:scale(.985)}
 }
@@ -1079,19 +1087,7 @@ html:has(dialog:modal),body:not(.staff-shell):has(dialog:modal){overflow:hidden}
 .staff-auth .account-inner h1{font-size:clamp(38px,4vw,58px);margin:0 0 12px}
 .staff-auth-intro{color:var(--muted);font-size:16px;margin:0 0 32px}
 .staff-auth .account-inner .field{margin-bottom:20px}
-.staff-auth .account-inner .staff-pin-field{gap:8px;margin-bottom:20px}
-.staff-pin-entry{position:relative}
-.staff-pin-slots:not([hidden]){display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:clamp(6px,1.15vw,12px);pointer-events:none}
-.staff-pin-slots span{display:grid;place-items:center;min-height:clamp(48px,6vw,62px);border:1px solid var(--color-control-line);border-radius:6px;background:var(--paper)}
-.staff-pin-slots span[data-filled]{border-color:var(--green);background:color-mix(in srgb,var(--green) 9%,var(--paper))}
-.staff-pin-slots span[data-filled]::after{content:"";width:10px;height:10px;border-radius:50%;background:var(--green)}
-.auth-page .account-inner .staff-pin-entry[data-enhanced] input{position:absolute;inset:0;opacity:0;font-size:16px}
-.staff-pin-entry:focus-within .staff-pin-slots span:not([data-filled]):first-of-type,
-.staff-pin-entry:focus-within .staff-pin-slots span[data-filled]+span:not([data-filled]){outline:2px solid var(--staff-pin-focus,var(--green));outline-offset:2px}
-.staff-pin-entry:has(input[aria-invalid=true]){--staff-pin-focus:var(--color-error)}
-.staff-pin-entry:has(input[aria-invalid=true]) .staff-pin-slots span{border-color:var(--color-error)}
-.staff-auth .staff-pin-field .validation-summary-errors{margin:0;padding:10px 12px;border:1px solid var(--color-error-line);border-radius:6px;background:var(--paper)}
-.staff-auth .staff-pin-field .validation-summary-errors ul{margin:0;padding:0}
+.staff-auth .code-field .validation-summary-errors{margin:0}
 .staff-auth .button{min-height:50px;border-radius:6px;background:var(--green)}
 .staff-auth .button:hover,.staff-auth .button:focus-visible{background:var(--ink)}
 .staff-auth-help{margin:24px 0 0;padding-top:16px;border-top:1px solid var(--line);color:var(--muted);font-size:14px}
@@ -1122,7 +1118,17 @@ html:has(dialog:modal),body:not(.staff-shell):has(dialog:modal){overflow:hidden}
 .auth-page .account-registration .field{margin-bottom:12px;gap:4px}
 .auth-page .account-registration .field input{min-height:56px;padding-top:22px}
 .auth-page .account-registration .field-error{min-height:20px}
-.account-menu-actions .button{justify-content:center}
+.account-menu-actions .button{justify-content:center;min-height:44px;font-size:14px}
+.auth-credentials>.button{font-size:15px}
+.auth-page .account-inner .profile-phone-field[data-signup-contact]{border-bottom:1px solid var(--color-control-line);margin-bottom:0}
+.auth-page .account-inner .profile-phone-field[data-signup-contact]:focus-within{border-bottom-color:var(--green)}
+.auth-page .account-inner .profile-phone-field[data-signup-contact]:has([aria-invalid=true]){border-bottom-color:var(--color-error)}
+.auth-page .account-inner [data-signup-contact]>.auth-input-wrap{flex:1;min-width:0}
+.auth-page .account-inner [data-signup-contact]>.auth-input-wrap::after{display:none}
+.auth-page .account-inner [data-signup-contact] input{border:0;background:transparent}
+.auth-page .account-inner [data-signup-contact] .app-select{flex-basis:108px}
+.auth-page .account-inner [data-signup-contact] .app-select-trigger{min-height:56px;padding-block:10px 0;font-size:13px}
+.auth-page .account-inner [data-signup-contact] .app-select-trigger:focus-visible{outline:2px solid var(--green);outline-offset:2px}
 .site-header .menu-links>a[aria-current=page]{color:var(--green)!important}
 .site-header .menu-links>a[aria-current=page]::after{transform:scaleX(1);transform-origin:left}
 /* An open composition: one dominant photo, quiet satellite images, and clear central copy. */
@@ -1220,7 +1226,8 @@ button.flow-back{border:0;background:transparent;cursor:pointer}
 }
 
 /* Autofill must lift the label even when the browser retains placeholder state. */
-.auth-page .account-inner .auth-input-wrap:has(input:is(:autofill,:-webkit-autofill)) label {transform:translateY(0);font-size:12px}
+.auth-page .account-inner .auth-input-wrap:has(input:is(:autofill,:-webkit-autofill)) label,
+.account-profile-form .auth-input-wrap:has(input:is(:autofill,:-webkit-autofill)) label {transform:translateY(0);font-size:12px}
 .auth-page .account-inner form {margin-top:24px}
 
 /* Shared authentication rhythm and controls. */
@@ -1228,13 +1235,13 @@ button.flow-back{border:0;background:transparent;cursor:pointer}
 .auth-page .account-inner h1{font-size:clamp(30px,3vw,42px);line-height:1.2;letter-spacing:-.02em;margin-bottom:12px}
 .auth-page .account-inner form{margin-top:20px}
 .auth-page .account-inner .field{gap:4px;margin-bottom:16px}
-.auth-page .account-inner .field input{min-height:56px;padding-top:24px;padding-bottom:8px}
+.auth-page .account-inner .field input,.account-profile-form .auth-input-wrap>input{min-height:56px;padding-top:24px;padding-bottom:8px}
 .auth-page .field-error{display:block;min-height:18px;padding-top:0;font-size:12px;line-height:1.5}
 .auth-page .field-error:empty{visibility:hidden}
 .auth-page .auth-input-wrap label{transition:none}
 .auth-page .account-inner .auth-input-wrap label{transform:translateY(24px)}
 .auth-intro,.staff-auth-intro{font-size:14px;line-height:1.6;margin-bottom:20px}
-.auth-page .button,.auth-google-button,.verification-shell .button,.staff-pin-slots span{border-radius:0;min-height:48px}
+.auth-page .button,.auth-google-button,.verification-shell .button{border-radius:0;min-height:48px}
 .auth-page .auth-options{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 8px}
 .auth-page .auth-remember{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);min-height:44px;cursor:pointer}
 .auth-page .auth-remember input{width:16px;height:16px;accent-color:var(--green);flex:none}
@@ -1253,8 +1260,8 @@ button.flow-back{border:0;background:transparent;cursor:pointer}
 .auth-switch{margin-top:20px}
 .auth-name-fields{gap:16px}
 .auth-page .auth-hint{font-size:12px;line-height:1.6}
-.password-strength:not([hidden]){display:flex;align-items:center;gap:10px;font-size:12px;color:var(--muted)}
-.password-strength meter{height:8px;width:88px;accent-color:var(--green)}
+.password-strength:not([hidden]){display:grid;gap:5px;width:100%;font-size:12px;color:var(--muted)}
+.password-strength meter{display:block;height:6px;width:100%;accent-color:var(--green)}
 .password-strength meter::-webkit-meter-bar{background:var(--line);border:0;border-radius:0}
 .password-strength meter::-webkit-meter-optimum-value{background:var(--green)}
 .password-feedback{display:grid;grid-template-columns:minmax(0,1fr);min-height:18px}
@@ -1266,13 +1273,13 @@ button.flow-back{border:0;background:transparent;cursor:pointer}
 .password-feedback .password-strength span{min-width:0}
 .staff-auth .account-inner h1{font-family:var(--display);font-size:clamp(25px,2.6vw,38px);white-space:nowrap}
 .staff-auth .account-page{max-width:500px}
-.staff-auth .staff-pin-field{margin-bottom:20px}
-.staff-pin-slots span{height:56px}
 .auth-page .account-inner .code-field{margin-top:8px;margin-bottom:20px;gap:10px}
+.auth-page .account-inner .code-field>label,.verification-shell .code-field>label{color:var(--muted)}
 .code-entry{position:relative}
 .code-entry input{width:100%;font:inherit;font-size:24px;letter-spacing:.35em;caret-color:var(--green)}
+.auth-page .account-inner .code-entry:not([data-enhanced]) input{background:transparent;border:1px solid var(--color-control-line);border-radius:6px;padding:12px}
 .code-slots:not([hidden]){display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:clamp(6px,1vw,10px);pointer-events:none}
-.code-slots span{display:grid;place-items:center;height:56px;border:1px solid var(--color-control-line);background:var(--paper);color:var(--ink);font-family:var(--body);font-size:24px;font-variant-numeric:tabular-nums}
+.code-slots span{display:grid;place-items:center;height:clamp(56px,8vw,66px);border:1px solid var(--color-control-line);border-radius:6px;background:transparent;color:var(--ink);font-family:var(--body);font-size:24px;font-variant-numeric:tabular-nums}
 .code-slots [data-filled]{border-color:var(--green)}
 .code-entry[data-enhanced] input,.auth-page .account-inner .code-entry[data-enhanced] input{position:absolute;inset:0;width:100%;height:100%;padding:0;opacity:0;cursor:text}
 .code-entry:focus-within .code-slots [data-current]{outline:2px solid var(--green);outline-offset:2px}
@@ -1282,6 +1289,13 @@ button.flow-back{border:0;background:transparent;cursor:pointer}
 .email-code-form .verification-actions .button{width:100%;min-width:0}
 .email-code-form .verification-recipient,.auth-page .verification-recipient{margin:8px 0 24px}
 .email-code-form .verification-timing{font-size:12px;margin:8px 0 0}
+.auth-page .account-code-page h1{font-size:clamp(32px,3.2vw,48px);white-space:normal}
+.staff-auth .account-code-page{max-width:440px}
+.auth-page .account-code-page .staff-auth-intro{font-size:15px;margin:0 0 24px}
+.auth-page .account-code-page [data-staff-pin] .code-field{margin-bottom:36px}
+.auth-page .account-code-page [data-staff-pin] .button{background:var(--ink)}
+.auth-page .account-code-page [data-staff-pin] .button:is(:hover,:focus-visible){background:var(--green)}
+.auth-page .account-code-page .verification-note{border-top:1px solid var(--line);padding-top:16px;margin:24px 0 0}
 .verification-shell .booking-verification-page{max-width:488px;text-align:left;margin:0 auto;padding:32px 24px 48px}
 .verification-shell .booking-verification-page h1{font-size:clamp(30px,4vw,42px);line-height:1.2;letter-spacing:-.02em;margin:0 0 12px;text-transform:none}
 .verification-shell .verification-recipient{font-size:14px;line-height:1.6;margin:8px 0 24px}

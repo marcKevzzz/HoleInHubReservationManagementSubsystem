@@ -8,6 +8,7 @@ using HoleInHub.Data.Accounts;
 using HoleInHub.Data.Configuration;
 using HoleInHub.Data.Context;
 using HoleInHub.Data.Reservations;
+using HoleInHub.Data.Services;
 using HoleInHub.Web.Accounts;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
@@ -42,6 +43,9 @@ shutdownWatch.EnableRaisingEvents = true;
 try
 {
     await Run("HoleInHub.Migrator", ["migrate"]);
+    await context.Database.GetCollection<ServiceCatalogRecord>("service_catalog").UpdateOneAsync(
+        service => service.Id == "KpgaGroup",
+        Builders<ServiceCatalogRecord>.Update.Set(service => service.JuniorOnly, true));
     var account = new AccountUser
     {
         Email = "manager@browser.example.test",

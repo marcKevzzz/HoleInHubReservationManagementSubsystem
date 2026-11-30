@@ -1,6 +1,8 @@
 @using HoleInHub.Business.Reservations
 @model SubmitReservationRequest
+@inject TimeProvider Clock
 @{
+    var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(Clock.GetUtcNow(), ReservationRules.Manila).DateTime);
     var sessions = ViewData["ClassSessions"] as IReadOnlyList<FamilyClassOption> ?? [];
     var selected = sessions.FirstOrDefault(item => item.ClassSessionId == Model.ClassSessionId);
     var count = Math.Clamp(ViewData["LearnerCount"] as int? ?? Math.Max(1, Model.Learners?.Length ?? 0), 1, 8);
@@ -79,7 +81,7 @@
                 @if(staffEntry){<label for="family-source">Booking source</label><select name="source" id="family-source" required><option value="">Choose source</option>@foreach(var src in new[]{"Walk-in","Phone","Messaging"}){<option selected="@((ViewData["Source"] as string)==src)">@src</option>}</select>}
                 <div class="fields-grid">
                     <partial name="~/Views/Reservations/_BookingContactFields.cshtml" model="Model" />
-                    <label>Your age * <input asp-for="ContactAge" type="number" min="18" max="120" required /></label>
+                    <label>@T("Birthdate") * <input asp-for="ContactBirthdate" type="date" asp-format="{0:yyyy-MM-dd}" autocomplete="bday" min="@today.AddYears(-121).AddDays(1).ToString("yyyy-MM-dd")" max="@today.AddYears(-18).ToString("yyyy-MM-dd")" required /></label>
                     <label>Your address * <input asp-for="ContactAddress" maxlength="250" required /></label>
                     @{ ViewData["BookingRelationship"] = true; }
                     <div class="field booking-notes"><div class="auth-input-wrap"><textarea asp-for="Notes" maxlength="1000" rows="2" placeholder=" "></textarea><label asp-for="Notes">@T("Notes (optional)")</label></div></div>

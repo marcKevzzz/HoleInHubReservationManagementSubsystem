@@ -52,22 +52,29 @@ function setup(count, enhance=false, motion, reduced=false, layout=false, bayCho
     const deposit=new Element(), enabled=new Element(), unit=new Element(), wrap=new Element(), amount=new Element();unit.value='Peso';wrap.map={input:amount};
     const viewer=new Element(), content=new Element(), close=new Element();viewer.map={'[data-viewer-content]':content,'[data-viewer-close]':close};viewer.showModal=()=>viewer.open=true;viewer.close=()=>viewer.open=false;
     const form=new Element(),rate=new Element(),rateUnit=new Element();rateUnit.value='Peso';
-    const typePicker=new Element(),newType=new Element(),newTypeInput=new Element();typePicker.value='Regular bay';newType.map={input:newTypeInput};
     if(enhance){unit.options=rateUnit.options=[{value:'Peso',textContent:'₱'},{value:'Percentage',textContent:'%'}];form.querySelectorAll=()=>[unit,rateUnit];}
     form.map={'[data-deposit-type]':deposit,'[data-deposit-enabled]':enabled,'[data-deposit-unit]':unit,'[data-deposit-value]':wrap,'[name=RateAmount]':rate,'[name=RateUnit]':rateUnit,'[data-service-gallery]':gallery,'[data-image-add]':add,'[data-service-uploads]':uploads,'[data-images-error]':error};
-    form.map['[data-booking-type]']=typePicker;form.map['[data-new-booking-type]']=newType;
     const bookingRules=new Element(),baySelection=new Element(),baySwitch=new Element(),wholeShopNote=new Element();
     bookingRules.value='Regular';baySwitch.checked=bayChoice??true;baySwitch.dataset.explicit=typeof bayChoice==='boolean'?'true':'false';
     baySelection.map={'[type=checkbox]':baySwitch};
-    Object.assign(form.map,{'[name=BookingService]':bookingRules,'[data-bay-selection]':baySelection,'[data-whole-shop-bays]':wholeShopNote});
+    const allowedBays = new Element(), emptyBays = new Element();
+    const bayOptions = ['Regular', 'VIP'].map(type => {
+        const label = new Element(), input = new Element();
+        label.dataset.bayType = type;
+        label.map = { input };
+        return { label, input };
+    });
+    allowedBays.querySelectorAll = () => bayOptions.map(option => option.label);
+    allowedBays.map = { '[data-no-allowed-bays]': emptyBays };
+    Object.assign(form.map,{'[name=BookingService]':bookingRules,'[data-bay-selection]':baySelection,'[data-whole-shop-bays]':wholeShopNote,'[data-allowed-bays]':allowedBays});
     const resizeCallbacks=[];
-    if(layout){form.querySelectorAll=selector=>selector==='[data-deposit-value], [data-new-type]'?[wrap,newType]:[];const details=new Element();details.getBoundingClientRect=()=>({bottom:600+(enabled.checked?100:0)+(typePicker.value==='__new'?80:0)});gallery.getBoundingClientRect=()=>({top:100});wrap.getBoundingClientRect=()=>({height:100});newType.getBoundingClientRect=()=>({height:80});form.map['.service-detail-fields']=details;}
+    if(layout){form.querySelectorAll=selector=>selector==='[data-deposit-value]'?[wrap]:[];const details=new Element();details.getBoundingClientRect=()=>({bottom:600+(enabled.checked?100:0)});gallery.getBoundingClientRect=()=>({top:100});wrap.getBoundingClientRect=()=>({height:100});form.map['.service-detail-fields']=details;}
     class Transfer{constructor(){this.files=[];this.items={add:file=>this.files.push(file)};}}
     const environment = {document:{addEventListener(){},querySelector:s=>s==='[data-service-editor]'?form:s==='[data-image-viewer]'?viewer:null,createElement:()=>new Element()},window:{innerWidth:1200,gsap:motion,matchMedia:()=>({matches:reduced}),addEventListener(){}},ResizeObserver:class{constructor(callback){resizeCallbacks.push(callback);}observe(){}},DataTransfer:Transfer,URL:{revokeObjectURL(){},createObjectURL:()=>'/blob/new'},Event:class {constructor(type){this.type=type;}},HTMLElement:Element};
     const context = vm.createContext(environment);
     vm.runInContext(readScript('editor-gallery.js'), context);
     vm.runInContext(readScript('service-admin.js'), context);
-    return {gallery,viewer,enabled,unit,amount,amountWrap:wrap,deposit,uploads,error,form,rate,typePicker,newType,newTypeInput,bookingRules,baySelection,baySwitch,wholeShopNote,resize:()=>resizeCallbacks.forEach(callback=>callback())};
+    return {gallery,viewer,enabled,unit,amount,amountWrap:wrap,deposit,uploads,error,form,rate,bookingRules,baySelection,baySwitch,wholeShopNote,allowedBays,bayOptions,resize:()=>resizeCallbacks.forEach(callback=>callback())};
 }
 
 test('bay selection switch follows defaults until changed and whole-shop always uses all bays',()=>{
@@ -90,22 +97,42 @@ test('saved bay selection remains explicit when reservation rules change',()=>{
     ui.bookingRules.value='VIP';ui.bookingRules.events.change();
     assert.equal(ui.baySwitch.checked,false);
 });
+
+test('bookable bays allow both types and whole-shop disables the list', () => {
+    const ui = setup(1);
+    const [regular, vip] = ui.bayOptions;
+    assert.ok(!regular.label.hidden);
+    assert.equal(vip.input.disabled, false);
+    regular.input.checked = true;
+    vip.input.checked = true;
+
+    ui.bookingRules.value = 'VIP';
+    ui.bookingRules.events.change();
+    assert.ok(!regular.label.hidden);
+    assert.equal(regular.input.disabled, false);
+    assert.ok(!vip.label.hidden);
+    assert.equal(vip.input.disabled, false);
+
+    ui.bookingRules.value = 'WholeShop';
+    ui.bookingRules.events.change();
+    assert.equal(ui.allowedBays.hidden, true);
+    assert.equal(regular.input.disabled, true);
+    assert.equal(vip.input.disabled, true);
+
+    ui.bookingRules.value = 'PhilippineCoach';
+    ui.bookingRules.events.change();
+    assert.equal(ui.allowedBays.hidden, false);
+    assert.equal(regular.input.disabled, false);
+    assert.equal(regular.input.checked, true);
+    assert.equal(vip.input.checked, true);
+});
 test('image composition fills the base details column without growing for optional fields',()=>{
     const ui=setup(1,false,undefined,true,true);ui.resize();
     assert.equal(ui.gallery.style['--service-gallery-height'],'500px');
     ui.enabled.checked=true;ui.enabled.events.change();ui.resize();
     assert.equal(ui.gallery.style['--service-gallery-height'],'500px');
-    ui.typePicker.value='__new';ui.typePicker.events.change();ui.resize();
+    ui.bookingRules.value='KpgaGroup';ui.bookingRules.events.change();ui.resize();
     assert.equal(ui.gallery.style['--service-gallery-height'],'500px');
-});
-test('choosing Add new reveals a required booking type and switching back disables it',()=>{
-    let transitions=0;
-    const ui=setup(1,false,{set(){},killTweensOf(){},fromTo(){transitions++;}},false);
-    assert.equal(ui.newType.hidden,true);assert.equal(ui.newTypeInput.disabled,true);
-    ui.typePicker.value='__new';ui.typePicker.events.change();
-    assert.equal(ui.newType.hidden,false);assert.equal(ui.newTypeInput.required,true);assert.equal(transitions,1);
-    ui.typePicker.value='VIP bay';ui.typePicker.events.change();
-    assert.equal(ui.newType.hidden,true);assert.equal(ui.newTypeInput.required,false);
 });
 test('gallery caps previews, exposes overflow, and persists a reordered primary',()=>{
     const ui=setup(6);

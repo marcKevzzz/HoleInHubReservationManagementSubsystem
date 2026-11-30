@@ -78,7 +78,8 @@ public sealed partial class StaffBlockHttpTests
         await using var factory = Factory("test_staff_profile_access");
         using var client = Client(factory, role);
         Assert.Equal(status, (await client.GetAsync("/staff/profile")).StatusCode);
-        Assert.Equal(status, (await client.PostAsync("/staff/profile/password", new FormUrlEncodedContent([]))).StatusCode);
+        Assert.Equal(status, (await client.PostAsync("/staff/profile/photo", new FormUrlEncodedContent([]))).StatusCode);
+        Assert.Equal(status, (await client.GetAsync("/staff/profile/photos/test-admin")).StatusCode);
     }
 
     [Theory]

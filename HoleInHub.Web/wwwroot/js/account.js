@@ -26,18 +26,39 @@
             toggle.querySelector('.password-eye-slash').toggleAttribute('hidden', !show);
         });
     });
+    const contact = form.querySelector('[data-signup-contact]');
+    const country = contact?.querySelector('select');
+    const phone = contact?.querySelector('input');
+    const phonePattern = phone && new RegExp('^(?:' + phone.dataset.phonePattern + ')$');
+    if (country) {
+        if (phone.value && !phone.validity.badInput && /^[0-9+ ()-]+$/.test(phone.value)) {
+            const saved = ProfilePhone.saved(phone.value);
+            country.value = saved.country;
+            phone.value = saved.national;
+        }
+        country.disabled = false;
+        country.hidden = false;
+        country.addEventListener('change', () => { if (phone.value) validate(phone); });
+        form.addEventListener('formdata', event => {
+            event.formData.set(phone.name, ProfilePhone.full(country.value, phone.value));
+        });
+    }
     const touched = new Set();
     const timers = new Map();
     function validate(input) {
         const feedback = document.getElementById(`${input.id}-error`);
         if (!feedback) return input.checkValidity?.() ?? true;
         let message = '';
-        if (!input.value.trim()) message = ({FirstName:'Enter your first name.',LastName:'Enter your last name.',Phone:'Enter your contact number.'})[input.name] || (input.type === 'email' ? 'Enter your email address.' : 'Enter your password.');
+        const value = input.value.trim();
+        if (input === phone) message = ProfilePhone.error(country.value, value, phonePattern);
+        else if (!value) message = ({FirstName:'Enter your first name.',LastName:'Enter your last name.',Birthdate:'Enter your birthdate.'})[input.name] || (input.type === 'email' ? 'Enter your email address.' : 'Enter your password.');
         else if (input.validity.typeMismatch) message = 'Enter a valid email address.';
-        else if (input.validity.patternMismatch) message = input.dataset.passwordRules ? 'Use 8–128 letters or numbers.' : ['Pin','ConfirmPin'].includes(input.name) ? 'Enter a six-digit PIN.' : ['FirstName','LastName'].includes(input.name) ? 'Use letters, spaces, commas, periods, apostrophes or hyphens.' : (window.HoleInHubContacts?.error(input.value) ?? 'Check the contact number’s prefix and digit count.');
-        else if (input.validity.tooLong) message = `Use no more than ${input.maxLength} characters.`;
-        else if (input.dataset.passwordRules && (input.value.length < 8 || input.value.length > 128 || !/^[A-Za-z0-9]+$/.test(input.value))) {
-            message = 'Use 8–128 letters or numbers.';
+        else if (input.maxLength > 0 && input.value.length > input.maxLength) message = `Use no more than ${input.maxLength} characters.`;
+        else if (['FirstName','LastName'].includes(input.name) && (input.validity.patternMismatch || (value.match(/\p{L}/gu)?.length ?? 0) < 2)) {
+            message = "Enter at least two letters. Numbers aren't allowed; spaces, commas, apostrophes, periods and hyphens are allowed.";
+        } else if (input.validity.patternMismatch) message = 'Enter a six-digit PIN.';
+        else if (input.dataset.passwordRules && input.value.length < 8) {
+            message = 'Use 8–128 characters.';
         } else if (input.name === 'ConfirmPassword' && input.value !== form.elements.Password.value) message = 'Passwords do not match.';
         else if (input.name === 'ConfirmPin' && input.value !== form.elements.Pin.value) message = 'PINs do not match.';
         input.setAttribute('aria-invalid', String(Boolean(message)));

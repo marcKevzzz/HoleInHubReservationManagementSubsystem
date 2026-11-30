@@ -15,6 +15,7 @@ public sealed record StaffReviewQueue(IReadOnlyList<ReservationDto> Items, strin
         ("cancellation-requests", "Cancellation requests", "Cancellation requests"),
         ("cancellations", "Cancellations", "Cancelled reservations"),
         ("deposit", "Deposits", "Deposits"),
+        ("settlement", "Awaiting settlement", "Awaiting settlement"),
         ("expired", "Expired requests", "Expired requests")
     ];
 
@@ -58,6 +59,8 @@ public sealed record StaffReviewQueue(IReadOnlyList<ReservationDto> Items, strin
     public static string Bays(ReservationDto x) => x.Service == "WholeShop" ? "All bays"
         : string.Join(", ", x.ResourceIds.Select(id => x.ResourceNames.GetValueOrDefault(id, id)));
 }
+
+public sealed record StaffSettlementQueue(IReadOnlyList<SettlementQueueRow> Rows, string? Reference, int Page, bool HasMore);
 
 public sealed record StaffReviewDetail(StaffReviewContext Context, StaffReviewQueue Queue, IReadOnlyList<StaffScheduleBay> Bays,
     bool FromQueue, string? ScheduleDate, string? Previous, string? Next, StaffAttendanceForm? AttendanceForm = null)

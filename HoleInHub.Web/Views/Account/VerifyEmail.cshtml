@@ -1,6 +1,6 @@
 @model HoleInHub.Web.ViewModels.AccountVerificationViewModel
 @{ViewData["Title"]=Model.Complete?"Email verified":"Verify your email";}
-<section class="account-page"><div class="account-inner">
+<section class="account-page account-code-page"><div class="account-inner">
 <a class="flow-back" href="/"><partial name="_BackArrow" /> @T("Back to home")</a>
 <h1>@(Model.Complete?T("Your email is verified."):T("Verify your email"))</h1>
 <div asp-validation-summary="ModelOnly" role="alert" class="validation-summary"></div>

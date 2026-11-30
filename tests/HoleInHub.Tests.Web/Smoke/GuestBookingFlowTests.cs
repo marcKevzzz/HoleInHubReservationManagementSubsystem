@@ -8,6 +8,7 @@ using HoleInHub.Data.Context;
 using HoleInHub.Data.Entities;
 using HoleInHub.Data.Migrations.Definitions;
 using HoleInHub.Data.Reservations;
+using HoleInHub.Data.Services;
 using HoleInHub.Web.Accounts;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
@@ -90,6 +91,7 @@ public sealed class GuestBookingFlowTests
         await new Migration_004_BookingProcess().UpAsync(context.Database, default);
         await new Migration_005_GoogleAccounts().UpAsync(context.Database, default);
         await new Migration_006_SchemaHardening().UpAsync(context.Database, default);
+        await new Migration_008_ServiceCatalog().UpAsync(context.Database, default);
     }
     private static Dictionary<string, string> Form(string html, string service = "Regular") => new()
     {
@@ -99,7 +101,7 @@ public sealed class GuestBookingFlowTests
         ["StartTime"] = service == "WholeShop" ? "15:00" : "14:00",
         ["DurationMinutes"] = service == "WholeShop" ? "360" : "60",
         ["ResourceIds"] = "bay-2",
-        ["ContactAge"] = "30",
+        ["ContactBirthdate"] = "1990-01-01",
         ["ContactAddress"] = "Quezon City",
         ["FirstName"] = "Guest",
         ["LastName"] = "Player",
@@ -109,6 +111,59 @@ public sealed class GuestBookingFlowTests
         ["IdempotencyKey"] = Guid.NewGuid().ToString("N"),
         ["Attendees"] = "3"
     };
+    [Fact]
+    public async Task PublicBookingRequiresAnActiveServiceEvenAfterACodeWasIssued()
+    {
+        var database = "hih_booking_catalog_" + Guid.NewGuid().ToString("N");
+        await using var factory = Factory(database);
+        using var scope = factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<IMongoDbContext>();
+        try
+        {
+            await Seed(context);
+            using var client = Client(factory);
+            var catalog = context.Database.GetCollection<ServiceCatalogRecord>("service_catalog");
+            var disable = Builders<ServiceCatalogRecord>.Update.Set(item => item.Active, false);
+            await catalog.UpdateManyAsync(item => item.Id != "Regular", disable);
+            var page = await client.GetStringAsync("/Reservations/Create?service=Regular");
+            Assert.Contains("id=\"service-Regular\"", page);
+            Assert.DoesNotContain("id=\"service-VIP\"", page);
+            var unavailable = await client.GetStringAsync("/Reservations/Create?service=VIP");
+            Assert.Contains("This service is no longer available.", unavailable);
+            Assert.DoesNotContain("id=\"reservation-form\"", unavailable);
+
+            var form = Form(page);
+            using var issued = await client.PostAsync("/Reservations/Create", new FormUrlEncodedContent(form));
+            Assert.Equal("/Reservations/Verify", issued.Headers.Location?.ToString());
+            var verification = await client.GetStringAsync("/Reservations/Verify");
+            var message = await context.Database.GetCollection<OutboxRecord>("outbox")
+                .Find(item => item.Subject == "Your booking verification code").SingleAsync();
+            var code = Regex.Match(scope.ServiceProvider.GetRequiredService<IDataProtectionProvider>()
+                .CreateProtector("BookingEmail").Unprotect(message.Body[10..]), "[0-9]{6}").Value;
+
+            await catalog.UpdateOneAsync(item => item.Id == "Regular", disable);
+            using var rejected = await client.PostAsync("/Reservations/Verify", new FormUrlEncodedContent(
+                new Dictionary<string, string> { ["__RequestVerificationToken"] = Csrf(verification), ["code"] = code }));
+            Assert.Contains("This service is no longer available.", await rejected.Content.ReadAsStringAsync());
+            Assert.Equal(0, await context.Database.GetCollection<ReservationRecord>("reservations")
+                .CountDocumentsAsync(FilterDefinition<ReservationRecord>.Empty));
+
+            await catalog.DeleteOneAsync(item => item.Id == "Regular");
+            var address = $"date={form["Date"]}&startTime=14:00&durationMinutes=60&service=Regular";
+            foreach (var action in new[] { "CheckAvailability", "BayDay", "RentalQuote" })
+            {
+                using var response = await client.GetAsync($"/Reservations/{action}?{address}");
+                Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            }
+            using var stale = await client.PostAsync("/Reservations/Create", new FormUrlEncodedContent(form));
+            var empty = await stale.Content.ReadAsStringAsync();
+            Assert.Contains("No services are available for online booking right now.", empty);
+            Assert.DoesNotContain("id=\"reservation-form\"", empty);
+            Assert.DoesNotContain("id=\"service-Regular\"", empty);
+        }
+        finally { await context.Client.DropDatabaseAsync(database); }
+    }
+
     private static async Task<HttpResponseMessage> Verify(HttpClient client, IMongoDbContext context, IServiceProvider services, Dictionary<string, string> form)
     {
         var sent = await client.PostAsync("/Reservations/Create", new FormUrlEncodedContent(form));
@@ -116,10 +171,11 @@ public sealed class GuestBookingFlowTests
         Assert.Equal("/Reservations/Verify", sent.Headers.Location!.ToString());
         Assert.Equal(0, await context.Database.GetCollection<ReservationRecord>("reservations").CountDocumentsAsync(FilterDefinition<ReservationRecord>.Empty));
         var page = await client.GetStringAsync(sent.Headers.Location);
-        Assert.Contains("verification-shell", page);
+        Assert.Contains("account-code-page", page);
         Assert.DoesNotContain("site-header", page);
         Assert.DoesNotContain("site-footer", page);
         Assert.Contains("autocomplete=\"one-time-code\"", page);
+        Assert.Contains("data-code-slots", page);
         var email = await context.Database.GetCollection<OutboxRecord>("outbox").Find(x => x.Subject == "Your booking verification code").SingleAsync();
         Assert.StartsWith("protected:", email.Body);
         var plain = services.GetRequiredService<IDataProtectionProvider>().CreateProtector("BookingEmail").Unprotect(email.Body[10..]);

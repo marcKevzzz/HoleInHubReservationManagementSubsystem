@@ -18,6 +18,9 @@ public sealed class BayEditorForm
     public string? Description { get; set; }
     public string[] Images { get; set; } = [];
     public string[] ImageOrder { get; set; } = [];
+    public bool EditBookingMedia { get; set; }
+    public string[] BookingClips { get; set; } = [];
+    public string? BookingCoverClip { get; set; }
     public List<IFormFile> Uploads { get; set; } = [];
 
     public async Task<BayPresentationEdit?> PresentationAsync(string[] legacyImages, CancellationToken ct)
@@ -25,6 +28,7 @@ public sealed class BayEditorForm
         if (!EditPresentation) { return null; }
         var files = await EditorImageUploads.ReadAsync(Uploads, ct);
         return new BayPresentationEdit(Location ?? "", Description ?? "", Images, ImageOrder, files)
-        { LegacyImages = legacyImages };
+        { LegacyImages = legacyImages, BookingClips = EditBookingMedia ? BookingClips.Where(id => !string.IsNullOrEmpty(id)).ToArray() : null,
+            BookingCoverClip = EditBookingMedia ? BookingCoverClip : null };
     }
 }

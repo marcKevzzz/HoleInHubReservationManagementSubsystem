@@ -205,9 +205,9 @@
 .reports-statuses [aria-current] {font-weight:600;text-decoration:underline;text-underline-offset:4px}
 .reports-page :is(a,summary,input,select,button,[tabindex]):focus-visible {outline:2px solid var(--color-green);outline-offset:2px}
 @media(max-width:720px) {.reports-grid {grid-template-columns:minmax(0,1fr)}.reports-panel, .dashboard-main > section, .dashboard-bottom > section, .dashboard-activity {padding:16px}}
-.reports-page { --report-placeholder: var(--color-line); }
-.reports-skeleton { display:none; }
-.reports-page[aria-busy=true]:not([data-report-list-loading]) .reports-skeleton { display:block; }
+.reports-skeleton { display:none;--report-placeholder:var(--color-line); }
+.reports-page[aria-busy=true]:not([data-report-list-loading]) .reports-skeleton,
+.staff-nav-loading .reports-skeleton { display:block; }
 .reports-page[aria-busy=true]:not([data-report-list-loading]) [data-report-results] { display:none; }
 .reports-skeleton-metrics { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px; }
 .reports-skeleton-metrics > div { min-height:100px;padding:20px;background:var(--color-paper);border-radius:8px; }

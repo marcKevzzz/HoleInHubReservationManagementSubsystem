@@ -13,6 +13,8 @@
     async function save(form, buttons, submitter) {
         if (saving) return;
         const body = new FormData(form);
+        if (form.querySelector('[data-default-bays="true"]')) body.delete('AllowedBayIds');
+        if (form.querySelector('#CustomerSelectsBays[data-explicit="false"]')) body.delete('CustomerSelectsBays');
         if (submitter?.name) body.set(submitter.name, submitter.value);
         saving = true;
         form.setAttribute("aria-busy", "true");
@@ -221,41 +223,52 @@
     });
     revealSection(window.location?.hash);
 
-    const typePicker = form.querySelector('[data-booking-type]');
-    const newType = form.querySelector('[data-new-booking-type]');
-    if (typePicker && newType) {
-        const input = newType.querySelector('input');
-        function syncType(animate = false) {
-            const show = typePicker.value === '__new';
-            const motion = window.gsap;
-            motion?.killTweensOf(newType);
-            newType.hidden = !show;
-            input.disabled = !show;
-            input.required = show;
-            if (show && animate && motion && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-                motion.fromTo(newType, {height:0,opacity:0}, {height:'auto',opacity:1,duration:.25,ease:'power2.out',clearProps:'height,opacity,overflow'});
-            } else motion?.set(newType, {clearProps:'height,opacity,overflow'});
-            if (show && animate) input.focus();
-        }
-        typePicker.addEventListener('change', () => syncType(true));
-        syncType();
-    }
-
     const bookingRules = form.querySelector('[name=BookingService]');
     const baySelection = form.querySelector('[data-bay-selection]');
     if (bookingRules && baySelection) {
         const selection = baySelection.querySelector('[type=checkbox]');
         let explicitSelection = selection.dataset.explicit === 'true';
-        selection.addEventListener('change', () => { explicitSelection = true; });
+        selection.addEventListener('change', () => { explicitSelection = true; selection.dataset.explicit = 'true'; });
         const wholeShopNote = form.querySelector('[data-whole-shop-bays]');
+        const allowedBays = form.querySelector('[data-allowed-bays]');
+        const bayOptions = Array.from(allowedBays?.querySelectorAll('[data-bay-type]') || []);
+        const baySummary = allowedBays?.querySelector('[data-bay-summary]');
+        let defaultBays = allowedBays?.dataset.defaultBays === 'true';
+        function updateBaySummary() {
+            if (!baySummary) return;
+            const selected = bayOptions.filter(option => option.querySelector('input').checked).length;
+            baySummary.textContent = !bayOptions.length ? '' : selected === 0 ? 'Type defaults'
+                : selected === bayOptions.length ? 'All bays' : selected + ' of ' + bayOptions.length;
+        }
+        allowedBays?.addEventListener('change', () => {
+            defaultBays = false;
+            allowedBays.dataset.defaultBays = 'false';
+            updateBaySummary();
+        });
         function syncBaySelection() {
             const wholeShop = bookingRules.value === 'WholeShop';
             baySelection.hidden = wholeShop;
             selection.disabled = wholeShop;
             wholeShopNote.hidden = !wholeShop;
+            if (allowedBays) {
+                allowedBays.hidden = wholeShop;
+                const bayType = bookingRules.value === 'VIP' ? 'VIP' : 'Regular';
+                for (const option of bayOptions) {
+                    const input = option.querySelector('input');
+                    input.disabled = wholeShop;
+                    if (defaultBays) input.checked = option.dataset.bayType === bayType;
+                }
+                updateBaySummary();
+            }
             if (!explicitSelection) selection.checked = bookingRules.value !== 'KpgaGroup';
         }
-        bookingRules.addEventListener('change', syncBaySelection);
+        bookingRules.addEventListener('change', () => {
+            const typePicker = form.querySelector('[data-booking-type]');
+            if (typePicker?.options?.length && bookingRules.selectedOptions?.length) {
+                typePicker.options[0].textContent = bookingRules.selectedOptions[0].textContent + ' (booking rule name)';
+            }
+            syncBaySelection();
+        });
         syncBaySelection();
     }
 

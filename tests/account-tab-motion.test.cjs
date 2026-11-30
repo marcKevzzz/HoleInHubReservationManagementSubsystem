@@ -3,35 +3,6 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
-test('the account tab indicator starts at the previous tab and skips reduced motion', () => {
-    for (const reduced of [false, true]) {
-        const styles = {}, attrs = new Set();
-        const previous = { pathname: '/my-profile', getBoundingClientRect: () => ({ left: 300 }) };
-        let finish;
-        const current = {
-            getBoundingClientRect: () => ({ left: 100 }),
-            setAttribute: name => attrs.add(name),
-            removeAttribute: name => attrs.delete(name),
-            addEventListener: (name, callback) => { if (name === 'animationend') finish = callback; },
-        };
-        const nav = {
-            querySelector: () => current,
-            querySelectorAll: () => [previous, current],
-            style: { setProperty: (key, value) => styles[key] = value },
-        };
-        const dataset = { accountFromTab: previous.pathname };
-        vm.runInNewContext(fs.readFileSync(require.resolve('../HoleInHub.Web/wwwroot/js/account-tab-motion.js'), 'utf8'), {
-            document: { documentElement: { dataset }, querySelector: selector => selector === '.account-navigation' ? nav : null },
-            window: { matchMedia: () => ({ matches: reduced }) },
-        });
-        assert.equal(dataset.accountFromTab, undefined);
-        assert.equal(styles['--account-tab-travel'], reduced ? undefined : '200px');
-        assert.equal(attrs.has('data-account-tab-arrival'), !reduced);
-        finish?.();
-        assert.equal(attrs.size, 0);
-    }
-});
-
 test('reservation filter closes with Escape and outside press while keeping inside interaction open', () => {
     const events = {}, inside = {};
     let focused = false;
@@ -46,7 +17,7 @@ test('reservation filter closes with Escape and outside press while keeping insi
     events.pointerdown({ target: {} }); assert.equal(menu.open, false);
 });
 
-test('account navigation keeps its active underline fixed while filter hover indicators still move', () => {
+test('the underline follows inactive account tabs and keeps the filter fallback', () => {
     for (const main of [true, false]) {
         const events = {}, styles = {};
         const current = { getBoundingClientRect: () => ({ left: 0, width: 100 }) };
@@ -64,9 +35,13 @@ test('account navigation keeps its active underline fixed while filter hover ind
             document: { querySelector: () => null, querySelectorAll: () => [nav] },
             window: { ResizeObserver }, ResizeObserver, requestAnimationFrame: fn => fn(),
         });
+        assert.equal(styles['--account-indicator-width'], main ? '0px' : '100px');
         events.pointerover({ pointerType: 'mouse', target: { closest: () => other } });
-        assert.equal(styles['--account-indicator-x'], main ? '0px' : '100px');
+        assert.equal(styles['--account-indicator-x'], '100px');
+        assert.equal(styles['--account-indicator-width'], '100px');
+        events.pointerover({ pointerType: 'mouse', target: { closest: () => current } });
+        assert.equal(styles['--account-indicator-width'], main ? '0px' : '100px');
         events.pointerleave();
-        assert.equal(styles['--account-indicator-x'], '0px');
+        assert.equal(styles['--account-indicator-width'], main ? '0px' : '100px');
     }
 });

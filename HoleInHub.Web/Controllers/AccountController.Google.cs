@@ -53,7 +53,7 @@ public sealed partial class AccountController
         var existing = await accounts.FindByGoogleSubjectAsync(info.ProviderKey, ct);
         if (existing is not null) { return await FinishGoogleAsync(AccountUser.From(existing)!, model.ReturnUrl); }
         if (await users.FindByEmailAsync(model.Email) is not null) { return await ExistingGoogleEmailAsync(model.ReturnUrl); }
-        var user = new AccountUser { Email = model.Email, GoogleSubject = info.ProviderKey, FirstName = model.FirstName.Trim(), LastName = model.LastName.Trim(), Phone = HoleInHub.Business.Accounts.ContactRules.PhoneDigits(model.Phone), EmailConfirmed = GoogleEmailIsAuthoritative(info.Principal) };
+        var user = new AccountUser { Email = model.Email, GoogleSubject = info.ProviderKey, Birthdate = model.Birthdate, FirstName = model.FirstName.Trim(), LastName = model.LastName.Trim(), Phone = HoleInHub.Business.Accounts.ContactRules.PhoneDigits(model.Phone), EmailConfirmed = GoogleEmailIsAuthoritative(info.Principal) };
         if (!(await users.CreateAsync(user)).Succeeded)
         {
             ModelState.AddModelError("", "Unable to create this account. Retry Google sign-in or use your existing sign-in method.");

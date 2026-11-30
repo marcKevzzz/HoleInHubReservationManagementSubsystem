@@ -18,7 +18,7 @@ namespace HoleInHub.Tests.Web.Smoke;
 public sealed class StaffProfileIdentityTests
 {
     [Fact]
-    public async Task OwnProfileCannotChangeRoleAndPasswordChangeRequiresCurrentPasswordAndEndsSession()
+    public async Task OwnProfileSavesContactAndPhotoWithoutChangingCredentialsOrRole()
     {
         var database = "test_staff_profile_" + Guid.NewGuid().ToString("N");
         await using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
@@ -45,13 +45,18 @@ public sealed class StaffProfileIdentityTests
             var profile = await client.GetStringAsync("/staff/profile");
             Assert.Contains("Original Admin", profile);
             Assert.Contains("staff-user-menu", profile);
+            Assert.Contains("data-nav-layout=\"profile\"", profile);
             Assert.DoesNotContain("Change PIN", profile);
+            Assert.DoesNotContain("CurrentPassword", profile);
+            Assert.Matches("class=\"person-avatar\"[^>]*>\\s*OA\\s*</span>", profile);
             Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync("/staff/profile", new FormUrlEncodedContent([]))).StatusCode);
             var saved = await client.PostAsync("/staff/profile", Form(profile, new()
             {
                 ["FirstName"] = "Updated",
                 ["LastName"] = "Admin",
                 ["Phone"] = "+821012345678",
+                ["Birthdate"] = "1990-01-01",
+                ["Address"] = "50 Holy Spirit Drive",
                 ["Id"] = "someone-else",
                 ["Email"] = "different@example.test",
                 ["Roles"] = "Customer"
@@ -61,22 +66,33 @@ public sealed class StaffProfileIdentityTests
             Assert.Equal("Updated", current.FirstName);
             Assert.Equal(user.Email, current.Email);
             Assert.Equal(new[] { "Admin" }, current.Roles);
-            var change = new Dictionary<string, string> { ["CurrentPassword"] = "WrongPassword123", ["Password"] = "UpdatedPassword123", ["ConfirmPassword"] = "UpdatedPassword123" };
-            Assert.Equal(HttpStatusCode.OK, (await client.PostAsync("/staff/profile/password", Form(profile, change))).StatusCode);
             Assert.Equal(user.SecurityStamp, (await users.FindByIdAsync(user.Id))!.SecurityStamp);
-            change["CurrentPassword"] = "OriginalPassword123";
-            Assert.Equal(HttpStatusCode.Redirect, (await client.PostAsync("/staff/profile/password", Form(profile, change))).StatusCode);
-            var changed = (await users.FindByIdAsync(user.Id))!;
-            Assert.NotEqual(user.SecurityStamp, changed.SecurityStamp);
-            Assert.True(await users.CheckPasswordAsync(changed, "UpdatedPassword123"));
-            Assert.Equal(HttpStatusCode.Redirect, (await client.GetAsync("/staff/profile")).StatusCode);
+            Assert.Equal(new DateOnly(1990, 1, 1), current.Birthdate);
+            Assert.Equal("50 Holy Spirit Drive", current.Address);
+            Assert.Equal(HttpStatusCode.MethodNotAllowed, (await client.PostAsync("/staff/profile/password", Form(profile, []))).StatusCode);
+            var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a93sAAAAASUVORK5CYII=");
+            using var upload = new MultipartFormDataContent();
+            upload.Add(new StringContent(Token(profile)), "__RequestVerificationToken");
+            upload.Add(new ByteArrayContent(png), "photo", "photo.png");
+            Assert.Equal(HttpStatusCode.Redirect, (await client.PostAsync("/staff/profile/photo", upload)).StatusCode);
+            Assert.Equal(png, await client.GetByteArrayAsync("/staff/profile/photo"));
+            var updatedProfile = await client.GetStringAsync("/staff/profile");
+            Assert.Equal(2, Regex.Matches(updatedProfile, "src=\"/staff/profile/photo\"").Count);
+            var directory = await client.GetStringAsync("/staff/people");
+            Assert.Contains($"/staff/profile/photos/{user.Id}", directory);
+            var details = await client.GetStringAsync($"/staff/people/{user.Id}");
+            Assert.Contains($"/staff/profile/photos/{user.Id}", details);
+            Assert.Equal(png, await client.GetByteArrayAsync($"/staff/profile/photos/{user.Id}"));
         }
         finally { await context.Client.DropDatabaseAsync(database); }
     }
 
     private static FormUrlEncodedContent Form(string html, Dictionary<string, string> fields)
     {
-        fields["__RequestVerificationToken"] = WebUtility.HtmlDecode(Regex.Match(html, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value);
+        fields["__RequestVerificationToken"] = Token(html);
         return new(fields);
     }
+
+    private static string Token(string html) =>
+        WebUtility.HtmlDecode(Regex.Match(html, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value);
 }

@@ -76,7 +76,12 @@ public sealed partial class CustomerProfilePersistence
             source.LastChangeOperationId = target.LastChangeOperationId = command.Id;
             target.PreferredContactPinned = true;
             target.Kind = "Combined";
-            target.Variants = Variants(target.Variants.Concat(moved.Select(Contact)));
+            var contacts = target.Variants.Concat(moved.Select(Contact));
+            if (selected.Length == all.Count)
+            {
+                contacts = contacts.Concat(source.Variants.Where(v => v.Birthdate.HasValue));
+            }
+            target.Variants = Variants(contacts);
             target.Sources = target.Sources.Concat(source.Sources).Distinct().ToArray();
             target.ContactRevision++; target.MembershipRevision++; target.UpdatedUtc = command.OccurredUtc;
             source.ContactRevision++; source.MembershipRevision++; source.UpdatedUtc = command.OccurredUtc;
@@ -90,7 +95,7 @@ public sealed partial class CustomerProfilePersistence
                 {
                     source.FirstName = remaining[0].FirstName; source.LastName = remaining[0].LastName;
                     source.Email = remaining[0].Email; source.Phone = remaining[0].Phone;
-                    source.Variants = Variants(remaining.Select(Contact));
+                    source.Variants = Variants(remaining.Select(Contact).Concat(source.Variants.Where(v => v.Birthdate.HasValue)));
                     SetSearchNames(source);
                 }
             }

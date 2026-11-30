@@ -1,11 +1,50 @@
 @inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 @using HoleInHubReservationManagementSubsystem.ViewModels
 @using HoleInHub.Business.Reservations
+@using HoleInHub.Business.Services
 @model SubmitReservationRequest
+@inject TimeProvider Clock
 @{
+    var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(Clock.GetUtcNow(), ReservationRules.Manila).DateTime);
+    var options = ViewData["BookingServices"] as IReadOnlyList<HoleInHub.Business.Services.ServiceCatalogItem> ?? [];
+    var programs = ViewData["Programs"] as Dictionary<string, FamilyClassOption[]>;
+    var now = Clock.GetUtcNow().UtcDateTime;
+    bool Open(FamilyClassOption program) => program.RegistrationEndsUtc > now && program.RemainingSeats > 0;
+    var requested = options.FirstOrDefault(item => item.Id == (Model.ServiceEntryId ?? Model.Service) && item.BookingService == Model.Service);
+    var defaultExperience = requested is not null && requested.BookingService != "KpgaGroup" ? requested
+        : options.FirstOrDefault(item => item.BookingService != "KpgaGroup");
+    var hasOpenPrograms = programs?.Values.Any(items => items.Any(Open)) == true;
+    var plainFamily = ViewData["SharedClassesEnabled"] is true && (Context.Request.Query.ContainsKey("plain")
+        || (Context.Request.HasFormContentType && Context.Request.Form.ContainsKey("plain"))) && requested?.BookingService == "KpgaGroup";
+    var requestedProgram = requested?.BookingService == "KpgaGroup" && programs?.TryGetValue(requested.Id, out var selectedPrograms) == true
+        ? selectedPrograms.FirstOrDefault(program => Open(program) && (Model.ClassSessionId is null || Model.ClassSessionId == program.ClassSessionId))
+        : null;
+    var unavailable = ViewData["RequestedExperience"] is true && (requested is null ||
+        requested.BookingService == "KpgaGroup" && requestedProgram is null);
+    var showForm = options.Count > 0 && !unavailable && (defaultExperience is not null || hasOpenPrograms);
+    var defaultProgram = requestedProgram ?? (defaultExperience is null ? programs?.Values.SelectMany(items => items).FirstOrDefault(Open) : null);
 	ViewData["Title"] = "Make a reservation"; var resources = (IReadOnlyList<ResourceDto>)ViewData["Resources"]!; var names = new[] { "Experience", "Date & time", "Select bays", "Contact details", "Review" };
 }
-@if (ViewData["SharedClassesEnabled"] is true && (Context.Request.Query.ContainsKey("plain") || (Context.Request.HasFormContentType && Context.Request.Form.ContainsKey("plain"))) && Model.Service.Split(':')[0] == "KpgaGroup")
+@if (!showForm)
+{
+    <div class="reservation-page reservation-studio">
+        <div class="reservation-title"><h1>@T("MAKE A RESERVATION")</h1></div>
+        <section class="booking-detail-section" aria-labelledby="booking-unavailable-title">
+            <h2 id="booking-unavailable-title">@T(options.Count == 0 ? "No services are available for online booking right now."
+                : unavailable && requested?.BookingService != "KpgaGroup" ? "This service is no longer available."
+                : "There are no published classes with seats available.")</h2>
+            @if (unavailable && (defaultExperience is not null || hasOpenPrograms))
+            {
+                <a class="button" asp-action="Create">@T("Choose another experience")</a>
+            }
+            else
+            {
+                <a class="button" asp-controller="Home" asp-action="Contacts">@T("Contact the venue")</a>
+            }
+        </section>
+    </div>
+}
+else if (plainFamily)
 {
     <partial name="_FamilyBooking" model="Model" />
 }
@@ -30,55 +69,38 @@ else
 			<fieldset class="booking-step">
 				<legend>@T("SELECT YOUR EXPERIENCE")</legend>
 				<div class="service-options">
-					@{
-						var configured = ViewData["BookingServices"] as IReadOnlyList<HoleInHub.Business.Services.ServiceCatalogItem> ?? [];
-						var options = configured.Count > 0 ? configured : HoleInHub.Business.Services.ServiceCatalog.BookingTypes.Select(type =>
-							new HoleInHub.Business.Services.ServiceCatalogItem(type, type switch
-							{
-								"KpgaPro" => "KPGA pro coaching",
-								"KpgaGroup" => "KPGA lesson program",
-								"WholeShop" => "Rent the whole shop",
-								_ => ReservationLabels.Service(type)
-							}, "/media/facebook/venue-overview.webp",
-								"", ReservationLabels.IndicativeRate(type) ?? "", "", "", "")
-							{ BookingService = type }).ToArray();
-						var selectedExperience = string.IsNullOrEmpty(Model.ServiceEntryId) ? Model.Service.Split(':')[0] : $"{Model.Service}:{Model.ServiceEntryId}";
-						var defaultExperience = options.FirstOrDefault(item => item.Id == item.BookingService && item.BookingService == selectedExperience)
-							?? options.FirstOrDefault(item => $"{item.BookingService}:{item.Id}" == selectedExperience)
-							?? options.FirstOrDefault(item => item.BookingService == selectedExperience)
-							?? options[0];
-					}
 					@foreach (var item in options)
 					{
-                        var media = item.Images.Prepend(item.ImagePath).Concat(Configuration.GetSection($"BookingMedia:Services:{item.Id}").Get<string[]>() ?? []).Where(path => path.StartsWith("/media/") && !path.Contains("..") && !path.Contains('\\')).Distinct().ToArray();
+                        var servicePhotos = item.Images.Length == 0 ? new[] { item.ImagePath } : item.Images;
+                        var media = BookingGallery.Items(servicePhotos, item.BookingClips);
+                        var serviceCover = BookingGallery.Cover(servicePhotos, item.BookingCoverClip);
                         var key = item.Id == item.BookingService ? item.BookingService : $"{item.BookingService}:{item.Id}";
 						if (ViewData["SharedClassesEnabled"] is true && item.BookingService == "KpgaGroup")
                         {
                             <noscript><a asp-action="Create" asp-route-service="@key" asp-route-plain="1">@T(item.Title) · @T("Choose date & time")</a></noscript>
                         }
-                        var programs = ViewData["Programs"] as Dictionary<string, FamilyClassOption[]>;
                         if (programs?.TryGetValue(item.Id, out var openPrograms) == true && openPrograms.Length > 0)
                         {
                             foreach (var program in openPrograms)
                             {
                                 var times = program.Dates.Length > 0 ? program.Dates : new[] { program.StartUtc };
-                                var closed = program.RegistrationEndsUtc <= DateTime.UtcNow || program.RemainingSeats == 0;
+                                var closed = !Open(program);
                                 var register = Url.Action("Create", new { service = key, classSessionId = program.ClassSessionId });
-                                <label class="service-option" data-details="@item.Details" data-media="@System.Text.Json.JsonSerializer.Serialize(media)" for="service-@program.ClassSessionId">
-                                    <a href="@item.ImagePath" class="booking-media-link" data-booking-media aria-label="View @item.Title media"><img src="@item.ImagePath" alt="@item.Title" /><span aria-hidden="true">↗</span></a><span class="service-description"><strong>@T(item.Title)</strong>
+                                <label class="service-option" data-details="@item.Details" data-media="@System.Text.Json.JsonSerializer.Serialize(media, System.Text.Json.JsonSerializerOptions.Web)" for="service-@program.ClassSessionId">
+                                    <a href="@serviceCover" class="booking-media-link" data-booking-media aria-label="View @item.Title media"><img src="@serviceCover" alt="@item.Title" /><span aria-hidden="true">↗</span></a><span class="service-description"><strong>@T(item.Title)</strong>
                                     <span class="service-rate" data-rate="@program.Price.ToString("N2")">@times.Length @(times.Length == 1 ? "lesson" : "lessons") · ₱@program.Price.ToString("N2") per learner</span>
                                     <span class="service-teaser">@(program.JuniorOnly ? "Junior group coaching with a KPGA pro." : item.Summary)</span>
                                     <small>@DashboardMetrics.Local(times[0]).ToString("d MMM, h:mm tt") · @(closed ? "Registration closed" : $"{program.RemainingSeats} seats left")</small>
                                     </span>
-                                    <input type="radio" name="Service" disabled="@closed" id="service-@program.ClassSessionId" value="@key" checked="@(Model.ClassSessionId == program.ClassSessionId || (Model.ClassSessionId == null && Model.Service.Split(':')[0] == "KpgaGroup" && program == openPrograms.FirstOrDefault(x => x.RemainingSeats > 0)))" data-program="@program.ClassSessionId" data-junior="@(program.JuniorOnly ? "true" : "false")" data-price="@program.Price.ToString(System.Globalization.CultureInfo.InvariantCulture)" data-seats="@program.RemainingSeats" data-dates="@string.Join(",",times.Select(x=>DashboardMetrics.Local(x).ToString("yyyy-MM-ddTHH:mm")))" data-minutes="@((int)(program.EndUtc-program.StartUtc).TotalMinutes)" data-booking-type="KpgaGroup" data-auto-bay="true" />
+                                    <input type="radio" name="Service" disabled="@closed" id="service-@program.ClassSessionId" value="@key" checked="@(program == defaultProgram)" data-program="@program.ClassSessionId" data-junior="@(program.JuniorOnly ? "true" : "false")" data-price="@program.Price.ToString(System.Globalization.CultureInfo.InvariantCulture)" data-seats="@program.RemainingSeats" data-dates="@string.Join(",",times.Select(x=>DashboardMetrics.Local(x).ToString("yyyy-MM-ddTHH:mm")))" data-minutes="@((int)(program.EndUtc-program.StartUtc).TotalMinutes)" data-booking-type="KpgaGroup" data-auto-bay="true" />
                                 </label>
                                 @if (!closed) { <noscript><a href="@(register + "&plain=1")">Register for @item.Title</a></noscript> }
                             }
                         }
                         if (programs?.TryGetValue(item.Id, out var availableOptions) == true && availableOptions.Length > 0 ) { continue; }
                         var availability = item.AvailabilityRules is null ? null : System.Text.Json.JsonSerializer.Serialize(item.AvailabilityRules, System.Text.Json.JsonSerializerOptions.Web);
-						<label class="service-option" data-details="@item.Details" data-media="@System.Text.Json.JsonSerializer.Serialize(media)">
-							<a href="@item.ImagePath" class="booking-media-link" data-booking-media aria-label="View @item.Title media"><img src="@item.ImagePath" alt="@item.Title" /><span aria-hidden="true">↗</span></a>
+						<label class="service-option" data-details="@item.Details" data-media="@System.Text.Json.JsonSerializer.Serialize(media, System.Text.Json.JsonSerializerOptions.Web)">
+							<a href="@serviceCover" class="booking-media-link" data-booking-media aria-label="View @item.Title media"><img src="@serviceCover" alt="@item.Title" /><span aria-hidden="true">↗</span></a>
 							<span class="service-description">
 								<strong>@T(item.Title)</strong>
 								<span class="service-rate" data-rate="@item.RateText">@item.RateText</span>
@@ -88,9 +110,10 @@ else
 									<span>@T(ServiceAvailabilityRules.Describe(rules))</span>
 								}
 							</span>
-							<input type="radio" name="Service" id="service-@item.Id" value="@key" checked="@(Model.ClassSessionId == null && item.Id == defaultExperience.Id)" required
+							<input type="radio" name="Service" id="service-@item.Id" value="@key" checked="@(defaultProgram is null && item.Id == defaultExperience?.Id)" required
 								   disabled="@(item.BookingService == "KpgaGroup")" data-booking-type="@item.BookingService" data-max-pax="@item.MaxPax" data-availability="@availability"
-								   data-inclusions="@(HoleInHub.Data.Services.SeasonalRental.IsPackage(item.Id) ? item.Summary : null)" data-auto-bay="@(BookingRules.AssignsSingleBay(item.BookingService, item.CustomerSelectsBays) ? "true" : "false")" />
+							   data-inclusions="@(HoleInHub.Data.Services.SeasonalRental.IsPackage(item.Id) ? item.Summary : null)" data-auto-bay="@(BookingRules.AssignsSingleBay(item.BookingService, item.CustomerSelectsBays) ? "true" : "false")"
+                               data-allowed-bays="@(item.AllowedBayIds is null ? null : System.Text.Json.JsonSerializer.Serialize(item.AllowedBayIds))" />
 						</label>
 					}
 
@@ -107,11 +130,10 @@ else
                 .ToArray();
             bool IsVideo(string path) => path.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".webm", StringComparison.OrdinalIgnoreCase);
             var photos = resource.HasSavedPresentation ? resource.Images : configuredMedia.Where(path => !IsVideo(path)).ToArray();
-            var videoCover = Configuration[$"BookingMedia:BayCovers:{resource.Id}"];
-            var cover = photos.FirstOrDefault() ?? (videoCover is not null && videoCover.StartsWith("/media/") && !videoCover.Contains("..") && !videoCover.Contains('\\') ? videoCover : overview);
-            var gallery = photos.Concat(configuredMedia.Where(IsVideo)).Distinct().DefaultIfEmpty(overview);
+            var cover = BookingGallery.Cover(photos, resource.BookingCoverClip);
+            var gallery = BookingGallery.Items(photos, resource.BookingClips);
 
-            <label class="resource-option" data-resource="@resource.Id" data-media="@System.Text.Json.JsonSerializer.Serialize(gallery)">
+            <label class="resource-option" data-resource="@resource.Id" data-media="@System.Text.Json.JsonSerializer.Serialize(gallery, System.Text.Json.JsonSerializerOptions.Web)">
                 <a draggable="false" class="bay-preview" data-booking-media aria-label="View media for @resource.Name" href="@cover">
                     <img draggable="false" class="bay-photo" src="@cover" alt="@(cover == overview ? T("Venue overview") : resource.Name)" />
                     <span aria-hidden="true">↗</span>
@@ -137,7 +159,7 @@ else
 		<legend>@T("YOUR DETAILS")</legend>
 		<div class="fields-grid">
 			<partial name="_BookingContactFields" model="Model" />
-            <div class="field"><div class="auth-input-wrap"><input asp-for="ContactAge" required type="text" inputmode="numeric" pattern="[0-9]{1,3}" maxlength="3" placeholder=" " aria-describedby="ContactAge-feedback" /><label asp-for="ContactAge">Your age *</label></div><span class="field-error" asp-validation-for="ContactAge" id="ContactAge-feedback"></span></div>
+            <div class="field"><div class="auth-input-wrap"><input asp-for="ContactBirthdate" type="date" asp-format="{0:yyyy-MM-dd}" autocomplete="bday" min="@today.AddYears(-121).AddDays(1).ToString("yyyy-MM-dd")" max="@today.AddYears(-18).ToString("yyyy-MM-dd")" required placeholder=" " aria-describedby="ContactBirthdate-feedback" /><label asp-for="ContactBirthdate">@T("Birthdate") *</label></div><span class="field-error" asp-validation-for="ContactBirthdate" id="ContactBirthdate-feedback"></span></div>
 <div class="field"><div class="auth-input-wrap"><input asp-for="Attendees" type="text" inputmode="numeric" autocomplete="off" pattern="[0-9]{1,3}" maxlength="3" min="1" max="640" placeholder=" " aria-describedby="Attendees-feedback" required /><label asp-for="Attendees">@T("Number of guests *")</label></div><span class="field-error" id="Attendees-feedback" aria-live="polite"></span></div>
 <div class="field booking-address"><div class="auth-input-wrap"><input asp-for="ContactAddress" required maxlength="250" autocomplete="street-address" placeholder=" " aria-describedby="ContactAddress-feedback" /><label asp-for="ContactAddress">Your address *</label></div><span class="field-error" asp-validation-for="ContactAddress" id="ContactAddress-feedback"></span></div>
             <div class="field"><div class="auth-input-wrap"><input asp-for="NonPlayerGuests" type="number" min="0" placeholder=" " aria-describedby="NonPlayerGuests-feedback" /><label asp-for="NonPlayerGuests">Non-playing guests (included in total)</label></div><span class="field-error" id="NonPlayerGuests-feedback"></span></div>

@@ -247,6 +247,31 @@ public sealed class IntegrationRatesController(IntegrationAccess access, IServic
                 ? StatusCode(403, "Ask the customer for a new approval code.") : Ok(contact));
         }, ct);
 
+    [HttpPost("/api/v1/customers/shared-full-profile")]
+    public Task<IActionResult> SharedFullProfile([FromServices] CustomerShareCode codes,
+        [FromServices] AccountService accounts, CancellationToken ct) =>
+        WithKeyAsync(IntegrationAccess.ReadOrderingProfile, "POST /api/v1/customers/shared-full-profile", async caller =>
+        {
+            var contact = codes.Redeem(caller, Request.Headers["X-Customer-Approval"].ToString(), full: true);
+            if (contact?.Profile is not { } profile)
+            {
+                return StatusCode(403, "Ask the customer for a new full-profile approval code.");
+            }
+
+            var photo = await accounts.ReadProfilePhotoAsync(profile.InternalAccountId, ct);
+            return Ok(new
+            {
+                contact.AccountId,
+                contact.FirstName,
+                contact.LastName,
+                contact.Email,
+                contact.Phone,
+                profile.Address,
+                profile.Birthdate,
+                profilePhoto = photo is { } image ? new { image.ContentType, data = image.Bytes } : null
+            });
+        }, ct);
+
     [HttpPost("/api/v1/customers")]
     public Task<IActionResult> CreateCustomer([FromBody] IntegrationCustomerContact contact,
         [FromServices] CustomerProfileService profiles, CancellationToken ct)
@@ -268,6 +293,28 @@ public sealed class IntegrationRatesController(IntegrationAccess access, IServic
             }
         }, ct);
 
+    [HttpPut("/api/v1/reservations/{id}/final-settlement")]
+    public Task<IActionResult> ConfirmSettlement(string id, FinalSettlementConfirmation request,
+        [FromServices] ReservationService reservations, CancellationToken ct) =>
+        WithKeyAsync(IntegrationAccess.WriteSettlements, "PUT /api/v1/reservations/{id}/final-settlement", async caller =>
+        {
+            if (id.Length > 100 || string.IsNullOrWhiteSpace(request.BillReference) || string.IsNullOrWhiteSpace(request.EventId)
+                || request.Status != "fully_settled")
+            {
+                return BadRequest(new { message = "Supply final settlement evidence for all linked bills." });
+            }
+
+            return await reservations.ConfirmFinalSettlementAsync(id, request.BillReference, request.EventId,
+                request.VerifiedAt!.Value, caller, ct) switch
+            {
+                SettlementConfirmation.Recorded => Ok(new { reservationId = id, status = "recorded" }),
+                SettlementConfirmation.Missing => NotFound(new { message = "Reservation not found." }),
+                SettlementConfirmation.Disabled => StatusCode(503, new { message = "POS settlement is disabled." }),
+                SettlementConfirmation.Invalid => BadRequest(new { message = "Supply a valid verification timestamp." }),
+                _ => Conflict(new { message = "The reservation cannot accept this settlement evidence." })
+            };
+        }, ct);
+
     private async Task<IActionResult> WithKeyAsync(string permission, string route,
         Func<string, Task<ObjectResult>> action, CancellationToken ct)
     {
@@ -287,6 +334,12 @@ public sealed class IntegrationRatesController(IntegrationAccess access, IServic
         }
     }
 }
+
+public sealed record FinalSettlementConfirmation(
+    [Required, StringLength(100)] string BillReference,
+    [Required, StringLength(100)] string EventId,
+    [Required] DateTimeOffset? VerifiedAt,
+    [Required] string Status);
 
 public sealed class IntegrationCustomerContact : AccountContactModel
 {

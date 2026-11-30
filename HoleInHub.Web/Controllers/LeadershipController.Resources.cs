@@ -32,7 +32,9 @@ public sealed partial class LeadershipController
             MaxNonPlayers = bay.MaxNonPlayers,
             Location = bay.Location,
             Description = bay.Description,
-            Images = bay.HasSavedPresentation ? bay.Images : ConfiguredBayPhotos(id)
+            Images = bay.HasSavedPresentation ? bay.Images : ConfiguredBayPhotos(id),
+            BookingClips = bay.BookingClips,
+            BookingCoverClip = bay.BookingCoverClip
         }, false);
     }
 
@@ -77,10 +79,6 @@ public sealed partial class LeadershipController
 
     private ViewResult BayEditor(BayEditorForm form, bool create)
     {
-        var configuration = HttpContext.RequestServices.GetRequiredService<IConfiguration>();
-        ViewData["GalleryVideos"] = (configuration.GetSection($"BookingMedia:Bays:{form.Id}").Get<string[]>() ?? [])
-            .Where(path => SafeMediaPath(path) && (path.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase)
-                || path.EndsWith(".webm", StringComparison.OrdinalIgnoreCase))).Distinct().ToArray();
         ViewData["CreateBay"] = create;
         ViewData["LeadershipPage"] = nameof(Resources);
         return View("BayEditor", form);

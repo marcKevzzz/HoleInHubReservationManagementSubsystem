@@ -1,0 +1,92 @@
+@using HoleInHub.Business.Reservations
+@model CoachRolloutReport
+@{
+    Layout = "_StaffLayout";
+    ViewData["Title"] = "Coach rollout";
+    string ManilaTime(DateTime startUtc, DateTime endUtc)
+    {
+        var start = DashboardMetrics.Local(startUtc);
+        var end = DashboardMetrics.Local(endUtc);
+        return $"{start:d MMM yyyy, h:mm tt} – {end.ToString(start.Date == end.Date ? "h:mm tt" : "d MMM yyyy, h:mm tt")}";
+    }
+    var sections = new[]
+    {
+        (Id: "coach-commitments", Title: "Upcoming commitments", Rows: Model.Commitments, Empty: "No upcoming coach assignment issues", Overdue: false),
+        (Id: "coach-overdue", Title: "Overdue coaching requests", Rows: Model.OverdueRequests, Empty: "No overdue coaching requests", Overdue: true)
+    };
+}
+<div class="staff-workspace coach-rollout">
+    <header class="staff-workspace-heading service-admin-heading">
+        <div>
+            <a class="flow-back" data-nav-layout="services" asp-action="Index"><partial name="_BackArrow" /> Back to services</a>
+            <h1>Coach rollout</h1>
+        </div>
+        <a class="button button-secondary" asp-controller="Coaches" asp-action="Index">Manage coaches<partial name="_StaffIcon" model='"arrow-right"' /></a>
+    </header>
+    <dl class="coach-rollout-settings">
+        <div><dt>Individual scheduling</dt><dd>@(Model.IndividualSchedulingEnabled ? "On" : "Off")</dd></div>
+        <div><dt>Shared class enrollment</dt><dd>@(Model.ClassEnrollmentEnabled ? "On" : "Off")</dd></div>
+    </dl>
+
+    <section class="coach-rollout-section" aria-labelledby="coach-offerings">
+        <header class="coach-rollout-section-heading">
+            <h2 id="coach-offerings">Active coaching offerings</h2>
+            <span>Next 30 days · Manila</span>
+        </header>
+        @if (Model.Offerings.Count == 0)
+        {
+            <partial name="_StaffEmptyState" model='("coach", "No active coaching offerings", "Add or activate a coaching service to see its coverage here.", Url.Action("Index"), "Go to services")' />
+        }
+        else
+        {
+            <ul class="coach-rollout-list">
+                @foreach (var item in Model.Offerings.OrderBy(item => item.CoverageConfigured))
+                {
+                    <li>
+                        <a class="coach-rollout-row" asp-action="Edit" asp-route-id="@item.Id">
+                            <strong>@item.Title</strong>
+                            <span class="coach-rollout-status" data-configured="@(item.CoverageConfigured ? "true" : "false")">
+                                <partial name="_StaffIcon" model='@(item.CoverageConfigured ? "completed" : "alert")' />
+                                @(item.CoverageConfigured ? "Coverage configured" : item.Status)
+                            </span>
+                            <span class="coach-rollout-arrow" aria-hidden="true"><partial name="_StaffIcon" model='"arrow-right"' /></span>
+                        </a>
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+    <div class="coach-rollout-queues">
+        @foreach (var group in sections)
+        {
+            <section class="coach-rollout-section" aria-labelledby="@group.Id">
+                <header class="coach-rollout-section-heading">
+                    <h2 id="@group.Id">@group.Title</h2>
+                    @if (group.Rows.Count > 0) { <span>@group.Rows.Count</span> }
+                </header>
+                @if (group.Rows.Count == 0)
+                {
+                    <p class="coach-rollout-clear"><partial name="_StaffIcon" model='"completed"' /> @group.Empty</p>
+                }
+                else
+                {
+                    <ul class="coach-rollout-list">
+                        @foreach (var row in group.Rows)
+                        {
+                            var controller = group.Overdue ? "BookingReview" : "Coaches";
+                            var action = group.Overdue ? "Details" : row.IsClass ? "ClassAssignment" : "Assignment";
+                            <li>
+                                <a class="coach-rollout-row coach-rollout-request" asp-controller="@controller" asp-action="@action" asp-route-id="@row.Id">
+                                    <span><strong>@row.Reference</strong> @row.Offering</span>
+                                    <small>@ManilaTime(row.StartUtc, row.EndUtc)</small>
+                                    <span class="coach-rollout-issue">@(group.Overdue ? "Review deadline passed" : row.Issue)</span>
+                                    <span class="coach-rollout-arrow" aria-hidden="true"><partial name="_StaffIcon" model='"arrow-right"' /></span>
+                                </a>
+                            </li>
+                        }
+                    </ul>
+                }
+            </section>
+        }
+    </div>
+</div>

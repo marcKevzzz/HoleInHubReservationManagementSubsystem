@@ -275,6 +275,9 @@
     function resetLoading() {
         clearTimeout(showTimer);
         clearTimeout(resetTimer);
+        root.removeAttribute('data-staff-nav-loading');
+        window.removeEventListener('wheel', preventLoadingScroll);
+        window.removeEventListener('touchmove', preventLoadingScroll);
         main.removeAttribute('aria-busy');
         status.textContent = '';
         skeleton.hidden = true;
@@ -304,8 +307,22 @@
             main.setAttribute('aria-busy', 'true');
             skeleton.style.top = Math.max(0, -main.getBoundingClientRect().top) + 'px';
             skeleton.hidden = false;
+            root.setAttribute('data-staff-nav-loading', '');
+            window.addEventListener('wheel', preventLoadingScroll, { passive: false });
+            window.addEventListener('touchmove', preventLoadingScroll, { passive: false });
         }, 160);
         resetTimer = setTimeout(resetLoading, 15000);
+    });
+    window.addEventListener('pageswap', event => {
+        if (skeleton.hidden || reduced.matches) event.viewTransition?.skipTransition();
+    });
+    function preventLoadingScroll(event) {
+        if (!skeleton.hidden) event.preventDefault();
+    }
+    window.addEventListener('keydown', event => {
+        if (event.ctrlKey || event.metaKey || event.altKey) return;
+        if (event.key === ' ' && event.target?.closest('button, a, summary')) return;
+        if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key)) preventLoadingScroll(event);
     });
     window.addEventListener('pagehide', () => {
         saveScroll();

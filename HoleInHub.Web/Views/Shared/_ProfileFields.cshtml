@@ -1,0 +1,58 @@
+@using HoleInHub.Web.ViewModels
+@model AccountProfileModel
+@{
+    var editing = ViewData["ProfileEditing"] is true || !ViewData.ModelState.IsValid;
+    var profilePath = ViewData["ProfilePath"] as string ?? "/my-profile";
+    var photoPath = profilePath + "/photo";
+    var name = $"{Model.FirstName} {Model.LastName}".Trim();
+}
+<div class="account-profile-layout">
+    <div class="account-profile-identity">
+        <form class="account-photo-form" method="post" action="@photoPath" enctype="multipart/form-data">
+            @Html.AntiForgeryToken()
+            <input class="sr-only" type="file" id="profile-photo" name="photo" accept="image/jpeg,image/png,image/webp,image/avif,image/gif" required />
+            <label class="account-profile-avatar" for="profile-photo">
+                <span class="sr-only">@T("Change profile photo")</span>
+                <span class="account-avatar-content" aria-hidden="true"><partial name="_PersonAvatar" model='(name, ViewData["HasProfilePhoto"] is true ? photoPath : null)' /></span>
+                <span class="account-avatar-camera" aria-hidden="true"><partial name="_StaffIcon" model='"camera"' /></span>
+            </label>
+            <noscript><button type="submit" class="button button-secondary">@T("Save profile photo")</button></noscript>
+        </form>
+        <div class="account-profile-person">
+            @if (name.Length > 0) { <p class="account-profile-name">@name</p> }
+            <p class="account-email"><span class="sr-only">@T("Email address") </span>@ViewData["Email"]</p>
+            @if (ViewData["ProfileRole"] is string role) { <p class="account-email"><span class="sr-only">@T("Role") </span>@T(role)</p> }
+        </div>
+    </div>
+    @if (TempData["ProfilePhotoError"] is string photoError) { <p class="account-errors" role="alert">@T(photoError)</p> }
+    <form class="account-profile-form" method="post" action="@profilePath" aria-labelledby="profile-heading" novalidate>
+        @Html.AntiForgeryToken()
+        @if (TempData["ProfileSaved"] is string message) { <p class="account-feedback" role="status">@T(message)</p> }
+        <div asp-validation-summary="ModelOnly" class="account-errors" role="alert"></div>
+        <fieldset data-profile-fields disabled="@(!editing)">
+            <legend class="sr-only">@T("Contact details")</legend>
+            <div class="account-name-fields">
+                <div><div class="auth-input-wrap"><input asp-for="FirstName" data-profile-contact placeholder=" " pattern="@HoleInHub.Business.Accounts.ContactRules.NamePattern" autocomplete="given-name" required maxlength="100" aria-describedby="FirstName-error" aria-invalid="@(ViewData.ModelState["FirstName"]?.Errors.Count>0?"true":"false")" /><label asp-for="FirstName">@T("First name")</label></div><span asp-validation-for="FirstName" id="FirstName-error" aria-live="polite" class="account-errors"></span></div>
+                <div><div class="auth-input-wrap"><input asp-for="LastName" data-profile-contact placeholder=" " pattern="@HoleInHub.Business.Accounts.ContactRules.NamePattern" autocomplete="family-name" required maxlength="100" aria-describedby="LastName-error" aria-invalid="@(ViewData.ModelState["LastName"]?.Errors.Count>0?"true":"false")" /><label asp-for="LastName">@T("Last name")</label></div><span asp-validation-for="LastName" id="LastName-error" aria-live="polite" class="account-errors"></span></div>
+            </div>
+            <div class="account-name-fields">
+                <div><div class="auth-input-wrap"><input asp-for="Birthdate" type="date" asp-format="{0:yyyy-MM-dd}" autocomplete="bday" max="@AccountProfileModel.Today.ToString("yyyy-MM-dd")" data-profile-contact aria-describedby="Birthdate-error" aria-invalid="@(ViewData.ModelState["Birthdate"]?.Errors.Count>0?"true":"false")" /><label asp-for="Birthdate">@T("Birthdate (optional)")</label></div><span asp-validation-for="Birthdate" id="Birthdate-error" aria-live="polite" class="account-errors"></span></div>
+                <div>
+                    <div class="profile-phone-field">
+                        <partial name="_PhoneCountry" />
+                        <div class="auth-input-wrap"><input asp-for="Phone" id="PhoneDisplay" data-profile-contact placeholder=" " type="text" inputmode="tel" autocomplete="tel-national" maxlength="24" required data-phone-pattern="@HoleInHub.Business.Accounts.ContactRules.PhonePattern" aria-describedby="Phone-error" aria-invalid="@(ViewData.ModelState["Phone"]?.Errors.Count>0?"true":"false")" />
+                        <label for="PhoneDisplay">@T("Contact number")</label></div>
+                    </div>
+                    <noscript><p class="account-muted">@T("Include the country code for international numbers.")</p></noscript>
+                    <span asp-validation-for="Phone" id="Phone-error" aria-live="polite" class="account-errors"></span>
+                </div>
+            </div>
+            <div><div class="auth-input-wrap"><input asp-for="Address" placeholder=" " autocomplete="street-address" maxlength="300" pattern="@HoleInHub.Business.Accounts.ContactRules.AddressPattern" data-profile-contact aria-describedby="Address-error" aria-invalid="@(ViewData.ModelState["Address"]?.Errors.Count>0?"true":"false")" /><label asp-for="Address">@T("Address (optional)")</label></div><span asp-validation-for="Address" id="Address-error" aria-live="polite" class="account-errors"></span></div>
+        </fieldset>
+        <div class="account-profile-actions">
+            <a href="@profilePath" class="button button-secondary" data-profile-cancel data-no-icon hidden="@(!editing)">@T("Cancel")</a>
+            <button class="button" type="submit" data-profile-save data-action-icon="arrow-right" hidden="@(!editing)">@T("Save changes")<partial name="_ButtonActionIcon" model='"arrow-right"' /></button>
+            <a href="@(profilePath + "?edit=true")" class="button" data-profile-edit data-action-icon="arrow-right" hidden="@editing">@T("Edit")<partial name="_ButtonActionIcon" model='"arrow-right"' /></a>
+        </div>
+    </form>
+</div>

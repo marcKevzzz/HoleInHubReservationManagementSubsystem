@@ -15,6 +15,16 @@ const ProfilePhone = {
     },
     full(country, value) { return this.countries[country].code + this.national(country, value); },
     fits(country, value) { return this.national(country, value).length <= this.countries[country].digits; },
+    error(country, value, pattern) {
+        if (!value) return 'Enter your mobile number.';
+        if (/[^0-9+ ()-]/.test(value)) return 'Use digits for your mobile number.';
+        const { code } = this.countries[country];
+        if (value.startsWith('+') && !value.replace(/[^0-9+]/g, '').startsWith('+' + code))
+            return 'Select the country code that matches your mobile number.';
+        if (!this.fits(country, value) || !pattern.test(this.full(country, value)))
+            return 'Check your mobile number and country code.';
+        return '';
+    },
     saved(value) {
         const digits = value.replace(/[^0-9]/g, '');
         let country = /^010/.test(digits) ? 'KR' : 'PH';
@@ -29,6 +39,10 @@ if (typeof module !== 'undefined') module.exports = ProfilePhone;
 if (typeof document !== 'undefined') (() => {
     const form = document.querySelector('.account-profile-form');
     if (!form) return;
+    const photo = document.getElementById('profile-photo');
+    photo?.addEventListener('change', () => {
+        if (photo.files.length) photo.form.requestSubmit();
+    });
     const first = form.querySelector('[name="FirstName"]'), last = form.querySelector('[name="LastName"]');
     const phone = form.querySelector('#PhoneDisplay'), country = form.querySelector('#PhoneCountry');
     const birthdate = form.querySelector('[name="Birthdate"]'), address = form.querySelector('[name="Address"]');
@@ -39,6 +53,8 @@ if (typeof document !== 'undefined') (() => {
         fields.disabled = false;
         edit.hidden = true;
         form.querySelector('[data-profile-save]').hidden = false;
+        const cancel = form.querySelector('[data-profile-cancel]');
+        if (cancel) cancel.hidden = false;
         first.focus();
     });
     const phonePattern = new RegExp('^(?:' + phone.dataset.phonePattern + ')$');

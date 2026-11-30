@@ -17,6 +17,36 @@ public sealed class AllocationTests(MongoDbFixture fixture) : IClassFixture<Mong
     private static ReservationRecord Request(string[] ids, string service = "Regular") => new() { AccountId = Guid.NewGuid().ToString("N"), Email = "customer@example.test", IdempotencyKey = Guid.NewGuid().ToString("N"), SubmissionHash = "test", StartUtc = new DateTime(2026, 11, 3, 4, 0, 0, DateTimeKind.Utc), EndUtc = new DateTime(2026, 11, 3, 5, 0, 0, DateTimeKind.Utc), CreatedUtc = DateTime.UtcNow, ReviewDeadlineUtc = DateTime.UtcNow.AddMinutes(30), ResourceIds = ids, Service = service };
 
     [Fact]
+    public async Task BookingMediaMigrationAndBayEditsPreserveOrderAndAnExplicitClear()
+    {
+        var (store, context) = await Setup();
+        var migration = new Migration_034_BookingMedia();
+        await migration.UpAsync(context.Database, default);
+        var service = new ReservationService(store, new OutboxPersistence(context), Options.Create(new ReservationPolicy()));
+        var bay = Assert.Single(await service.GetResourceDirectoryAsync(default), item => item.Id == "bay-2");
+        Assert.Equal(new[] { "bays-1-2-3-a", "bays-1-2-3-b" }, bay.BookingClips);
+        Assert.Equal("bays-1-2-3-a", bay.BookingCoverClip);
+        var change = new BayPresentationEdit("", "", [], [], [])
+        {
+            BookingClips = ["vip-b", "vip-a"],
+            BookingCoverClip = "vip-a"
+        };
+        Task<bool> Save(BayPresentationEdit edit, long revision) => service.EditBayAsync(
+            bay.Id, bay.Name, bay.Service, null, null, null, revision, null, default, edit);
+        await Assert.ThrowsAsync<ReservationValidationException>(() => Save(change with { BookingCoverClip = "bays-1-2-3-a" }, bay.Revision));
+        Assert.True(await Save(change, bay.Revision));
+        var saved = Assert.Single(await service.GetCatalogAsync(default), item => item.Id == bay.Id);
+        Assert.Equal(change.BookingClips, saved.BookingClips);
+        Assert.Equal(change.BookingCoverClip, saved.BookingCoverClip);
+        Assert.True(await Save(change with { BookingClips = [], BookingCoverClip = null }, bay.Revision + 1));
+        await migration.UpAsync(context.Database, default);
+        var cleared = (await store.GetResourceAsync(bay.Id, default))!;
+        Assert.Empty(cleared.BookingClips!);
+        Assert.Null(cleared.BookingCoverClip);
+        Assert.Equal(bay.Revision + 2, cleared.Revision);
+    }
+
+    [Fact]
     public async Task BayPhotosSaveInOrderAndStaleOrForeignPhotoChangesLeaveTheGalleryIntact()
     {
         var (store, context) = await Setup();
@@ -81,6 +111,7 @@ public sealed class AllocationTests(MongoDbFixture fixture) : IClassFixture<Mong
             FirstName = "Casey",
             LastName = "Player",
             Phone = "09123456789",
+            ContactBirthdate = new(1990, 1, 1),
             PrivacyAccepted = true,
             IdempotencyKey = "lesson-program"
         };
@@ -156,6 +187,7 @@ public sealed class AllocationTests(MongoDbFixture fixture) : IClassFixture<Mong
             LastName = "Player",
             Phone = "09123456789",
             Attendees = 4,
+            ContactBirthdate = new(1990, 1, 1),
             PrivacyAccepted = true,
             ResourceIds = (await service.GetRentalBaysAsync(entryId, default)).Select(b => b.Id).ToArray(),
             IdempotencyKey = Guid.NewGuid().ToString("N")

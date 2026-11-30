@@ -90,6 +90,8 @@ public sealed class CustomersAccessTests
                 context = factory.Services.GetRequiredService<IMongoDbContext>();
                 await new Migration_002_Reservations().UpAsync(context.Database, default);
                 await context.Database.GetCollection<ReservationRecord>("reservations").InsertOneAsync(booking);
+                await new HoleInHub.Data.Accounts.AccountPersistence(context).SaveProfilePhotoAsync(
+                    booking.AccountId, "image/png", Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a93sAAAAASUVORK5CYII="), default);
             }
             var list = await client.GetAsync("/staff/customers?search=Alex");
             Assert.Equal(expected, list.StatusCode);
@@ -97,8 +99,11 @@ public sealed class CustomersAccessTests
             Assert.Equal(expected, profile.StatusCode);
             if (expected == HttpStatusCode.OK)
             {
-                Assert.Contains("Alex Santos", await list.Content.ReadAsStringAsync());
+                var directory = await list.Content.ReadAsStringAsync();
+                Assert.Contains("Alex Santos", directory);
+                Assert.Contains($"/staff/profile/photos/{booking.AccountId}", directory);
                 var html = await profile.Content.ReadAsStringAsync();
+                Assert.Contains($"/staff/profile/photos/{booking.AccountId}", html);
                 Assert.Contains("Reservation history", html);
                 Assert.Contains("customerId=" + booking.Id, html);
                 Assert.DoesNotContain("Account history", html);
@@ -467,6 +472,30 @@ public sealed class CustomersAccessTests
             var updated = await returning.Content.ReadFromJsonAsync<JsonElement>();
             Assert.Equal(accountId, updated.GetProperty("accountId").GetString());
             Assert.Equal(account.Email, updated.GetProperty("email").GetString());
+            Assert.False(updated.TryGetProperty("birthdate", out _));
+
+            const string fullShare = "/api/v1/customers/shared-full-profile";
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsync(fullShare, null)).StatusCode);
+            await SwitchKey(IntegrationAccess.ReadOrderingProfile);
+            var fullCaller = client.DefaultRequestHeaders.GetValues("X-Api-Key").Single().Split('.')[0];
+            account.Address = "123 Example Road";
+            account.Birthdate = new DateOnly(1990, 2, 3);
+            var photoBytes = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a93sAAAAASUVORK5CYII=");
+            await new HoleInHub.Data.Accounts.AccountPersistence(context).SaveProfilePhotoAsync(account.Id, "image/png", photoBytes, default);
+            client.DefaultRequestHeaders.Remove("X-Customer-Approval");
+            client.DefaultRequestHeaders.Add("X-Customer-Approval", codes.Issue(fullCaller, SharedContact.FromAccount(account)));
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsync(fullShare, null)).StatusCode);
+            client.DefaultRequestHeaders.Remove("X-Customer-Approval");
+            client.DefaultRequestHeaders.Add("X-Customer-Approval", codes.Issue(fullCaller, SharedContact.FromAccount(account, full: true)));
+            using var fullResponse = await client.PostAsync(fullShare, null);
+            fullResponse.EnsureSuccessStatusCode();
+            var fullProfile = await fullResponse.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal(accountId, fullProfile.GetProperty("accountId").GetString());
+            Assert.Equal(account.Address, fullProfile.GetProperty("address").GetString());
+            Assert.Equal("1990-02-03", fullProfile.GetProperty("birthdate").GetString());
+            Assert.Equal(photoBytes, fullProfile.GetProperty("profilePhoto").GetProperty("data").GetBytesFromBase64());
+            Assert.Equal("image/png", fullProfile.GetProperty("profilePhoto").GetProperty("contentType").GetString());
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsync(fullShare, null)).StatusCode);
         }
         finally { await context.Client.DropDatabaseAsync(database); }
     }

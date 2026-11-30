@@ -108,9 +108,53 @@
 .service-editor .service-detail-fields>h2 {margin-bottom:16px}
 .service-editor .service-editor-options {gap:0;margin-top:8px;grid-template-columns:1fr}
 .service-editor .service-editor-options>.service-editor-section {border:0;padding:0;gap:12px;margin-bottom:16px}
+.service-editor .service-option-fields {margin-top:4px}
+.service-editor .service-option-fields .service-compact-field {display:grid;gap:4px}
+.service-editor .service-option-fields .service-compact-field[hidden] {display:none}
+.service-types-dialog {width:min(26rem,calc(100% - 2rem));max-height:calc(100dvh - 2rem);overflow:auto}
+.service-types-dialog .content-category-form {padding-block-start:16px}
+.service-admin .service-list-actions {justify-content:flex-start;gap:8px;flex-wrap:wrap}
+.service-types-dialog .logout-actions {gap:8px}
+.coach-rollout-settings {display:flex;flex-wrap:wrap;gap:.5rem 1.5rem;margin:0 0 1.25rem;padding:0;color:var(--color-muted);font-size:.8rem}
+.coach-rollout-settings div {display:flex;align-items:baseline;gap:.5rem}
+.coach-rollout-settings dd {margin:0;font-weight:600;color:var(--color-ink)}
+.coach-rollout-section {min-width:0;border-top:1px solid var(--color-line);padding-top:.875rem}
+.coach-rollout-section-heading {display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:.375rem .75rem;margin-bottom:.5rem}
+.coach-rollout-section-heading h2 {margin:0;font:600 1rem/1.4 var(--body)}
+.coach-rollout-section-heading > span {color:var(--color-muted);font-size:.75rem}
+.coach-rollout-list {list-style:none;margin:0;padding:0}
+.coach-rollout-list li + li {border-top:1px solid var(--color-line)}
+.coach-rollout-row {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 1.25rem;align-items:center;gap:.5rem 1rem;padding:.75rem .5rem;min-height:48px;color:var(--color-ink);text-decoration:none}
+.coach-rollout-row:is(:hover,:focus-visible) {background:var(--color-staff-surface);color:var(--color-green)}
+.coach-rollout-row:focus-visible {outline:2px solid var(--color-green);outline-offset:-2px}
+.coach-rollout-status,.coach-rollout-clear {display:flex;align-items:center;gap:.5rem;font-size:.8125rem}
+.coach-rollout-status svg,.coach-rollout-clear svg {width:1rem;height:1rem;flex:none}
+.coach-rollout-status[data-configured=true],.coach-rollout-clear svg {color:var(--color-green)}
+.coach-rollout-arrow {display:grid;place-items:center;color:var(--color-green)}
+.coach-rollout-arrow svg,.coach-rollout .service-admin-heading > .button svg {width:1rem;height:1rem}
+@media(prefers-reduced-motion:no-preference) {
+    .coach-rollout-arrow {transition:transform .18s var(--ease)}
+    .coach-rollout-row:is(:hover,:focus-visible) .coach-rollout-arrow {transform:translateX(3px)}
+}
+.coach-rollout-queues {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.75rem;margin-top:1.5rem}
+.coach-rollout-clear {min-height:52px;margin:0;padding:.75rem .5rem;color:var(--color-muted)}
+.coach-rollout-request {grid-template-columns:minmax(0,1fr) 1.25rem;gap:.25rem .5rem}
+.coach-rollout-request > :not(.coach-rollout-arrow) {grid-column:1}
+.coach-rollout-request > .coach-rollout-arrow {grid-column:2;grid-row:1/4}
+.coach-rollout-request small,.coach-rollout-issue {font-size:.75rem;color:var(--color-muted)}
+@media(max-width:680px) {
+    .coach-rollout-queues {grid-template-columns:1fr;gap:1rem}
+    .coach-rollout-row {grid-template-columns:minmax(0,1fr) 1.25rem;gap:.25rem .5rem}
+    .coach-rollout-row > .coach-rollout-status {grid-column:1;grid-row:2}
+    .coach-rollout-row:not(.coach-rollout-request) > .coach-rollout-arrow {grid-column:2;grid-row:1/3}
+}
 .service-editor .service-description {margin-top:12px}
 .service-editor .service-field-heading {position:relative;display:flex;align-items:center;gap:4px;min-height:28px;margin-bottom:4px}
 .staff-shell .service-editor .service-field-heading>label {margin:0;font-size:.8rem;font-weight:400}
+.service-editor .service-compact-field .service-field-heading {min-height:0;margin-bottom:0}
+.staff-shell .service-editor .service-compact-field > label {margin-bottom:0}
+.staff-shell .service-editor .service-compact-field > select,
+.staff-shell .service-editor .service-compact-field > .app-select > .app-select-trigger {min-height:36px;height:auto;padding-block:4px}
 .service-editor .service-bay-toggle {display:flex;justify-content:space-between;align-items:center;gap:12px}
 .service-editor .service-bay-toggle>.service-switch {flex:0 0 40px}
 .service-editor .service-bay-label {position:relative;display:flex;align-items:center;gap:4px}
@@ -199,7 +243,6 @@
 .service-editor .service-image-section {align-self:start;grid-template-rows:auto auto auto}
 .service-editor .service-image-section>.service-editor-gallery {height:var(--service-gallery-height,clamp(280px,26vw,360px));min-height:0}
 .service-description-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:36px}
-.service-editor [data-new-booking-type][hidden] {display:none}
 .service-editor .service-detail-fields {align-self:start;grid-auto-rows:max-content}
 .service-editor .service-editor-section-heading>label {font:400 .8rem/1.5 var(--body)}
 @media(max-width:760px) {.service-description-grid {grid-template-columns:1fr;gap:0}.service-editor .service-composition {grid-template-columns:1fr}.service-editor .service-image-section {min-height:0}.service-editor .service-image-section>.service-editor-gallery {height:280px}}
@@ -210,6 +253,8 @@
 .service-configuration-content>.service-editor-note {margin:0}
 .service-configuration-section>summary {font-size:1.05rem}
 .service-disclosure {padding:0}
+[data-booking-clip-preview] video {display:block;width:min(100%,24rem);max-height:24rem;margin-top:.75rem}
+[data-booking-media-editor] [hidden] {display:none}
 .service-disclosure>summary {display:flex;align-items:center;gap:10px;padding:10px 0;min-height:44px;list-style:none;cursor:pointer;font-weight:500}
 .service-disclosure>summary::-webkit-details-marker {display:none}
 .service-disclosure>summary::after {content:"";width:12px;height:12px;flex:none;margin-left:auto;background:linear-gradient(currentColor,currentColor) center/12px 1px no-repeat,linear-gradient(currentColor,currentColor) center/1px 12px no-repeat}
@@ -244,6 +289,15 @@ fieldset.service-rule-grid {border:0;border-bottom:1px solid var(--color-line);m
 @media(max-width:900px) {.service-configuration-grid {grid-template-columns:1fr}}
 .service-editor [data-bay-selection][hidden]{display:none}
 .service-editor [data-whole-shop-bays]{color:var(--color-muted);font-size:.8rem}
+.service-editor .service-bookable-bays {position:relative;margin:0;padding:0;border:0}
+.service-bookable-bays > details {min-inline-size:0;border:0}
+.service-bookable-bays .service-bookable-label {position:absolute;inset-block-start:0;inset-inline-start:0;min-height:40px;font:400 .875rem/1.5 var(--body);pointer-events:none}
+.service-bookable-bays .service-bookable-label .staff-help {pointer-events:auto}
+.service-bookable-bays summary {min-height:40px;padding-block:0;padding-inline-start:8rem;justify-content:flex-end}
+.service-bookable-bays summary span {color:var(--color-muted);font-size:.75rem;text-align:end}
+.service-bookable-bays summary::after {margin-inline-start:0}
+.service-bookable-bays .staff-create-bays {grid-template-columns:repeat(auto-fit,minmax(min(100%,5.5rem),1fr))}
+.staff-shell .service-bookable-bays .staff-create-bays label[hidden] {display:none}
 
 .service-image-id {position:absolute;top:0;left:0;max-width:80%;padding:2px 5px;background:var(--color-paper);color:var(--color-ink);font-size:.75rem;overflow-wrap:anywhere;pointer-events:none}
 
@@ -262,13 +316,9 @@ fieldset.service-rule-grid {border:0;border-bottom:1px solid var(--color-line);m
 }
 @media(max-width:760px) { .coach-contact-fields { grid-template-columns:1fr; gap:.75rem; } }
 
-.coach-skeleton-list > div, .coach-skeleton-editor { display:grid; gap:1rem; border-top:1px solid var(--color-line); padding-block:1.25rem; }
-.coach-skeleton-list .staff-skeleton-fill { height:.875rem; width:min(15rem,65%); }
-.coach-skeleton-list .staff-skeleton-fill:first-child { height:1.25rem; width:8rem; }
-.coach-skeleton-list .staff-skeleton-fill:last-child { width:3rem; }
-.coach-skeleton-editor .staff-skeleton-fill { height:1rem; width:min(100%,19rem); }
-.coach-skeleton-editor .coach-contact-fields { padding-block:1rem; }
-.coach-skeleton-editor .coach-contact-fields:last-child { border-top:1px solid var(--color-line); }
+.coach-skeleton-editor { display:grid; gap:1rem; border-top:1px solid var(--color-line); padding-block:1.25rem; }
+.coach-skeleton-editor .staff-skeleton-photo { width:100%;height:auto;aspect-ratio:1; }
+.coach-skeleton-editor .staff-skeleton-control {width:100%}
 
 .coach-profile .coach-contact-fields { row-gap:1.75rem; align-items:end; }
 .coach-profile .profile-phone-field { display:flex; align-items:center; gap:.5rem; min-width:0; border-bottom:1px solid var(--color-control-line); }
@@ -283,6 +333,9 @@ fieldset.service-rule-grid {border:0;border-bottom:1px solid var(--color-line);m
 .lesson-setup > div { flex: 1 1 22rem; }
 
 .lesson-columns {margin-block:1.5rem;align-items:start}
+.lesson-class-disclosure {border-block:1px solid var(--color-line)}
+.lesson-class-disclosure > summary {font-size:1.125rem;font-weight:600}
+.lesson-class-disclosure > form {margin-block:0;padding-block:0 1rem}
 .lesson-columns .staff-create-bays {grid-template-columns:repeat(auto-fit,minmax(3.25rem,1fr))}
 .lesson-columns .lesson-date-option {display:flex;align-items:center;gap:.75rem;min-height:44px;border-bottom:1px solid var(--line);cursor:pointer}
 .lesson-columns .lesson-date-option input {width:1rem;height:1rem;flex:none;accent-color:var(--color-green)}

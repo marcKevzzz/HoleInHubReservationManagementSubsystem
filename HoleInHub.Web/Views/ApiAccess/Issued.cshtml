@@ -2,6 +2,11 @@
 @model HoleInHub.Web.ViewModels.IssuedApiKey
 @{
     ViewData["Title"] = "API key created";
+    var permissions = Model.Permissions.Select(permission => permission.Code).ToHashSet();
+    var quickCheck = permissions.Contains(IntegrationAccess.ReadServices) ? "/api/v1/services"
+        : permissions.Contains(IntegrationAccess.ReadRates) ? "/api/v1/service-rates"
+        : permissions.Contains(IntegrationAccess.ReadBays) ? "/api/v1/bays"
+        : null;
 }
 <dialog open class="logout-confirmation api-key-dialog" id="issued-key" aria-labelledby="issued-title">
     <a asp-action="Keys" class="logout-close focus-visible:ring-2" aria-label="Close and return to API keys" data-done><partial name="_StaffIcon" model='"close"' /></a>
@@ -15,110 +20,228 @@
 
     <noscript><p>Select and copy the key above. Enable JavaScript to download the setup guide.</p></noscript>
 </dialog>
-<template id="key-guide">Hole In Hub integration guide
-Key name: @Model.Name
+<template id="key-guide">
+# Hole In Hub integration guide
+
+~~~text
+Key name: @Model.Name.ReplaceLineEndings(" ")
 API key: @Model.Key
-Valid for @Model.Days days from creation, unless an administrator disables it earlier.
+Base URL: <span data-base-url="@Context.Request.PathBase"></span>
+Expires: @Model.Days days after creation
+~~~
 
-Keep this file private. Anyone with this key can use its permissions. Store it in the integration's private settings. If it is shared by mistake, ask an administrator to delete it and issue a replacement.
+**Keep this file private.** It contains a working credential. Store the key in your backend's secret store, keep it out of source control and logs, and delete this copy after saving the key securely. If it is exposed, ask a Hole In Hub administrator to delete the key and issue a replacement.
 
-Connecting your system
-Use the Hole In Hub address supplied by your administrator. A localhost address works only on the computer hosting the preview. Send the key with each request in the X-Api-Key header. Use HTTPS for a deployed system.
+## Connect your subsystem
 
-Permissions for this key
+1. Set `HOLE_IN_HUB_BASE_URL` to the address above or to the address supplied by your administrator. Use HTTPS for deployed environments. A `localhost` address works only on the machine hosting Hole In Hub.
+2. Inject the full key into your backend as `HOLE_IN_HUB_API_KEY` and send it in the `X-Api-Key` header for REST requests. Ordering sign-in uses its key as the OIDC client secret.
+3. Use the endpoint sections below to choose a request your key is allowed to make.
+
+~~~powershell
+$baseUrl = $env:HOLE_IN_HUB_BASE_URL.TrimEnd('/')
+$headers = @@{ 'X-Api-Key' = $env:HOLE_IN_HUB_API_KEY }
+~~~
+@if (quickCheck is not null)
+{
+<text>
+Try this read-only request after setting the two environment variables:
+
+~~~powershell
+Invoke-RestMethod -Uri "$baseUrl@(quickCheck)" -Headers $headers
+~~~
+</text>
+}
+
+## Permissions on this key
+
 @foreach (var scope in Model.Permissions)
 {
-<text>- @scope.Label: @scope.Description @(scope.Live ? "" : "(Planned; currently unavailable.)")
+<text>- `@scope.Code` — **@scope.Label.** @scope.Description@(scope.Live ? "" : " Planned. No endpoint is available yet.")
 </text>
 }
-@if (Model.Permissions.Any(p => p.Code == IntegrationAccess.ReadServices))
+@if (Model.Permissions.Any(p => p.Live))
 {
 <text>
-View active services: GET @Url.Content("~/api/v1/services")
-Returns service names, descriptions, booking types and maximum party sizes.
+## Endpoints available to this key
+
+Paths below are relative to the base URL. Successful requests return HTTP `200` and JSON. Use the IDs returned by the API in follow-up requests.
 </text>
 }
-@if (Model.Permissions.Any(p => p.Code == IntegrationAccess.ReadRates))
+@if (permissions.Contains(IntegrationAccess.AuthenticateOrdering))
 {
 <text>
-View displayed rates: GET @Url.Content("~/api/v1/service-rates")
-Match the service ID to the catalog to display its rate.
+Ordering sign-in
+Use the configured Ordering client ID and this key as its OpenID Connect client secret. Discover endpoints at /.well-known/openid-configuration. Request openid with authorization code flow, PKCE S256, state and nonce. Keep the key in the Ordering server configuration. Hole In Hub handles customer sign-in and consent.
 </text>
 }
-@if (Model.Permissions.Any(p => p.Code == IntegrationAccess.CreateServices))
+@if (permissions.Contains(IntegrationAccess.WriteSettlements))
 {
 <text>
-Create a draft: POST @Url.Content("~/api/v1/services") with JSON fields title, summary, details and bookingService. Booking types: Regular, VIP, PhilippineCoach, KpgaPro, KpgaGroup or WholeShop. Include a new UUID in the Idempotency-Key header; retry with the same UUID and body. Save the returned service ID. Drafts start unpublished with the venue cover and the booking type's default rates. Review pricing before publication.
+POS final settlement
+Send PUT /api/v1/reservations/{id}/final-settlement with X-Api-Key and JSON fields billReference, eventId, verifiedAt (UTC ISO 8601) and status set to fully_settled. Use the public reservation ID. Send this after all linked bills settle. On retry, reuse the original event ID, bill reference and timestamp. Staff complete checkout after departure.
 </text>
 }
-@if (Model.Permissions.Any(p => p.Code == IntegrationAccess.UpdateRates))
+@if (permissions.Contains(IntegrationAccess.ReadServices))
 {
 <text>
-Change a base price: GET @Url.Content("~/api/v1/services/{id}/rate") for baseRate (PHP) and revision. PUT those two fields to the same address to change the base price. Existing special rates, deposits and package sizes are preserved.
+### List active services
+
+`GET /api/v1/services`
+
+Returns an array of services with `id`, `title`, `summary`, `bookingService`, and `maxPax`. Use `id` to look up service-specific data.
 </text>
 }
-@if (Model.Permissions.Any(p => p.Code == IntegrationAccess.UpdateServices))
+@if (permissions.Contains(IntegrationAccess.ReadRates))
 {
 <text>
-Edit service text: GET @Url.Content("~/api/v1/services/{id}/details") for the current title, summary, details and revision. PUT those four fields to the same address as JSON. Replace {id} with the service ID.
+### List displayed service rates
+
+`GET /api/v1/service-rates`
+
+Returns an array with `id`, `title`, and `rateText` for active services. Join to the services list by `id` if your key has both permissions. Use `rateText` for display.
 </text>
 }
-@if (Model.Permissions.Any(p => p.Code == IntegrationAccess.PublishServices))
+@if (permissions.Overlaps([IntegrationAccess.CreateServices, IntegrationAccess.UpdateServices, IntegrationAccess.UpdateRates, IntegrationAccess.PublishServices, IntegrationAccess.CreateCustomers]))
 {
 <text>
-Publish or withdraw a service: GET @Url.Content("~/api/v1/services/{id}/publication") for its current revision and active flag. PUT the revision and active (true to publish, false to withdraw) to the same address as JSON. Replace {id} with the service ID.
+### Send JSON writes safely
+
+For the create and update operations below, send `Content-Type: application/json` and a hyphenated UUID in `Idempotency-Key`. Generate one UUID per operation and reuse the same key, UUID, route, and body if retrying after a timeout. Reconcile uncertain creates before switching to a replacement key.
 </text>
 }
-@if (Model.Permissions.Any(p => p.Code is IntegrationAccess.UpdateServices or IntegrationAccess.PublishServices or IntegrationAccess.UpdateRates))
+@if (permissions.Contains(IntegrationAccess.CreateServices))
 {
 <text>
-For each edit, send Content-Type: application/json and a new UUID in the Idempotency-Key header. Reuse the same UUID and body when retrying. If you receive 409, read the service again and review the latest values before submitting a new edit.
+### Create a service draft
+
+`POST /api/v1/services`
+
+Example body:
+
+~~~json
+{"title":"Simulator practice","summary":"Indoor practice","details":"One session in a regular bay.","bookingService":"Regular"}
+~~~
+
+Allowed booking types are `Regular`, `VIP`, `PhilippineCoach`, `KpgaPro`, `KpgaGroup`, and `WholeShop`. Save the returned `id`. Drafts start unpublished with the venue cover and default pricing. Review the price before publishing.
 </text>
 }
-@if (Model.Permissions.Any(p => p.Code == IntegrationAccess.ReadReservations))
+@if (permissions.Overlaps([IntegrationAccess.UpdateServices, IntegrationAccess.UpdateRates, IntegrationAccess.PublishServices]))
 {
 <text>
-Find bookings for a Manila calendar date: GET @Url.Content("~/api/v1/reservations")?date=2026-11-26&amp;page=1
-Each page holds up to 20 bookings. Times are in UTC. To look up one booking, use GET @Url.Content("~/api/v1/reservations/{id}") with its returned ID.
+### Update an existing service
+
+Replace `{id}` with the service ID. GET the relevant endpoint first and send its current `revision` with the PUT. Each successful write returns `id`. If the service changes before your write, reload it and review the latest values before submitting a new operation.
 </text>
 }
-@if (Model.Permissions.Any(p => p.Code == IntegrationAccess.ReadCoachAvailability))
+@if (permissions.Contains(IntegrationAccess.UpdateServices))
 {
 <text>
-Check a coaching session: GET @Url.Content("~/api/v1/coach-availability")?serviceId=PhilippineCoach&amp;date=YYYY-MM-DD&amp;startTime=14:00&amp;durationMinutes=60
-Use an active individual coaching service ID and the local Manila date and time. The response lists coach IDs and names available for the entire session. An empty list means no coach is available. Checking a time does not reserve it or guarantee a bay.
+- `GET /api/v1/services/{id}/details` returns `id`, `title`, `summary`, `details`, and `revision`. PUT to the same path with `{"revision":3,"title":"Simulator practice","summary":"Indoor practice","details":"One session in a regular bay."}`.
 </text>
 }
-@if (Model.Permissions.Any(p => p.Code == IntegrationAccess.ReadBays))
+@if (permissions.Contains(IntegrationAccess.UpdateRates))
 {
 <text>
-List the venue's bays: GET @Url.Content("~/api/v1/bays")
-Each entry includes its ID, name, capacity and active status.
+- `GET /api/v1/services/{id}/rate` returns `revision` and numeric `baseRate` in Philippine pesos. PUT to the same path with `{"revision":3,"baseRate":800}`. Other pricing settings are preserved.
 </text>
 }
-@if (Model.Permissions.Any(p => p.Code == IntegrationAccess.ReadReservedBays))
+@if (permissions.Contains(IntegrationAccess.PublishServices))
 {
 <text>
-Find a booking's assigned bays: GET @Url.Content("~/api/v1/reservations/{id}/bays")
-Replace {id} with the booking ID. Match the returned bay IDs to the venue directory.
+- `GET /api/v1/services/{id}/publication` returns `id`, `active`, and `revision`. PUT to the same path with `{"revision":3,"active":true}` to publish or set `active` to `false` to withdraw.
 </text>
 }
-@if (Model.Permissions.Any(p => p.Code == IntegrationAccess.ReadCustomerProfile))
+@if (permissions.Contains(IntegrationAccess.ReadReservations))
 {
 <text>
-Customer-approved contact details: send the customer to the site address below followed by @Url.Content("~/my-profile/share/" + Model.Key.Split('.')[0]). They sign in, review your integration name and choose whether to share. Ask for their one-time code. Within five minutes, POST @Url.Content("~/api/v1/customers/shared-profile") with the code in X-Customer-Approval and your usual X-Api-Key header. The response includes accountId, firstName, lastName, email and phone. Save accountId on the linked customer record to recognize the same account even after a name, email or phone change. Reading fresh contact details requires a new approval. Keep both headers private.
+### Read reservations
+
+- `GET /api/v1/reservations?date=YYYY-MM-DD&amp;page=1` returns `page`, `total`, and up to 20 `items` for the Manila calendar date.
+- `GET /api/v1/reservations/{id}` returns a single reservation. Use the `id` from the list.
+
+Each reservation has `id`, `reference`, `service`, `status`, `startUtc`, and `endUtc`. Response timestamps are UTC.
 </text>
 }
-@if (Model.Permissions.Any(p => p.Code == IntegrationAccess.CreateCustomers))
+@if (permissions.Contains(IntegrationAccess.ReadBays))
 {
 <text>
-Add a customer: POST @Url.Content("~/api/v1/customers")
-Send JSON (Content-Type: application/json) with firstName, lastName and phone. Email is optional; use the field email. Include an Idempotency-Key header containing a new UUID for each submission. Reuse that UUID when retrying the same submission. Save the customerId returned.
+### List venue bays
+
+`GET /api/v1/bays`
+
+Returns an array of bays with `id`, `name`, `service`, `active`, `maxPlayers`, and `maxTotalGuests`. The `active` flag indicates whether the bay is enabled in the venue directory.
 </text>
 }
-If a request fails
-400: Check the details you sent.
-401: Check the key. It may have expired or been disabled.
-403: Ask an administrator to check the key's permissions.
-Your administrator can review request logs under API keys. Share the key name when asking for help.</template>
+@if (permissions.Contains(IntegrationAccess.ReadReservedBays))
+{
+<text>
+### Read the bays assigned to a reservation
+
+`GET /api/v1/reservations/{id}/bays`
+
+Use the reservation ID. The response contains `id` and a `bayIds` array. Match those IDs against the venue directory if your key has access to it.
+</text>
+}
+@if (permissions.Contains(IntegrationAccess.ReadCoachAvailability))
+{
+<text>
+### Check coach availability
+
+`GET /api/v1/coach-availability?serviceId=YOUR_SERVICE_ID&amp;date=YYYY-MM-DD&amp;startTime=14:00&amp;durationMinutes=60`
+
+Use an active individual coaching service ID and the local Manila date and time. The response lists available coaches by `id` and `name`. An empty array means no matching coach is available. This check does not hold a time slot or guarantee a bay.
+</text>
+}
+@if (permissions.Contains(IntegrationAccess.CreateCustomers))
+{
+<text>
+### Create a customer contact
+
+`POST /api/v1/customers`
+
+Example body with optional `email`:
+
+~~~json
+{"firstName":"Alex","lastName":"Reyes","phone":"+639171234567","email":"alex@example.com"}
+~~~
+
+Save the returned `customerId` as the ID of the contact record.
+</text>
+}
+@if (permissions.Contains(IntegrationAccess.ReadCustomerProfile))
+{
+<text>
+### Read customer-approved contact details
+
+1. Send the customer to the base URL followed by `/my-profile/share/@(Model.Key.Split('.')[0])`. They sign in, review your key name, and choose whether to share their contact details.
+2. Within five minutes, send `POST /api/v1/customers/shared-profile` with your usual `X-Api-Key` and the customer's one-time code in `X-Customer-Approval`. No JSON body is required.
+3. The response includes `accountId`, `firstName`, `lastName`, `email`, and `phone`. Save `accountId` if you need to recognize the same account later. Ask for a new approval to retrieve updated details or replace a used or expired code.
+</text>
+}
+
+@if (permissions.Contains(IntegrationAccess.ReadOrderingProfile))
+{
+<text>
+### Read the customer-approved Ordering profile
+
+1. Send the customer to the base URL followed by `/my-profile/share/@(Model.Key.Split('.')[0])?full=true`. They review the fields and choose whether to share.
+2. Within five minutes, send `POST /api/v1/customers/shared-full-profile` with this key in `X-Api-Key` and the one-time code in `X-Customer-Approval`.
+3. The response contains `accountId`, `firstName`, `lastName`, `email`, `phone`, `address`, `birthdate` (YYYY-MM-DD), and `profilePhoto` (an object with `contentType` and base64 `data`). Unset address, birthdate, and photo are null. Match `accountId` against the signed-in Ordering account before attaching the profile.
+</text>
+}
+
+## Troubleshooting
+
+| Status | What to check |
+| --- | --- |
+| `400 Bad Request` | Check required fields, date formats, and the idempotency UUID where applicable. |
+| `401 Unauthorized` | Check the full key and base URL. The key may have expired or been deleted. |
+| `403 Forbidden` | Check the permission for the endpoint. For customer sharing, check the approval code or ask for a new one. |
+| `404 Not Found` | Verify the path and the ID in the target environment. |
+| `409 Conflict` | Re-read the service and its revision. Ask staff to review the change if it affects upcoming bookings. |
+
+When asking for help, send the key name, request method and path, HTTP status, and the response's `X-Correlation-ID`. A Hole In Hub administrator can look up the request under **Administration → Request logs**. Keep the key and any customer approval code private.
+</template>
+
 @section Scripts { <script src="~/js/api-key-issued.js" asp-append-version="true"></script> }

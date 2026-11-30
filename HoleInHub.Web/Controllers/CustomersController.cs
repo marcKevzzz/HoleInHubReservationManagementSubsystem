@@ -41,12 +41,12 @@ public sealed class CustomersController(ReservationService reservations, Custome
             try
             {
                 var id = await profiles.CreateAsync(form.CommandId, form.FirstName, form.LastName,
-                    form.Email?.Trim() ?? "", form.Phone.Trim(), User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "", ct);
+                    form.Email?.Trim() ?? "", form.Phone.Trim(), User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "", ct, form.Birthdate);
                 new ToastNotice("success", "Customer saved").Store(TempData);
                 if (Request.Headers["X-People-Panel"] == "true") { return Json(new { redirectUrl = Url.Action(nameof(Details), new { id }) }); }
                 return RedirectToAction(nameof(Details), new { id });
             }
-            catch (ReservationValidationException error) { ModelState.AddModelError("", error.Message); }
+            catch (ReservationValidationException error) { ModelState.AddModelError(error.Field ?? "", error.Message); }
         }
         return CreateView(form);
     }

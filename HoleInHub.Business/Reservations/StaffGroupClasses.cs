@@ -36,6 +36,12 @@ public sealed partial class ReservationService
         serviceCatalog is null ? [] : (await serviceCatalog.GetActiveAsync(ct)).Where(x => x.BookingService == "KpgaGroup")
             .Select(x => new StaffClassOffering(x.Id, x.Title)).ToArray();
 
+    public async Task<IReadOnlyList<ResourceDto>> GetGroupClassBaysAsync(string offering, CancellationToken ct)
+    {
+        var entry = await ResolveBookingServiceAsync("KpgaGroup", offering, ct, existingBooking: true);
+        return await GetServiceBaysAsync("KpgaGroup", entry, ct);
+    }
+
     private static StaffClassSession StaffClass(ClassSessionRecord x) =>
         new(x.ClassSessionId, x.ServiceEntryId, x.StartUtc, x.EndUtc, x.ResourceIds, x.Capacity, x.HeldSeats, x.State, x.PricePerLearner, x.ScheduleRevision, x.CoachName);
 
@@ -58,10 +64,10 @@ public sealed partial class ReservationService
             throw new ReservationValidationException("Choose an active group lesson and a future class date.");
         }
 
-        var resources = (await GetCatalogAsync(ct)).Where(x => bays.Contains(x.Id) && x.Service == "Regular").ToArray();
+        var resources = (await GetGroupClassBaysAsync(offering, ct)).Where(x => bays.Contains(x.Id)).ToArray();
         if (resources.Length != bays.Length || capacity is < 1 or > 10 || capacity > resources.Sum(x => Math.Min(x.MaxPlayers, x.MaxTotalGuests)))
         {
-            throw new ReservationValidationException("Choose regular bays with enough player capacity for every learner.");
+            throw new ReservationValidationException("Choose bookable bays with enough player capacity for every learner.");
         }
 
         try

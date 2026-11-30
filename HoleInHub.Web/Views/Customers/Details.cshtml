@@ -1,5 +1,6 @@
 @using HoleInHub.Business.Customers
 @using HoleInHub.Business.Reservations
+@inject HoleInHub.Business.Accounts.AccountService Accounts
 @model StaffCustomerProfile
 @{
     Layout = "_StaffLayout";
@@ -9,6 +10,9 @@
     var contacts = profile?.Variants ?? [];
     var emails = CustomerLabels.ContactEmails(customer.Email, contacts);
     var phones = CustomerLabels.ContactPhones(customer.Phone, contacts);
+    var name = CustomerLabels.Name(customer.FirstName, customer.LastName);
+    var photo = customer.AccountId is { } accountId && await Accounts.HasProfilePhotoAsync(accountId, Context.RequestAborted)
+        ? Url.RouteUrl("staff-account-avatar", new { accountId }) : null;
 }
 <div class="staff-workspace staff-customers people-page people-profile">
     @if (HoleInHub.Web.Navigation.ActivityNavigation.FromRequest(Context.Request) is null)
@@ -16,10 +20,13 @@
         <a class="flow-back customer-back" asp-action="Index"><partial name="_BackArrow" /> Back to customers</a>
     }
     <header class="staff-workspace-heading customer-profile-header">
-        <div>
-            <h1>@CustomerLabels.Name(customer.FirstName, customer.LastName)</h1>
-            @if (!string.IsNullOrEmpty(customer.CustomerId)) { <p class="customer-record-meta">Customer ID @customer.CustomerId</p> }
-            <p class="customer-record-meta">@customer.Reference · @StaffReviewQueue.Local(customer.CreatedUtc).ToString("d MMM yyyy")</p>
+        <div class="people-detail-identity">
+            <div class="people-detail-avatar"><partial name="_PersonAvatar" model="(name, photo)" /></div>
+            <div>
+                <h1>@name</h1>
+                @if (!string.IsNullOrEmpty(customer.CustomerId)) { <p class="customer-record-meta">Customer ID @customer.CustomerId</p> }
+                <p class="customer-record-meta">@customer.Reference · @StaffReviewQueue.Local(customer.CreatedUtc).ToString("d MMM yyyy")</p>
+            </div>
         </div>
         @if (profile is not null)
         {
@@ -78,7 +85,14 @@
         </section>
         <aside class="customer-contact-panel" aria-labelledby="customer-contact-heading">
             <h2 id="customer-contact-heading">Contact details</h2>
-            <p class="customer-contact-description">Saved email addresses and phone numbers.</p>
+            @if (profile?.Birthdate is DateOnly customerBirthdate)
+            {
+                <section class="customer-contact-method"><h3>Birthdate</h3><p>@customerBirthdate.ToString("d MMM yyyy")</p></section>
+            }
+            @if (Model.BookingContactBirthdate is DateOnly birthdate)
+            {
+                <section class="customer-contact-method"><h3>Birthdate on booking @customer.Reference</h3><p>@birthdate.ToString("d MMM yyyy")</p></section>
+            }
             <section class="customer-contact-method" aria-labelledby="customer-email-heading">
                 <h3 id="customer-email-heading">@(emails.Length > 1 ? "Email addresses" : "Email address") @if (emails.Length > 0) { <span>@emails.Length</span> }</h3>
                 @if (emails.Length == 0) { <p class="customer-contact-empty">No email address recorded.</p> }

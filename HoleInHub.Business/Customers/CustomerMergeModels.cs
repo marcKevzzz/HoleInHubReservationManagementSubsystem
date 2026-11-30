@@ -2,7 +2,10 @@ namespace HoleInHub.Business.Customers;
 
 public sealed record CustomerContact(string FirstName, string LastName, string Email, string Phone, string BookingId, DateTime RecordedUtc);
 public sealed record CustomerProfile(string Id, string BookingId, string FirstName, string LastName, string Email, string Phone, string Kind,
-    CustomerContact[] Variants, string[] Sources, long ContactRevision, long MembershipRevision, int BookingCount);
+    CustomerContact[] Variants, string[] Sources, long ContactRevision, long MembershipRevision, int BookingCount)
+{
+    public DateOnly? Birthdate { get; init; }
+}
 public sealed record CustomerMergeBooking(string Id, string Reference, string FirstName, string LastName, string Phone, DateTime StartUtc, DateTime EndUtc, string Status);
 public sealed record CustomerMergePreview(CustomerProfile Source, CustomerProfile Target, CustomerMergeBooking[] SourceBookings,
     DateTime? SourceFirst, DateTime? SourceLast, DateTime? TargetFirst, DateTime? TargetLast);

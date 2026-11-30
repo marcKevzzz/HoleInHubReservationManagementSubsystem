@@ -5,6 +5,19 @@ namespace HoleInHub.Tests.Unit.Accounts;
 
 public sealed class ContactRulesTests
 {
+    private sealed class BirthdayClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(2026, 11, 28, 16, 0, 0, TimeSpan.Zero);
+    }
+
+    [Theory]
+    [InlineData(2008, 11, 29, true)]
+    [InlineData(2008, 11, 30, false)]
+    [InlineData(1905, 11, 29, false)]
+    [InlineData(1905, 11, 30, true)]
+    public void BookingContactEligibilityUsesTheBirthdayInManila(int year, int month, int day, bool eligible) =>
+        Assert.Equal(eligible, ContactRules.BirthdateError(new(year, month, day), new BirthdayClock(), adultRequired: true) is null);
+
     [Theory]
     [InlineData("PH", "639171234567", true)]
     [InlineData("PH", "6391712345678", false)]

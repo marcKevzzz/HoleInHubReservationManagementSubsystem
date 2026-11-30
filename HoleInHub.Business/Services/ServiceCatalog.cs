@@ -8,9 +8,12 @@ public sealed record ServiceCatalogItem(string Id, string Title, string ImagePat
     public bool JuniorOnly { get; init; }
     public int? MaxPax { get; init; }
     public string[] Images { get; init; } = [];
+    public string[] BookingClips { get; init; } = [];
+    public string? BookingCoverClip { get; init; }
     public string DepositText { get; init; } = "";
     public string BookingService { get; init; } = "";
     public bool? CustomerSelectsBays { get; init; }
+    public string[]? AllowedBayIds { get; init; }
     public ServiceAvailabilityRule[]? AvailabilityRules { get; init; }
 }
 
@@ -33,9 +36,12 @@ public sealed partial class ServiceCatalog(ServiceCatalogPersistence persistence
             JuniorOnly = x.JuniorOnly,
             MaxPax = x.MaxPax,
             Images = ImagePaths(x),
+            BookingClips = x.BookingClips ?? [],
+            BookingCoverClip = x.BookingCoverClip,
             DepositText = FormatDeposit(x.DepositType, x.DepositValue),
             BookingService = x.BookingService,
             CustomerSelectsBays = x.CustomerSelectsBays,
+            AllowedBayIds = x.AllowedBayIds,
             AvailabilityRules = x.AvailabilityRules
         }).ToArray();
     }

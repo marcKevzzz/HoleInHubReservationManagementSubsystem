@@ -24,14 +24,16 @@ public sealed class HomePageSmokeTests : IClassFixture<WebApplicationFactory<Pro
     }
 
     [Fact]
-    public async Task PublicPolicyPanelsRenderAllThreeSavedTextsAsPlainText()
+    public async Task PublicPolicyPanelsFormatPublishedTextAndEncodeHtml()
     {
         using var factory = _factory.WithWebHostBuilder(builder => builder.ConfigureServices(
             services => services.Configure<MvcOptions>(options => options.Filters.Add(new PublishedPolicyFixture()))));
         using var client = factory.CreateClient();
         var html = await client.GetStringAsync("/policies");
-        html.Should().Contain("Privacy &lt;example&gt;").And.Contain("Updated terms").And.Contain("Updated venue rules");
-        html.Should().NotContain("Private draft wording");
+        html.Should().Contain("Privacy &lt;example&gt;").And.Contain("<strong>Updated terms</strong>")
+            .And.Contain("<h3>Updated venue rules</h3>").And.Contain("<em>Arrive early.</em>")
+            .And.Contain("&lt;script&gt;policyAlert()&lt;/script&gt;");
+        html.Should().NotContain("Private draft wording").And.NotContain("<script>policyAlert()</script>");
     }
 
     private sealed class PublishedPolicyFixture : ResultFilterAttribute
@@ -46,8 +48,8 @@ public sealed class HomePageSmokeTests : IClassFixture<WebApplicationFactory<Pro
                     Publications = new()
                     {
                         [nameof(SettingsEdit.PrivacyPolicy)] = new("Privacy <example>", null),
-                        [nameof(SettingsEdit.BookingPolicy)] = new("Updated terms", null),
-                        [nameof(SettingsEdit.VenueRules)] = new("Updated venue rules", null)
+                        [nameof(SettingsEdit.BookingPolicy)] = new("**Updated terms** <script>policyAlert()</script>", null),
+                        [nameof(SettingsEdit.VenueRules)] = new("## Updated venue rules\r\n\r\n*Arrive early.*", null)
                     }
                 };
             }

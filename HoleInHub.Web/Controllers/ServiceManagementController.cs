@@ -15,12 +15,57 @@ public sealed class ServiceManagementController(ServiceCatalog catalog, Reservat
     private static string PricingField(PricingValidationException error) => error.Field == "BaseRate" ? "RateAmount" : error.Field;
 
     [HttpGet("")]
-    public async Task<IActionResult> Index(CancellationToken ct) => View(await catalog.GetAllAsync(ct));
+    public async Task<IActionResult> Index(CancellationToken ct)
+    {
+        ViewData["BookingTypeNames"] = await catalog.GetTypeNamesAsync(ct);
+        return View(await catalog.GetAllAsync(ct));
+    }
+
+    [HttpPost("types")]
+    public async Task<IActionResult> SaveType(string? currentName, string? name, CancellationToken ct)
+    {
+        try
+        {
+            await catalog.SaveTypeAsync(currentName, name, User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "", ct);
+            TempData["ServiceTypeStatus"] = string.IsNullOrEmpty(currentName) ? "Service type added." : "Service type renamed.";
+        }
+        catch (Exception error) when (error is ArgumentException or InvalidOperationException)
+        {
+            TempData["ServiceTypeError"] = error.Message;
+            TempData["ServiceTypeAttempt"] = name?.Length <= 80 ? name : null;
+            TempData["ServiceTypeCurrent"] = currentName?.Length <= 80 ? currentName : null;
+        }
+        return RedirectToAction(nameof(Index), new { manageTypes = true });
+    }
+
+    [HttpPost("types/remove")]
+    public async Task<IActionResult> RemoveType(string? name, CancellationToken ct)
+    {
+        try
+        {
+            await catalog.RemoveTypeAsync(name, ct);
+            if (Request.Headers.Accept == "application/json") { return Json(new { removed = name }); }
+            new ToastNotice("success", "Service type removed", name).Store(TempData);
+        }
+        catch (Exception error) when (error is ArgumentException or InvalidOperationException)
+        {
+            if (Request.Headers.Accept == "application/json") { return Conflict(new { error = error.Message }); }
+            new ToastNotice("error", "Service type could not be removed", error.Message).Store(TempData);
+        }
+        return RedirectToAction(nameof(Index));
+    }
+
+    [HttpGet("coach-rollout")]
+    public async Task<IActionResult> CoachRollout(CancellationToken ct) => View(await reservations.GetCoachRolloutAsync(ct));
+
     [HttpGet("new")]
     public async Task<IActionResult> Create(CancellationToken ct)
     {
         await LoadBookingTypesAsync(ct);
-        return View("Edit", new ServiceEditorForm().LoadPricing(PricingRules.Default("Regular")));
+        return View("Edit", new ServiceEditorForm
+        {
+            Availability = ServiceAvailabilityRules.Defaults("Regular").Select(ServiceAvailabilityRow.From).ToList()
+        }.LoadPricing(PricingRules.Default("Regular")));
     }
     [HttpGet("{id}/edit")]
     public async Task<IActionResult> Edit(string id, CancellationToken ct, bool activate = false)
@@ -38,8 +83,8 @@ public sealed class ServiceManagementController(ServiceCatalog catalog, Reservat
     private async Task LoadBookingTypesAsync(CancellationToken ct)
     {
         ViewData["Coaches"] = await reservations.CoachesAsync(ct);
-        ViewData["BookingTypeNames"] = (await catalog.GetAllAsync(ct)).Select(item => item.BookingTypeName)
-            .Where(name => !string.IsNullOrWhiteSpace(name)).Distinct(StringComparer.OrdinalIgnoreCase).Order().ToArray();
+        ViewData["Bays"] = await reservations.GetResourceDirectoryAsync(ct);
+        ViewData["BookingTypeNames"] = await catalog.GetTypeNamesAsync(ct);
     }
 
     [HttpPost("reorder")]
@@ -70,6 +115,7 @@ public sealed class ServiceManagementController(ServiceCatalog catalog, Reservat
                     { throw new ArgumentException("Select a Korean lesson program with shared enrollment enabled."); }
                     form.Active = true;
                 }
+                form.JuniorOnly = !form.Create && (await catalog.GetAsync(form.Id, ct))?.JuniorOnly == true;
                 await catalog.SaveAsync(form.Command(), uploads, User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "", ct);
                 new ToastNotice("success", form.Create ? "Service added" : "Service updated",
                     form.Active ? "Published on the customer services page." : "Saved as inactive.").Store(TempData);

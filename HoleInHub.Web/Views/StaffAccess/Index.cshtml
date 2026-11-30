@@ -5,8 +5,9 @@
     ViewData["Title"] = heading;
     var pinInvalid = ViewData.ModelState[nameof(Model.Pin)]?.Errors.Count > 0 || ViewData.ModelState[""]?.Errors.Count > 0;
 }
-<section class="account-page">
+<section class="account-page account-code-page">
     <div class="account-inner">
+        <a class="flow-back" href="/account/sign-in"><partial name="_BackArrow" /> @T("Back to sign in")</a>
         <h1>@heading</h1>
         <p class="staff-auth-intro">Enter your PIN to open the staff workspace.</p>
         @if (TempData["StaffPinMessage"] is string message)
@@ -14,21 +15,17 @@
             <p role="status">@message</p>
         }
         <form asp-action="Index" method="post" data-staff-pin>
-            <div class="field staff-pin-field">
+            <div class="field code-field">
                 <div id="staff-pin-error" data-pin-error asp-validation-summary="All" role="alert" class="validation-summary"></div>
-                <div class="staff-pin-entry" data-pin-entry>
+                <label for="Pin">Staff PIN</label>
+                <div class="code-entry" data-code-entry data-code-secret>
                     <input id="Pin" name="Pin" type="password" inputmode="numeric" autocomplete="off"
-                           pattern="[0-9]{6}" maxlength="6" required aria-invalid="@(pinInvalid ? "true" : "false")"
-                           aria-label="Staff PIN" aria-describedby="staff-pin-error" />
-                    <div class="staff-pin-slots" data-pin-slots hidden aria-hidden="true">
-                        @for (var digit = 0; digit < 6; digit++)
-                        {
-                            <span></span>
-                        }
-                    </div>
+                           pattern="[0-9]{6}" minlength="6" maxlength="6" required aria-invalid="@(pinInvalid ? "true" : "false")"
+                           aria-describedby="staff-pin-error" />
+                    <partial name="_CodeSlots" />
                 </div>
             </div>
-            <button class="button" type="submit" data-no-icon>Sign in</button>
+            <button class="button" type="submit">Sign in</button>
         </form>
         <div class="staff-auth-help staff-auth-links">
             @if (presentation)
@@ -39,7 +36,6 @@
             {
                 <a asp-action="Setup" class="focus-visible:ring-2">Set up or reset your PIN</a>
             }
-            <a asp-controller="Account" asp-action="SignIn" class="focus-visible:ring-2">Admin email sign-in</a>
         </div>
     </div>
 </section>

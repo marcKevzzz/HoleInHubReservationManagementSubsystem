@@ -33,9 +33,11 @@ public sealed class ReservationsController(ReservationService reservations, Gues
     [AllowAnonymous, HttpGet, ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<IActionResult> BayDay(DateOnly date, string service, CancellationToken ct)
     {
-        if (!ModelState.IsValid || date == DateOnly.MinValue || date == DateOnly.MaxValue || service is not ("VIP" or "Regular"))
+        var (type, entryId) = BookingChoice(service);
+        if (!ModelState.IsValid || date == DateOnly.MinValue || date == DateOnly.MaxValue || type is not ("VIP" or "Regular"))
         { return BadRequest(); }
-        return Json(await reservations.GetBayDayAsync(date, service, ct));
+        try { return Json(await reservations.GetBayDayAsync(date, type, ct, entryId)); }
+        catch (ReservationValidationException error) { return BadRequest(new { message = CustomerText.Error(error.Message) }); }
     }
 
     private static (string Type, string? EntryId) BookingChoice(string? value)
@@ -92,8 +94,8 @@ public sealed class ReservationsController(ReservationService reservations, Gues
             Date = date ?? DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, ReservationRules.Manila).DateTime.AddDays(1)),
             StartTime = startTime ?? new TimeOnly(11, 0),
             DurationMinutes = durationMinutes ?? 60,
-            Service = ServiceCatalog.BookingTypes.Contains(type) ? type : "Regular",
-            ServiceEntryId = ServiceCatalog.BookingTypes.Contains(type) ? entryId : null,
+            Service = string.IsNullOrEmpty(type) ? "Regular" : type,
+            ServiceEntryId = entryId,
             IdempotencyKey = Guid.NewGuid().ToString("N")
         };
         if (model.Service == "WholeShop" && startTime == null && durationMinutes == null)
@@ -141,6 +143,7 @@ public sealed class ReservationsController(ReservationService reservations, Gues
                 var account = await accounts.FindByIdAsync(User.FindFirstValue(ClaimTypes.NameIdentifier)!, ct);
                 var contact = account is not null && !string.IsNullOrWhiteSpace(account.FirstName) && !string.IsNullOrWhiteSpace(account.LastName) && !string.IsNullOrWhiteSpace(account.Phone)
                     ? null : await reservations.GetLatestContactAsync(User.FindFirstValue(ClaimTypes.NameIdentifier)!, ct);
+                model.ContactBirthdate = account?.Birthdate;
                 model.FirstName = !string.IsNullOrWhiteSpace(account?.FirstName) ? account.FirstName : contact?.FirstName ?? "";
                 model.LastName = !string.IsNullOrWhiteSpace(account?.LastName) ? account.LastName : contact?.LastName ?? "";
                 model.Phone = ContactRules.PhoneDigits(!string.IsNullOrWhiteSpace(account?.Phone) ? account.Phone : contact?.Phone);
@@ -148,6 +151,7 @@ public sealed class ReservationsController(ReservationService reservations, Gues
             model.Email = User.FindFirstValue(ClaimTypes.Email);
         }
         await PrepareAsync(model, ct, resources);
+        ViewData["RequestedExperience"] = !string.IsNullOrEmpty(service) || editDraft || recovered;
         if (recover) { TempData.Remove("BookingRecovery"); }
         return View(model);
     }
@@ -191,6 +195,7 @@ public sealed class ReservationsController(ReservationService reservations, Gues
     [HttpPost, AllowAnonymous, ValidateAntiForgeryToken, EnableRateLimiting("accounts")]
     public async Task<IActionResult> Create(SubmitReservationRequest request, CancellationToken ct)
     {
+        ViewData["RequestedExperience"] = true;
         var (type, entryId) = BookingChoice(request.Service);
         request.Service = type;
         request.ServiceEntryId = entryId;
@@ -212,9 +217,8 @@ public sealed class ReservationsController(ReservationService reservations, Gues
             }
         }
 
-        if (request.ContactAge is null) { ModelState.AddModelError(nameof(request.ContactAge), "Enter your age."); }
-        else if (request.ContactAge < 18) { ModelState.AddModelError(nameof(request.ContactAge), "You must be of legal age (18 or older) to make a reservation."); }
-        else if (request.ContactAge > 120) { ModelState.AddModelError(nameof(request.ContactAge), "Enter a valid age between 18 and 120."); }
+        if (ContactRules.BirthdateError(request.ContactBirthdate, clock, adultRequired: true) is string birthdateError)
+        { ModelState.AddModelError(nameof(request.ContactBirthdate), birthdateError); }
         if (string.IsNullOrWhiteSpace(request.ContactAddress)) { ModelState.AddModelError(nameof(request.ContactAddress), "Enter your address."); }
         if (!ContactRules.IsName(request.FirstName)) { ModelState.AddModelError(nameof(request.FirstName), ContactRules.NameError); }
         if (!ContactRules.IsName(request.LastName)) { ModelState.AddModelError(nameof(request.LastName), ContactRules.NameError); }
@@ -291,6 +295,7 @@ public sealed class ReservationsController(ReservationService reservations, Gues
         {
             if (intent == "resend")
             {
+                await reservations.ResolveBookingServiceAsync(request.Service, request.ServiceEntryId, ct);
                 await SendCodeAsync(session, request, ct);
                 ViewData["VerificationMessage"] = "A new code has been queued. Check your inbox shortly.";
                 draft = await guests.DraftAsync(session, ct) ?? draft;

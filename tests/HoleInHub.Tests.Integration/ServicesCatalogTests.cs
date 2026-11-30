@@ -14,6 +14,91 @@ namespace HoleInHub.Tests.Integration.Services;
 public sealed class ServiceCatalogTests(MongoDbFixture fixture) : IClassFixture<MongoDbFixture>
 {
     [Fact]
+    public async Task ServiceTypePersistsBeforeAssignmentAndRenamesEveryService()
+    {
+        Assert.True(fixture.IsServerAvailable, "Start the isolated local MongoDB replica set.");
+        var context = fixture.CreateDbContext();
+        await new Migration_008_ServiceCatalog().UpAsync(context.Database, default);
+        var catalog = new ServiceCatalog(new ServiceCatalogPersistence(context));
+        await catalog.SaveTypeAsync(null, " Practice ", "manager", default);
+        Assert.Equal("Practice", Assert.Single(await catalog.GetTypeNamesAsync(default)));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => catalog.SaveTypeAsync(null, "practice", "manager", default));
+        await catalog.SaveTypeAsync(null, "Unused", "manager", default);
+        await catalog.RemoveTypeAsync("Unused", default);
+        Assert.DoesNotContain("Unused", await catalog.GetTypeNamesAsync(default));
+
+        foreach (var id in new[] { "Regular", "VIP" })
+        {
+            var service = (await catalog.GetAsync(id, default))!;
+            await catalog.SaveAsync(service with { BookingTypeName = "Practice" }, [], "manager", default);
+        }
+        var stale = (await catalog.GetAsync("Regular", default))!;
+        await catalog.SaveTypeAsync("Practice", "Simulator practice", "manager", default);
+        Assert.Equal("Simulator practice", Assert.Single(await catalog.GetTypeNamesAsync(default)));
+        Assert.Equal(2, (await catalog.GetAllAsync(default)).Count(service => service.BookingTypeName == "Simulator practice"));
+        Assert.Equal("VIP", (await catalog.GetAsync("VIP", default))!.BookingService);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => catalog.RemoveTypeAsync("Simulator practice", default));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => catalog.SaveAsync(stale, [], "manager", default));
+    }
+
+    [Fact]
+    public async Task ServiceBayRestrictionsApplyToAvailabilityAndBothBookingModes()
+    {
+        Assert.True(fixture.IsServerAvailable, "Start the isolated local MongoDB replica set.");
+        var context = fixture.CreateDbContext();
+        await new Migration_002_Reservations().UpAsync(context.Database, default);
+        await new Migration_008_ServiceCatalog().UpAsync(context.Database, default);
+        var persistence = new ServiceCatalogPersistence(context);
+        var catalog = new ServiceCatalog(persistence);
+        var entry = (await catalog.GetAsync("Regular", default))!;
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            catalog.SaveAsync(entry with { AllowedBayIds = ["missing-bay"] }, [], "admin", default));
+        await catalog.SaveAsync(entry with { AllowedBayIds = ["bay-2", "vip-7"] }, [], "admin", default);
+        entry = (await catalog.GetAsync(entry.Id, default))!;
+        Assert.Equal(new[] { "bay-2", "vip-7" }, entry.AllowedBayIds);
+
+        var policy = Options.Create(new ReservationPolicy
+        {
+            Approved = true,
+            DurationsApproved = true,
+            ReviewStart = TimeSpan.FromHours(10),
+            ReviewEnd = TimeSpan.FromHours(22),
+            ReviewDays = [0, 1, 2, 3, 4, 5, 6],
+            StaffEmails = ["staff@example.test"]
+        });
+        var reservations = new ReservationService(new ReservationPersistence(context), new OutboxPersistence(context),
+            policy, serviceCatalog: persistence);
+        var date = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, ReservationRules.Manila).DateTime).AddDays(2);
+        var start = new TimeOnly(15, 0);
+        var available = await reservations.GetAvailabilityAsync(date, start, 60, "Regular", default, entry.Id);
+        Assert.Equal(new[] { "bay-2", "vip-7" }, available.Select(bay => bay.Resource.Id));
+        var day = await reservations.GetBayDayAsync(date, "Regular", default, entry.Id);
+        Assert.Equal(new[] { "bay-2", "vip-7" }, day[900]);
+
+        var request = new SubmitReservationRequest
+        {
+            Service = "Regular", ServiceEntryId = entry.Id, Date = date, StartTime = start,
+            DurationMinutes = 60, ResourceIds = ["bay-1"], Attendees = 1, FirstName = "Casey",
+            LastName = "Player", Phone = "09123456789", PrivacyAccepted = true,
+            ContactBirthdate = new(1990, 1, 1), IdempotencyKey = "restricted-bay"
+        };
+        var error = await Assert.ThrowsAsync<ReservationValidationException>(() =>
+            reservations.SubmitAsync(request, "customer", "customer@example.test", default));
+        Assert.Contains("selected bays", error.Message);
+
+        request.ResourceIds = ["vip-7"];
+        var selected = await reservations.SubmitAsync(request, "customer", "customer@example.test", default);
+        Assert.Equal("vip-7", Assert.Single(selected.ResourceIds));
+
+        await catalog.SaveAsync(entry with { CustomerSelectsBays = false, AllowedBayIds = ["vip-7"] }, [], "admin", default);
+        request.StartTime = start.AddHours(1);
+        request.IdempotencyKey = "automatic-vip";
+        request.ResourceIds = [];
+        var booking = await reservations.SubmitAsync(request, "customer", "customer@example.test", default);
+        Assert.Equal("vip-7", Assert.Single(booking.ResourceIds));
+    }
+
+    [Fact]
     public async Task SavedCoachAvailabilityAndPackagePriceDriveTheBookingQuote()
     {
         Assert.True(fixture.IsServerAvailable, "Start the isolated local MongoDB replica set.");
@@ -75,6 +160,7 @@ public sealed class ServiceCatalogTests(MongoDbFixture fixture) : IClassFixture<
             "A venue offering", "Confirm with venue", "Detailed description", "Regular", "Book", "Book now",
             20, false, "None", 0, [])
         { BookingTypeName = "Practice package" };
+        await catalog.SaveTypeAsync(null, create.BookingTypeName, "admin", default);
         await catalog.SaveAsync(create, [png], "admin", default);
         await catalog.SaveAsync(create, [png], "admin", default);
         Assert.DoesNotContain(await catalog.GetActiveAsync(default), item => item.Id == id);
@@ -83,11 +169,14 @@ public sealed class ServiceCatalogTests(MongoDbFixture fixture) : IClassFixture<
         Assert.Single(saved.Images);
         var image = await catalog.ImageAsync(saved.Images[0].Split('/').Last(), default);
         Assert.Equal(png, image!.Content);
-        var update = saved with { CommandId = Guid.NewGuid().ToString("N"), Active = true, DepositType = "Percentage", DepositValue = 30, CustomerSelectsBays = false };
+        var update = saved with { CommandId = Guid.NewGuid().ToString("N"), Active = true, DepositType = "Percentage", DepositValue = 30, CustomerSelectsBays = false,
+            BookingClips = ["vip-b", "vip-a"], BookingCoverClip = "vip-a" };
         await catalog.SaveAsync(update, [], "admin", default);
         var publicItem = Assert.Single(await catalog.GetActiveAsync(default), item => item.Id == id);
         Assert.Contains("30%", publicItem.DepositText);
         Assert.False(publicItem.CustomerSelectsBays);
+        Assert.Equal(update.BookingClips, publicItem.BookingClips);
+        Assert.Equal(update.BookingCoverClip, publicItem.BookingCoverClip);
         Assert.Equal("/Reservations/Create?service=" + Uri.EscapeDataString($"Regular:{publicItem.Id}"), publicItem.ActionUrl);
         await Assert.ThrowsAsync<InvalidOperationException>(() => catalog.SaveAsync(update with
         { CommandId = Guid.NewGuid().ToString("N"), Title = "Stale" }, [], "admin", default));

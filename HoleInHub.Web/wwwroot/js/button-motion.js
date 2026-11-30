@@ -4,6 +4,7 @@
     const mounted = new WeakMap();
     const selector = '.button, .flow-back, [data-button-motion], button.staff-hover-link, nav[aria-label$="pages"] a, .dashboard-pagination a';
     const actionIcons = {
+        'arrow-right': 'M4 12h15M13 6l6 6-6 6',
         plus: 'M12 4v16M4 12h16',
         save: 'm5 12 4 4 10-10',
         calendar: 'M7 3v4m10-4v4M3 9h18M5 5h14v16H5z'
