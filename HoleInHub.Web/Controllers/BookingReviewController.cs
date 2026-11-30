@@ -399,6 +399,7 @@ public sealed class BookingReviewController(ReservationService reservations, Tim
         {
             return NotFound();
         }
+        await SetCustomerAvatarsAsync([context.Booking.Id], ct);
         ViewData["ChangeBays"] = await reservations.GetScheduleChangeBaysAsync(context.Booking, ct);
         var queue = fromQueue ? await LoadQueueAsync(filter, day, sort, ct, Math.Clamp(page, 1, 1000))
             : new StaffReviewQueue([], StaffReviewQueue.DefaultSection, null, "deadline", clock.GetUtcNow().UtcDateTime);

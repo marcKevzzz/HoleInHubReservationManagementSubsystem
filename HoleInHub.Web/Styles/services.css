@@ -162,7 +162,7 @@
     display: none;
   }
 
-  .service-gallery-track > img {
+  .service-gallery-track > :is(img, video) {
     width: 100%;
     flex: 0 0 100%;
     aspect-ratio: 4/3;
@@ -203,7 +203,7 @@
     padding-block: 28px 34px;
   }
 
-  .service-gallery-track > img {
+  .service-gallery-track > :is(img, video) {
     aspect-ratio: 16 / 10;
   }
 

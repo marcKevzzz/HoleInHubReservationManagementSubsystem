@@ -2,7 +2,7 @@
 @using HoleInHubReservationManagementSubsystem.ViewModels
 @model ReservationDto
 @inject TimeProvider Clock
-@{var start=TimeZoneInfo.ConvertTimeFromUtc(Model.StartUtc,ReservationRules.Manila);var end=TimeZoneInfo.ConvertTimeFromUtc(Model.EndUtc,ReservationRules.Manila);var detailsUrl=ViewData["GuestAccess"] is true?"/guest/reservations/details/"+Uri.EscapeDataString(Model.Id):Url.Action("Details","Reservations",new{id=Model.Id});}
+@{var start=TimeZoneInfo.ConvertTimeFromUtc(Model.StartUtc,ReservationRules.Manila);var end=TimeZoneInfo.ConvertTimeFromUtc(Model.EndUtc,ReservationRules.Manila);var detailsUrl=ViewData["ReservationRowDetailsUrl"] as string ?? (ViewData["GuestAccess"] is true?"/guest/reservations/details/"+Uri.EscapeDataString(Model.Id):Url.Action("Details","Reservations",new{id=Model.Id}));}
 <a class="account-reservation" href="@detailsUrl" aria-label="@T("View details") @Model.Reference" data-status="@Model.Status" data-motion="stagger">
     <div class="account-date"><time datetime="@Model.StartUtc.ToString("O")"><span>@start.ToString("dd")</span>@start.ToString("MMM yyyy")</time></div>
     <div class="account-reservation-copy">

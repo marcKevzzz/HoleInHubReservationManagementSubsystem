@@ -119,7 +119,17 @@
                                     {
                                         var entry = bar.Entry;
                                         var style = FormattableString.Invariant($"--start:{bar.StartPercent:F4}%;--span:{bar.WidthPercent:F4}%;--lane:{bar.Lane}");
-                                        if (entry.ReservationId is not null)
+                                        if (entry.ClassSessionId is { } sessionId)
+                                        {
+                                            <a class="staff-timeline-bar" data-status="@entry.Status" data-holds-capacity="true" style="@style"
+                                               asp-controller="GroupClasses" asp-action="Roster" asp-route-id="@sessionId"
+                                               aria-label="@($"{entry.Guest}, {bay.Name}, {Interval(entry)}. Open class roster.")">
+                                                <strong>@entry.Guest</strong>
+                                                <partial name="_StaffIcon" model='"confirmed"' />
+                                                <span class="staff-booking-meta">@Interval(entry)</span>
+                                            </a>
+                                        }
+                                        else if (entry.ReservationId is not null)
                                         {
                                             <partial name="_StaffBookingLink" model='new StaffBookingLinkModel(entry, Model.Day, bay.Name, "staff-timeline-bar", style, bar.WidthPercent * timeline.Hours >= 2.5)' />
                                         }

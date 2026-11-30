@@ -154,6 +154,8 @@ public sealed class AccountService(AccountPersistence persistence, TimeProvider 
         if (!StaffRoles.Workspace.Contains(role) || !ContactRules.IsName(account.FirstName) || !ContactRules.IsName(account.LastName)
             || !ContactRules.IsPhone(account.Phone) || account.Email.Length is < 3 or > 254
             || !System.Net.Mail.MailAddress.TryCreate(account.Email, out var email) || email.Address != account.Email
+            || !ContactRules.IsProfileDetails(account.Age, account.Address)
+            || account.Birthdate.HasValue && ContactRules.BirthdateError(account.Birthdate, clock) is not null
             || !protectedInvitation.StartsWith("protected:", StringComparison.Ordinal)
             || account.EmailConfirmed || account.PasswordHash.Length == 0 || !Guid.TryParseExact(account.Id, "N", out _))
         { return TeamCreationResult.Invalid; }

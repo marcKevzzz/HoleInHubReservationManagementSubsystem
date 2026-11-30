@@ -1,4 +1,7 @@
+using HoleInHub.Business.Reservations;
 using HoleInHub.Data.Migrations;
+using HoleInHub.Data.Services;
+using Microsoft.Extensions.Options;
 using HoleInHub.Data.Reservations;
 using HoleInHub.Tests.Integration.Fixtures;
 using MongoDB.Driver;
@@ -87,6 +90,12 @@ public sealed class SharedClassTests(MongoDbFixture fixture) : IClassFixture<Mon
         var store = new ReservationPersistence(db);
         var now = DateTime.UtcNow;
         var start = now.Date.AddDays(15).AddHours(7);
+        var catalog = db.Database.GetCollection<ServiceCatalogRecord>("service_catalog");
+        const string programName = "Junior Golf Program";
+        await catalog.UpdateOneAsync(x => x.Id == "KpgaGroup",
+            Builders<ServiceCatalogRecord>.Update.Set(x => x.JuniorOnly, true).Set(x => x.Title, programName));
+        var schedule = new ReservationService(store, null!, Options.Create(new ReservationPolicy()),
+            serviceCatalog: new ServiceCatalogPersistence(db));
         var sessions = new List<ClassSessionRecord>();
         for (int i = 0; i < 4; i++)
         {
@@ -100,7 +109,10 @@ public sealed class SharedClassTests(MongoDbFixture fixture) : IClassFixture<Mon
                 CreatedBy = "manager"
             }, now, default));
         }
-        var pack = await store.PublishPackageAsync("KpgaGroup", sessions.Select(x => x.ClassSessionId).ToArray(), HoleInHub.Business.Reservations.PricingRules.Default("KpgaGroup"), now, default);
+        var ids = sessions.Select(x => x.ClassSessionId).ToArray();
+        var pricing = PricingRules.Default("KpgaGroup");
+        await Assert.ThrowsAsync<AllocationConflictException>(() => store.PublishPackageAsync("KpgaGroup", ids[..3], pricing, now, default));
+        var pack = await store.PublishPackageAsync("KpgaGroup", ids, pricing, now, default);
         async Task<ReservationRecord?> Claim(string family, DateTime? submitted = null)
         {
             var booking = new ReservationRecord
@@ -146,10 +158,20 @@ public sealed class SharedClassTests(MongoDbFixture fixture) : IClassFixture<Mon
         {
             Assert.Equal(2, (await store.ClassAsync(lesson.ClassSessionId, default))!.HeldSeats);
             Assert.Single(await store.ClassRosterAsync(lesson.ClassSessionId, default), x => x.Status == "Pending");
+            var day = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(lesson.StartUtc, ReservationRules.Manila));
+            var bays = await schedule.GetStaffScheduleAsync(day, default);
+            var entry = Assert.Single(Assert.Single(bays, bay => bay.Id == "bay-2").Entries);
+            Assert.Equal(programName, entry.Guest);
+            Assert.Equal(lesson.ClassSessionId, entry.ClassSessionId);
+            Assert.True(entry.HoldsCapacity);
         }
         Assert.True(await store.TransitionAsync(booking.Id, "coach", "manager", now, [], default));
         Assert.False(await store.TransitionAsync(booking.Id, "approve", "manager", now.AddHours(1), [], default));
         Assert.True(await store.TransitionAsync(booking.Id, "approve", "manager", now.AddMinutes(59), [], default));
+        var proposal = new RequestScheduleChange(booking.Id, 0, Guid.NewGuid().ToString("N"),
+            DateOnly.FromDateTime(start.AddDays(1)), new TimeOnly(15, 0), 60, "New date");
+        var error = await Assert.ThrowsAsync<ReservationValidationException>(() => schedule.RequestScheduleChangeAsync(proposal, "Customer", default));
+        Assert.Contains("Junior Golf Program", error.Message);
         var reminders = await db.Database.GetCollection<OutboxRecord>("outbox")
             .Find(x => x.ReservationId == booking.Id && x.ProgramLessonId != null).ToListAsync();
         Assert.Equal(4, reminders.Count);

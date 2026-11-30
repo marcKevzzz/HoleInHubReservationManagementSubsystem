@@ -21,7 +21,7 @@
     }
     <header class="staff-workspace-heading customer-profile-header">
         <div class="people-detail-identity">
-            <div class="people-detail-avatar"><partial name="_PersonAvatar" model="(name, photo)" /></div>
+            <div class="people-detail-avatar"><partial name="_ProfileAvatar" model="(name, photo)" /></div>
             <div>
                 <h1>@name</h1>
                 @if (!string.IsNullOrEmpty(customer.CustomerId)) { <p class="customer-record-meta">Customer ID @customer.CustomerId</p> }

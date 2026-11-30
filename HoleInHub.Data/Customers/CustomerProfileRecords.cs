@@ -10,6 +10,9 @@ public sealed record CustomerContactVariant(string FirstName, string LastName, s
     [BsonIgnoreIfNull]
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public DateOnly? Birthdate { get; init; }
+    [BsonIgnoreIfNull]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Address { get; init; }
 }
 public sealed class CustomerProfileRecord
 {
@@ -21,6 +24,7 @@ public sealed class CustomerProfileRecord
     public string Email { get; set; } = "";
     public string Phone { get; set; } = "";
     [BsonIgnoreIfNull] public DateOnly? Birthdate { get; set; }
+    [BsonIgnoreIfNull] public string? Address { get; set; }
     public string Kind { get; set; } = "";
     public string CreatedBy { get; set; } = "";
     public string RepresentativeBookingId { get; set; } = "";

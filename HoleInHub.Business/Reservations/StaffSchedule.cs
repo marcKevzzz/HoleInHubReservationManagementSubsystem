@@ -7,6 +7,7 @@ public sealed record StaffScheduleEntry(DateTime Start, DateTime End, string Sta
 {
     public bool HoldsCapacity => Status is "Pending" or "Confirmed" or "Checked-In" or "Blocked";
     public string[]? AllowedBayIds { get; init; }
+    public string? ClassSessionId { get; init; }
 }
 
 public sealed partial class ReservationService
@@ -34,7 +35,13 @@ public sealed partial class ReservationService
         var start = TimeZoneInfo.ConvertTimeToUtc(day.ToDateTime(TimeOnly.MinValue), ReservationRules.Manila);
         var end = TimeZoneInfo.ConvertTimeToUtc(day.AddDays(1).ToDateTime(TimeOnly.MinValue), ReservationRules.Manila);
         var (resources, bookings, blocks) = await persistence.ReadScheduleAsync(start, end, ct, (clock ?? TimeProvider.System).GetUtcNow().UtcDateTime);
-        var offerings = serviceCatalog is null || bookings.Count == 0 ? [] : (await serviceCatalog.GetAllAsync(ct)).ToArray();
+        var classes = await persistence.ClassesAsync(start, end, ct);
+        var offerings = serviceCatalog is null || (bookings.Count == 0 && classes.Count == 0)
+            ? [] : (await serviceCatalog.GetAllAsync(ct)).ToArray();
+        var juniorPrograms = offerings.Where(item => item.BookingService == "KpgaGroup" && item.JuniorOnly)
+            .ToDictionary(item => item.Id, item => item.Title);
+        var juniorClasses = classes.Where(item => juniorPrograms.ContainsKey(item.ServiceEntryId)).ToArray();
+        var juniorClassIds = juniorClasses.Select(item => item.ClassSessionId).ToHashSet();
         var bookingBays = bookings.SelectMany(booking => booking.ResourceIds.Select(id =>
             (Id: id, Name: booking.ResourceNames.GetValueOrDefault(id, id))));
         var bays = resources.Select(resource => (resource.Id, resource.Name, resource.Active, resource.Service))
@@ -43,12 +50,17 @@ public sealed partial class ReservationService
 
         return bays.Select(bay =>
         {
-            var entries = bookings.Where(booking => booking.ResourceIds.Contains(bay.Id))
+            var entries = bookings.Where(booking => booking.ResourceIds.Contains(bay.Id)
+                    && (booking.ClassSessionId is null || !juniorClassIds.Contains(booking.ClassSessionId)))
                 .Select(booking => ScheduleEntry(booking) with
                 {
                     AllowedBayIds = offerings.FirstOrDefault(item => item.Id == (booking.ServiceEntryId ?? booking.Service)
                         && item.BookingService == booking.Service)?.AllowedBayIds
                 })
+                .Concat(juniorClasses.Where(item => item.ResourceIds.Contains(bay.Id))
+                    .Select(item => new StaffScheduleEntry(Local(item.StartUtc), Local(item.EndUtc), "Confirmed",
+                        Service: "KpgaGroup", Guest: juniorPrograms[item.ServiceEntryId], Attendees: item.HeldSeats)
+                    { ClassSessionId = item.ClassSessionId }))
                 .Concat(blocks.Where(block => block.ResourceIds.Contains(bay.Id) || (bay.Active && block.ResourceIds.Length == 0))
                     .Select(block => new StaffScheduleEntry(Local(block.StartUtc), Local(block.EndUtc), "Blocked", Reason: block.Reason, BlockId: block.Id)))
                 .OrderBy(entry => entry.Start).ThenBy(entry => entry.End).ToArray();

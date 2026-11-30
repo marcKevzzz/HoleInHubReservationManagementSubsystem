@@ -46,6 +46,8 @@ public sealed partial class CustomerProfilePersistence
     private static void SetDisplayContact(ReservationRecord record, CustomerProfileRecord profile)
     {
         record.FirstName = profile.FirstName; record.LastName = profile.LastName; record.Email = profile.Email; record.Phone = profile.Phone;
+        record.ContactBirthdate = profile.Birthdate ?? profile.Variants.FirstOrDefault(item => item.Birthdate.HasValue)?.Birthdate ?? record.ContactBirthdate;
+        record.ContactAddress = profile.Address ?? profile.Variants.FirstOrDefault(item => item.Address is not null)?.Address ?? record.ContactAddress;
     }
     public async Task<CustomerProfileRecords?> ReadHistoryAsync(string key, bool upcomingOnly, int page, DateTime now, CancellationToken ct)
     {

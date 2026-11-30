@@ -10,7 +10,7 @@ public sealed partial class LeadershipController
 {
     [Authorize(Roles = StaffRoles.VenueManagement), HttpGet("/admin/resources")]
     public async Task<IActionResult> Resources(CancellationToken ct) => View((await reservations.GetResourceDirectoryAsync(ct))
-        .Select(bay => bay.HasSavedPresentation ? bay : bay with { Images = ConfiguredBayPhotos(bay.Id) }).ToArray());
+        .Select(WithDefaultMedia).ToArray());
 
     [Authorize(Roles = StaffRoles.VenueManagement), HttpGet("/admin/resources/new")]
     public IActionResult NewBay() => BayEditor(new(), true);
@@ -20,6 +20,7 @@ public sealed partial class LeadershipController
     {
         var bay = (await reservations.GetResourceDirectoryAsync(ct)).FirstOrDefault(entry => entry.Id == id);
         if (bay is null) { return NotFound(); }
+        bay = WithDefaultMedia(bay);
         return BayEditor(new()
         {
             Id = bay.Id,
@@ -32,7 +33,7 @@ public sealed partial class LeadershipController
             MaxNonPlayers = bay.MaxNonPlayers,
             Location = bay.Location,
             Description = bay.Description,
-            Images = bay.HasSavedPresentation ? bay.Images : ConfiguredBayPhotos(id),
+            Images = bay.Images,
             BookingClips = bay.BookingClips,
             BookingCoverClip = bay.BookingCoverClip
         }, false);
@@ -49,7 +50,8 @@ public sealed partial class LeadershipController
         try
         {
             if (!ModelState.IsValid) { throw new ReservationValidationException("Enter a bay name, a valid ID, and whole numbers for capacity."); }
-            var presentation = await form.PresentationAsync(create ? [] : ConfiguredBayPhotos(form.Id), ct);
+            var bay = create ? null : (await reservations.GetResourceDirectoryAsync(ct)).FirstOrDefault(entry => entry.Id == form.Id);
+            var presentation = await form.PresentationAsync(bay is null ? [] : WithDefaultMedia(bay).Images, ct);
             if (create)
             {
                 await reservations.AddBayAsync(form.Id, form.Name, form.Service, form.MaxPlayers, form.MaxTotalGuests, form.MaxNonPlayers, ct, presentation, form.Active ?? true);
@@ -72,8 +74,8 @@ public sealed partial class LeadershipController
             if (WantsResourceJson) { return Conflict(new { error = ex.Message }); }
             ModelState.AddModelError("", ex.Message);
         }
-        if (form.Uploads.Count != 0) { ModelState.AddModelError("", "Choose the new photos again before saving."); }
-        form.Images = form.Images.Where(path => SafeMediaPath(path)).ToArray();
+        if (form.Uploads.Count != 0) { ModelState.AddModelError("", "Choose the new media again before saving."); }
+        form.Images = form.Images.Where(path => BayBookingMedia.SafePath(path)).ToArray();
         return BayEditor(form, create);
     }
 
@@ -84,14 +86,12 @@ public sealed partial class LeadershipController
         return View("BayEditor", form);
     }
 
-    private static bool SafeMediaPath(string? path) => path is not null && path.StartsWith("/media/", StringComparison.Ordinal)
-        && !path.Contains("..") && !path.Contains('\\') && !path.Any(char.IsControl);
-
-    private string[] ConfiguredBayPhotos(string id)
+    private ResourceDirectoryEntry WithDefaultMedia(ResourceDirectoryEntry bay)
     {
         var configuration = HttpContext.RequestServices.GetRequiredService<IConfiguration>();
-        return (configuration.GetSection($"BookingMedia:Bays:{id}").Get<string[]>() ?? [])
-            .Where(path => SafeMediaPath(path) && !path.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase)
-                && !path.EndsWith(".webm", StringComparison.OrdinalIgnoreCase)).Distinct().ToArray();
+        var (clips, cover) = bay.HasSavedBookingMedia ? (bay.BookingClips, bay.BookingCoverClip)
+            : BayBookingMedia.DefaultVideos(configuration, bay.Id, bay.Images.Length > 0);
+        return bay with { Images = bay.HasSavedPresentation ? bay.Images : BayBookingMedia.DefaultPhotos(configuration, bay.Id, cover),
+            BookingClips = clips, BookingCoverClip = cover };
     }
 }

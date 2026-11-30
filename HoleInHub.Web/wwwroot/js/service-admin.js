@@ -142,11 +142,12 @@
             if (!row || drag || !canReorder() || handle?.disabled || event.button || event.isPrimary === false || (!handle && event.target.closest('a,button,input,select,textarea')) || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
             const rect=row.getBoundingClientRect();
             drag={row,id:event.pointerId,startX:event.clientX,startY:event.clientY,x:event.clientX,y:event.clientY,offsetX:event.clientX-rect.left,offsetY:event.clientY-rect.top,width:Math.min(rect.width,innerWidth-16),before:rows()};
-            list.setPointerCapture(event.pointerId);
+            if (handle) list.setPointerCapture(event.pointerId);
         });
         list.addEventListener('pointermove', event => {
             if (drag?.id !== event.pointerId) return; drag.x=event.clientX;drag.y=event.clientY;
             if (!drag.active && Math.hypot(drag.x-drag.startX,drag.y-drag.startY)>=6) {
+                list.setPointerCapture(event.pointerId);
                 event.preventDefault(); drag.active=true; window.getSelection()?.removeAllRanges();
                 drag.ghost=createGhost(drag.row);drag.ghost.classList.add('service-row-floating');drag.ghost.setAttribute('aria-hidden','true');drag.ghost.inert=true;
                 drag.ghost.style.width=drag.width+'px';
@@ -156,6 +157,7 @@
         });
         list.addEventListener('pointerup', event => {if(drag?.id!==event.pointerId)return; const bounds=list.getBoundingClientRect();endDrag(event.clientX>=bounds.left && event.clientX<=bounds.right && event.clientY>=bounds.top-40 && event.clientY<=bounds.bottom+40);});
         list.addEventListener('pointercancel',()=>endDrag(false));
+        list.addEventListener('pointerleave',event=>{if(drag?.id===event.pointerId && !list.hasPointerCapture(event.pointerId))endDrag(false);});
         list.addEventListener('lostpointercapture',event=>{if(event.target===list && drag?.id===event.pointerId)endDrag(false);});
         window.addEventListener('blur',()=>endDrag(false));
         document.addEventListener('keydown',event=>{if(event.key==='Escape' && drag){event.preventDefault();endDrag(false);}});
@@ -304,7 +306,7 @@
     unit.addEventListener('change', syncDeposit);
     syncDeposit();
 
-    const { count, gallery, imageError, input } = window.HoleInHubEditorGallery(form, notify, shake);
+    const { hasPhoto, gallery, imageError, input } = window.HoleInHubEditorGallery(form, notify, shake);
     function fieldError(field, message) {
         const target = form.querySelector('[data-error-for="' + field.name + '"]');
         if (target) target.textContent = message;
@@ -337,7 +339,7 @@
     }
     form.addEventListener('submit', event => {
         event.preventDefault();
-        if (!count()) { imageError.textContent = 'Add at least one image.'; notify(imageError.textContent); shake(gallery); input.focus(); return; }
+        if (!hasPhoto()) { imageError.textContent = 'Keep at least one photo for the service cover.'; notify(imageError.textContent); shake(gallery); input.focus(); return; }
         void save(form, [...document.querySelectorAll('[form="service-editor-form"][type=submit], [name=scheduleLessons]')], event.submitter);
     });
 })();

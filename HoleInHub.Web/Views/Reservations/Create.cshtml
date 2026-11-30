@@ -124,18 +124,15 @@ else
 			}
 		</select></div></div><div id="enhanced-time" hidden><div class="time-selection-heading"><h3>@T("Choose your times")</h3></div><p id="selected-time-range" class="selected-time-range" role="status" aria-live="polite"></p><div id="time-period-tabs" class="time-period-tabs" role="tablist" aria-label="@T("Time of day")"></div><div class="calendar-slots" id="time-slots" role="group" aria-label="@T("Session times, Asia/Manila")" aria-describedby="session-availability"></div><p id="session-availability" class="booking-session-status" role="status"></p></div></div></fieldset>
 		<fieldset class="booking-step booking-bays"><legend>@T("SELECT YOUR BAYS")<span class="info-tip"><button type="button" class="info-tip-btn" aria-label="@T("How bay selection works")" aria-describedby="bay-selection-help" aria-expanded="false">i</button><span id="bay-selection-help" class="info-tip-bubble" role="tooltip">@T("Choose one bay or bring your group together across several. Your whole selection is checked as one request. Click a bay or drag across available bays to select several.")</span></span></legend><p id="service-capacity-note" class="small" hidden></p><p id="availability-status" role="status"></p><div class="resource-options">@foreach(var resource in resources){
-			const string overview = "/media/facebook/venue-overview.webp";
-            var configuredMedia = (Configuration.GetSection($"BookingMedia:Bays:{resource.Id}").Get<string[]>() ?? [])
-                .Where(path => path.StartsWith("/media/", StringComparison.Ordinal) && !path.Contains("..") && !path.Contains('\\'))
-                .ToArray();
-            bool IsVideo(string path) => path.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".webm", StringComparison.OrdinalIgnoreCase);
-            var photos = resource.HasSavedPresentation ? resource.Images : configuredMedia.Where(path => !IsVideo(path)).ToArray();
-            var cover = BookingGallery.Cover(photos, resource.BookingCoverClip);
-            var gallery = BookingGallery.Items(photos, resource.BookingClips);
+            var (clips, coverClip) = resource.HasSavedBookingMedia ? (resource.BookingClips, resource.BookingCoverClip)
+                : BayBookingMedia.DefaultVideos(Configuration, resource.Id, resource.Images.Length > 0);
+            var paths = resource.HasSavedPresentation ? resource.Images : BayBookingMedia.DefaultPhotos(Configuration, resource.Id, coverClip);
+            var cover = BookingGallery.Cover(paths, coverClip);
+            var gallery = BookingGallery.Items(paths, clips);
 
             <label class="resource-option" data-resource="@resource.Id" data-media="@System.Text.Json.JsonSerializer.Serialize(gallery, System.Text.Json.JsonSerializerOptions.Web)">
                 <a draggable="false" class="bay-preview" data-booking-media aria-label="View media for @resource.Name" href="@cover">
-                    <img draggable="false" class="bay-photo" src="@cover" alt="@(cover == overview ? T("Venue overview") : resource.Name)" />
+                    <img draggable="false" class="bay-photo" src="@cover" alt="@(cover == BookingGallery.Fallback ? T("Venue overview") : resource.Name)" />
                     <span aria-hidden="true">↗</span>
                 </a>
                 <input data-service="@resource.Service" data-max-players="@resource.MaxPlayers" data-max-guests="@resource.MaxTotalGuests"

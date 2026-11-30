@@ -20,7 +20,7 @@ public sealed partial class ReservationService
             .Where(x => x.ServiceEntryId == offering && x.State == "Open" && x.StartUtc > now).Select(StaffClass).ToArray();
         var packages = (await persistence.PackagesAsync(offering, ct)).Select(x => new PackageSchedule(x.PackageId, x.ClassSessionIds, x.PricePerLearner, x.RegistrationEndsUtc)).ToArray();
         var pricing = item.Pricing ?? PricingRules.Default("KpgaGroup");
-        return new(offering, item.Title, pricing.ClassCount, pricing.BaseRate, sessions, packages);
+        return new(offering, item.Title, item.JuniorOnly ? 4 : pricing.ClassCount, pricing.BaseRate, sessions, packages);
     }
 
     public async Task PublishPackageAsync(string offering, string[] ids, DateOnly deadline, CancellationToken ct)

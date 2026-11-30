@@ -37,7 +37,7 @@ public sealed partial class ReservationPersistence
             var service = await catalog.Find(s, x => x.Id == offering && x.Active && !x.Deleted && x.BookingService == "KpgaGroup").FirstOrDefaultAsync(token);
             var pricing = service?.Pricing ?? defaultPricing;
             if (service == null || pricing.BaseRate <= 0 || ids.Length < 2 ||
-                pricing.ClassCount != ids.Length || ids.Distinct().Count() != ids.Length)
+                (service.JuniorOnly ? 4 : pricing.ClassCount) != ids.Length || ids.Distinct().Count() != ids.Length)
             { throw new AllocationConflictException("Select the included number of distinct lessons for this package."); }
             var available = await Classes.Find(s, Builders<ClassSessionRecord>.Filter.In(x => x.ClassSessionId, ids))
                 .SortBy(x => x.StartUtc).ToListAsync(token);

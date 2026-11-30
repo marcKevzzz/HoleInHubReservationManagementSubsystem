@@ -83,4 +83,17 @@ test('guest receives a receipt and the approved reservation is visible to the gu
     await expect(page.getByRole('heading', { name: 'Your reservation' })).toBeVisible();
     await expect(page.locator('.booking-reference')).toHaveText(reference);
     await expect(page.locator('.receipt-state')).toHaveText('Confirmed');
+    await page.getByRole('link', { name: 'View reservation status' }).click();
+    await page.getByRole('link', { name: 'Request schedule change' }).click();
+    await expect(page.locator('.account-reservation')).toContainText(reference);
+    await page.getByRole('button', { name: 'Submit change request' }).click();
+    await expect(page.locator('[data-change-error]')).toContainText('Choose a different');
+    await page.locator('#calendar-days button:enabled:not(.selected)').last().click();
+    await page.getByRole('tab', { name: 'Afternoon' }).click();
+    await page.locator('#time-slots [data-minute="840"]').click();
+    await page.getByRole('button', { name: 'Submit change request' }).press('Enter');
+    const confirmation = page.getByRole('dialog', { name: 'Submit change request?' });
+    await expect(confirmation).toBeVisible();
+    await confirmation.getByRole('button', { name: 'Submit change request' }).click();
+    await expect(page.getByRole('heading', { name: 'Schedule change · Pending' })).toBeVisible();
 });

@@ -80,6 +80,7 @@ public sealed class GroupClassesController(ReservationService bookings, TimeProv
         }
 
         ViewData["From"] = day;
+        ViewData["ProgramNames"] = (await bookings.GroupOfferingsAsync(ct)).ToDictionary(program => program.Id, program => program.Name);
         return View(await bookings.StaffClassesAsync(day, ct));
     }
 

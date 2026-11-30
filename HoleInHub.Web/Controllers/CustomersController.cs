@@ -41,7 +41,7 @@ public sealed class CustomersController(ReservationService reservations, Custome
             try
             {
                 var id = await profiles.CreateAsync(form.CommandId, form.FirstName, form.LastName,
-                    form.Email?.Trim() ?? "", form.Phone.Trim(), User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "", ct, form.Birthdate);
+                    form.Email?.Trim() ?? "", form.Phone.Trim(), User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "", ct, form.Birthdate, form.Address);
                 new ToastNotice("success", "Customer saved").Store(TempData);
                 if (Request.Headers["X-People-Panel"] == "true") { return Json(new { redirectUrl = Url.Action(nameof(Details), new { id }) }); }
                 return RedirectToAction(nameof(Details), new { id });

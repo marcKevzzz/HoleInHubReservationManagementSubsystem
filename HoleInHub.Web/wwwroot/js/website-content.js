@@ -613,7 +613,9 @@ root.addEventListener('click', async event => {
         close.closest('dialog').close();
         return;
     }
-    const button = event.target.closest('[data-action]');
+    const row = event.target.closest('[data-content-list] tr[data-index]');
+    const button = event.target.closest('[data-action]') ||
+        (!event.target.closest('button, a, input, select, textarea') && row?.querySelector('.content-item-link'));
     if (!button) return;
     const { action } = button.dataset;
     const key = button.closest('[data-content-list]').dataset.contentList;

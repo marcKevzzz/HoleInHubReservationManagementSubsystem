@@ -51,7 +51,7 @@
     <template data-content-row>
         <tr>
             <td class="content-position"><button type="button" class="service-row-grip" data-drag-handle aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown" title="Drag to reorder · Alt + Up or Down"><partial name="_StaffIcon" model='"grip"' /><span data-service-position></span></button></td>
-            <th scope="row"><div class="content-item"><img class="content-thumbnail" alt="" draggable="false" /><span data-item-title></span></div></th>
+            <th scope="row"><button type="button" class="content-item content-item-link" data-action="edit"><img class="content-thumbnail" alt="" draggable="false" /><span data-item-title></span></button></th>
             <td data-item-category></td>
             <td><button type="button" class="content-visibility" role="switch" data-action="visibility"><span class="service-switch-track" aria-hidden="true"></span><span data-visibility-text aria-hidden="true"></span></button></td>
             <td><div class="content-actions content-row-actions">
@@ -82,7 +82,9 @@
                         </button>
                     </div>
                     <div class="coach-photo-preview" data-upload-selected hidden>
-                        <img class="content-image-preview" data-upload-preview alt="Selected image preview" hidden />
+                        <button type="button" class="content-image-open" data-photo-preview aria-label="Enlarge gallery image">
+                            <img class="content-image-preview" data-upload-preview alt="Selected image preview" hidden />
+                        </button>
                         <button class="coach-photo-delete" type="button" data-upload-remove aria-label="Delete image"><partial name="_StaffIcon" model='"trash"' /></button>
                         <button class="coach-photo-change" type="button" data-upload-pick aria-describedby="content-upload-formats">Change Photo</button>
                     </div>

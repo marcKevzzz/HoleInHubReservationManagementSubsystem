@@ -29,6 +29,8 @@ public sealed class TeamMembersController(AccountService accounts, UserManager<A
         if (access.IsPresentation) { return NotFound(); }
         var actorRole = User.IsInRole(StaffRoles.Admin) ? StaffRoles.Admin : StaffRoles.Manager;
         if (!StaffRoles.CanCreate(actorRole, form.Role)) { return Forbid(); }
+        if (form.Birthdate.HasValue && ContactRules.BirthdateError(form.Birthdate, TimeProvider.System) is string birthdateError)
+        { ModelState.AddModelError(nameof(form.Birthdate), birthdateError); }
         if (!ModelState.IsValid) { return CreateView(form); }
         if (!Uri.TryCreate(emailOptions.Value.PublicBaseUrl, UriKind.Absolute, out var baseUri)
             || baseUri.Scheme is not ("https" or "http") || !environment.IsDevelopment() && baseUri.Scheme != "https")
@@ -36,7 +38,7 @@ public sealed class TeamMembersController(AccountService accounts, UserManager<A
             ModelState.AddModelError("", "Configure the account email address before inviting a team member.");
             return CreateView(form);
         }
-        var user = new AccountUser { Id = form.CommandId, Email = form.Email.Trim(), FirstName = form.FirstName.Trim(), LastName = form.LastName.Trim(), Phone = form.Phone.Trim() };
+        var user = new AccountUser { Id = form.CommandId, Email = form.Email.Trim(), FirstName = form.FirstName.Trim(), LastName = form.LastName.Trim(), Phone = form.Phone.Trim(), Birthdate = form.Birthdate, Address = form.Address?.Trim() };
         user.NormalizedEmail = users.NormalizeEmail(user.Email)!;
         user.PasswordHash = hasher.HashPassword(user, Convert.ToHexString(RandomNumberGenerator.GetBytes(32)));
         var invitation = await InvitationAsync(user, baseUri);

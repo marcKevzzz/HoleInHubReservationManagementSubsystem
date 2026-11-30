@@ -23,12 +23,15 @@ public static class BookingGallery
         { throw new ArgumentException("Choose a cover from the selected videos."); }
     }
 
-    public static string Cover(string[] photos, string? cover) =>
-        Clips.FirstOrDefault(clip => clip.Id == cover)?.Poster ?? photos.FirstOrDefault() ?? Fallback;
+    public static bool IsVideo(string path) => path.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase)
+        || path.EndsWith(".webm", StringComparison.OrdinalIgnoreCase);
 
-    public static BookingMediaItem[] Items(string[] photos, string[] clips)
+    public static string Cover(string[] paths, string? cover) =>
+        Clips.FirstOrDefault(clip => clip.Id == cover)?.Poster ?? paths.FirstOrDefault(path => !IsVideo(path)) ?? Fallback;
+
+    public static BookingMediaItem[] Items(string[] paths, string[] clips)
     {
-        var items = photos.Select(photo => new BookingMediaItem(photo, "image"))
+        var items = paths.Select(path => new BookingMediaItem(path, IsVideo(path) ? "video" : "image"))
             .Concat(clips.Select(id => Clips.FirstOrDefault(clip => clip.Id == id)).OfType<BookingClip>()
                 .Select(clip => new BookingMediaItem(clip.Source, "video", clip.Poster))).ToArray();
         return items.Length == 0 ? [new(Fallback, "image")] : items;

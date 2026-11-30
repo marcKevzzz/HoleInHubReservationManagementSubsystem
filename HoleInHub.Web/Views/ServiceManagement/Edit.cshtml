@@ -2,6 +2,7 @@
 @inject Microsoft.Extensions.Options.IOptions<HoleInHub.Business.Reservations.ReservationPolicy> ClassPolicy
 @model ServiceEditorForm
 @{ Layout = "_StaffLayout"; ViewData["Title"] = Model.Create ? "Add service" : "Edit service";
+    ViewData["MediaViewerLabel"] = "Media preview";
     var seasonalRental = HoleInHub.Data.Services.SeasonalRental.IsPackage(Model.Id);
 }
 <section class="staff-workspace service-admin service-editor">
@@ -112,7 +113,6 @@
 </section>
 @section Scripts {
     <script src="~/js/coach-picker.js" asp-append-version="true"></script>
-    <script src="~/js/editor-gallery.js" asp-append-version="true"></script>
     <script src="~/js/service-admin.js" asp-append-version="true"></script>
     <script src="~/js/service-availability.js" asp-append-version="true"></script>
     <script src="~/js/service-pricing.js" asp-append-version="true"></script>

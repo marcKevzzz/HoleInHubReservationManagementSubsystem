@@ -18,7 +18,6 @@
 <div class="booking-status-page booking-confirmation">
 	<header class="booking-status-heading">
 		<h1>@T("Your reservation")</h1>
-		<p class="receipt-state" data-state="@Model.Status">@(overdue ? T("Pending · Overdue") : T(Model.Status))</p>
 		<p>@T("Reservation ID") <strong class="booking-reference">@Model.Reference</strong></p>
 	</header>
 	<section class="booking-receipt" aria-labelledby="receipt-selection">
@@ -26,32 +25,33 @@
 			<div class="account-date"><time datetime="@Model.StartUtc.ToString("O")"><span>@start.ToString("dd")</span>@start.ToString("MMM yyyy")</time></div>
 			<div>
 				<h2 id="receipt-selection">@(Model.RentalTitle ?? ReservationLabels.Service(Model.Service))</h2>
-				<p>@start.ToString("h:mm tt")–@end.ToString("h:mm tt") · Manila time</p>
+				<p class="receipt-time"><partial name="_StaffIcon" model='"clock"' /> @start.ToString("h:mm tt")–@end.ToString("h:mm tt") · Manila time</p>
 			</div>
+			<p class="receipt-state" data-state="@Model.Status">@(overdue ? T("Pending · Overdue") : T(Model.Status))</p>
 		</div>
 		<dl class="booking-facts">
-			<div><dt>@T(Model.ClassSessionId is null ? "Guests" : "Learner seats")</dt><dd>@Model.Attendees</dd></div>
+			<div><dt><partial name="_StaffIcon" model='"customers"' /> @T(Model.ClassSessionId is null ? "Guests" : "Learner seats")</dt><dd>@Model.Attendees</dd></div>
 			@if (pending)
 			{
-				<div><dt>@(wholeShop ? "Deposit deadline" : "Review deadline") · Manila time</dt><dd>@TimeZoneInfo.ConvertTimeFromUtc(Model.ReviewDeadlineUtc, ReservationRules.Manila).ToString("dd MMM yyyy h:mm tt")</dd></div>
+				<div class="receipt-deadline"><dt><partial name="_StaffIcon" model='"clock"' /> @(wholeShop ? "Deposit deadline" : "Review deadline")</dt><dd>@TimeZoneInfo.ConvertTimeFromUtc(Model.ReviewDeadlineUtc, ReservationRules.Manila).ToString("dd MMM yyyy h:mm tt")</dd></div>
 			}
 			@if (Model.RentalTotal is decimal total)
 			{
-				<div><dt>@T(Model.ClassSessionId is null ? "Rental total" : "Booking total")</dt><dd>₱@total.ToString("N2")</dd></div>
+				<div><dt><partial name="_StaffIcon" model='"wallet"' /> @T(Model.ClassSessionId is null ? "Rental total" : "Booking total")</dt><dd>₱@total.ToString("N2")</dd></div>
 			}
 			@if (Model.DepositAmount is decimal deposit)
 			{
-				<div><dt>50% deposit</dt><dd>₱@deposit.ToString("N2")</dd></div>
+				<div><dt><partial name="_StaffIcon" model='"wallet"' /> 50% deposit</dt><dd>₱@deposit.ToString("N2")</dd></div>
                 @if (Model.RentalTotal is decimal rentalTotal)
-                { <div><dt>@T("Remaining balance")</dt><dd>₱@((rentalTotal - deposit).ToString("N2"))</dd></div> }
+                { <div><dt><partial name="_StaffIcon" model='"wallet"' /> @T("Remaining balance")</dt><dd>₱@((rentalTotal - deposit).ToString("N2"))</dd></div> }
 			}
             @if (!string.IsNullOrWhiteSpace(Model.FirstName) || !string.IsNullOrWhiteSpace(Model.LastName))
             {
-                <div><dt>@T("Booking contact")</dt><dd>@Model.FirstName @Model.LastName</dd></div>
+                <div><dt><partial name="_StaffIcon" model='"user"' /> @T("Booking contact")</dt><dd>@Model.FirstName @Model.LastName</dd></div>
             }
             @if (!string.IsNullOrWhiteSpace(Model.Phone))
             {
-                <div><dt>@T("Phone")</dt><dd>@Model.Phone</dd></div>
+                <div><dt><partial name="_StaffIcon" model='"phone"' /> @T("Phone")</dt><dd>@Model.Phone</dd></div>
             }
 		</dl>
         <partial name="_FamilyLearners" model="Model" />

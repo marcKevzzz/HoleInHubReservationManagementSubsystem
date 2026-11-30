@@ -1,3 +1,4 @@
+@using HoleInHub.Business.Services
 @model IReadOnlyList<HoleInHub.Business.Services.ServiceCatalogItem>
 @if (Model.Count == 0)
 {
@@ -5,17 +6,25 @@
 }
 @foreach (var item in Model)
 {
+    var media = BookingGallery.Items(item.Images.Length > 0 ? item.Images : [item.ImagePath], item.BookingClips);
     <article class="service-entry">
         <div class="service-gallery" data-service-gallery>
-            <div class="service-gallery-track" tabindex="0" role="region" aria-label="@($"{item.Title} photos")">
-                @foreach (var path in item.Images.Length > 0 ? item.Images : new[] { item.ImagePath })
+            <div class="service-gallery-track" tabindex="0" role="region" aria-label="@($"{item.Title} media")">
+                @foreach (var entry in media)
                 {
-                    <img src="@path" alt="@T(item.Title) at Hole In Hub" loading="lazy" width="960" height="640" />
+                    if (entry.Type == "video")
+                    {
+                        <video src="@(entry.Poster is null ? entry.Src + "#t=0.1" : entry.Src)" poster="@entry.Poster" controls playsinline preload="@(entry.Poster is null ? "metadata" : "none")" aria-label="@($"{item.Title} video")"></video>
+                    }
+                    else
+                    {
+                        <img src="@entry.Src" alt="@T(item.Title) at Hole In Hub" loading="lazy" width="960" height="640" />
+                    }
                 }
             </div>
-            @if (item.Images.Length > 1)
+            @if (media.Length > 1)
             {
-                <div class="service-gallery-controls"><span>@item.Images.Length photos</span><div><button type="button" data-gallery-direction="-1" aria-label="@($"Previous photo of {item.Title}")"><partial name="_StaffIcon" model='"arrow-left"' /></button><button type="button" data-gallery-direction="1" aria-label="@($"Next photo of {item.Title}")"><partial name="_StaffIcon" model='"arrow-right"' /></button></div></div>
+                <div class="service-gallery-controls"><span>@media.Length @(media.Any(entry => entry.Type == "video") ? "media items" : "photos")</span><div><button type="button" data-gallery-direction="-1" aria-label="@($"Previous media item for {item.Title}")"><partial name="_StaffIcon" model='"arrow-left"' /></button><button type="button" data-gallery-direction="1" aria-label="@($"Next media item for {item.Title}")"><partial name="_StaffIcon" model='"arrow-right"' /></button></div></div>
             }
         </div>
         <div class="service-entry-copy">

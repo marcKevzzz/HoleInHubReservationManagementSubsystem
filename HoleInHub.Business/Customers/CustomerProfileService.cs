@@ -8,7 +8,7 @@ namespace HoleInHub.Business.Customers;
 public sealed class CustomerProfileService(CustomerProfilePersistence persistence, TimeProvider clock)
 {
     public const int MaximumMergeBookings = CustomerProfilePersistence.MaximumMergeBookings;
-    public async Task<string> CreateAsync(string commandId, string firstName, string lastName, string email, string phone, string actorId, CancellationToken ct, DateOnly? birthdate = null)
+    public async Task<string> CreateAsync(string commandId, string firstName, string lastName, string email, string phone, string actorId, CancellationToken ct, DateOnly? birthdate = null, string? contactAddress = null)
     {
         if (!Guid.TryParseExact(commandId, "N", out _) || string.IsNullOrWhiteSpace(actorId)
             || !HoleInHub.Business.Accounts.ContactRules.IsName(firstName) || !HoleInHub.Business.Accounts.ContactRules.IsName(lastName)
@@ -17,6 +17,9 @@ public sealed class CustomerProfileService(CustomerProfilePersistence persistenc
         { throw new ReservationValidationException("Enter a valid name, contact number and optional email address."); }
         if (birthdate.HasValue && ContactRules.BirthdateError(birthdate, clock) is string birthdateError)
         { throw new ReservationValidationException(birthdateError, nameof(CustomerProfile.Birthdate)); }
+        if (!ContactRules.IsProfileDetails(null, contactAddress))
+        { throw new ReservationValidationException("Enter a valid address.", "Address"); }
+        contactAddress = string.IsNullOrWhiteSpace(contactAddress) ? null : contactAddress.Trim();
         phone = HoleInHub.Business.Accounts.ContactRules.PhoneDigits(phone);
         if (!await persistence.InstalledAsync(ct)) { throw new ReservationValidationException("Apply the customer-profile database update before adding contacts."); }
         var now = clock.GetUtcNow().UtcDateTime;
@@ -29,13 +32,14 @@ public sealed class CustomerProfileService(CustomerProfilePersistence persistenc
             Email = email.Trim(),
             Phone = phone,
             Birthdate = birthdate,
+            Address = contactAddress,
             Kind = "Manual",
             CreatedBy = actorId,
             Sources = ["Manual"],
             CreatedUtc = now,
             UpdatedUtc = now,
             LastChangeOperationId = "created:" + actorId,
-            Variants = [new(firstName.Trim(), lastName.Trim(), email.Trim(), phone, "", now) { Birthdate = birthdate }]
+            Variants = [new(firstName.Trim(), lastName.Trim(), email.Trim(), phone, "", now) { Birthdate = birthdate, Address = contactAddress }]
         };
         try { return await persistence.CreateContactAsync(profile, ct); }
         catch (CustomerProfileConflictException error) { throw new ReservationValidationException(error.Message); }

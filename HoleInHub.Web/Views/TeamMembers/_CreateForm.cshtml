@@ -9,6 +9,8 @@
         <div class="auth-input-wrap"><input asp-for="Email" type="email" autocomplete="email" required maxlength="254" placeholder=" " /><label asp-for="Email">Work email</label></div>
         <div class="auth-input-wrap"><input asp-for="Phone" type="tel" inputmode="tel" autocomplete="tel" pattern="@HoleInHub.Business.Accounts.ContactRules.PhonePattern" required maxlength="16" placeholder=" " /><label asp-for="Phone">Contact number</label></div>
         <div class="people-access-field"><label asp-for="Role">Role</label><select asp-for="Role">@foreach (var role in StaffRoles.Workspace.Where(role => StaffRoles.CanCreate(User.IsInRole(StaffRoles.Admin) ? StaffRoles.Admin : StaffRoles.Manager, role))) { <option value="@role">@role</option> }</select></div>
+        <div class="auth-input-wrap"><input asp-for="Birthdate" type="date" asp-format="{0:yyyy-MM-dd}" autocomplete="bday" /><label asp-for="Birthdate">Birthdate (optional)</label></div>
+        <div class="auth-input-wrap"><input asp-for="Address" autocomplete="street-address" maxlength="300" placeholder=" " /><label asp-for="Address">Address (optional)</label></div>
         <button class="button" type="submit">Add team member</button>
     </form>
 </div>

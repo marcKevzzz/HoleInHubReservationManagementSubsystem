@@ -205,6 +205,7 @@ public sealed class CustomerMergeTests(MongoDbFixture fixture) : IClassFixture<M
             Email = "SHARED@example.test",
             Phone = "01012345678",
             Birthdate = new DateOnly(1990, 4, 9),
+            Address = "Quezon City",
             CreatedUtc = DateTime.UtcNow,
             UpdatedUtc = DateTime.UtcNow
         };
@@ -227,6 +228,8 @@ public sealed class CustomerMergeTests(MongoDbFixture fixture) : IClassFixture<M
         }
         var snapshot = (await store.ReadAsync(original.Id, default))!;
         Assert.Equal("Original", snapshot.Profile.FirstName);
+        var directory = await store.SearchAsync("shared@example.test", [], 1, default);
+        Assert.Equal("Quezon City", Assert.Single(directory.Items).Contact.ContactAddress);
         Assert.Equal(2, snapshot.ReservationIds.Length);
         Assert.Contains(snapshot.Profile.Variants, variant => variant.Phone == alternate.Phone && variant.Birthdate == alternate.Birthdate);
         Assert.Single((await store.SearchAsync("", [], 1, default)).Items);

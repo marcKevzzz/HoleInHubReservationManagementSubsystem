@@ -1178,11 +1178,14 @@ details.booking-cancellation > form {
 
 .booking-confirmation .booking-receipt .booking-facts {
   align-items: start;
+  padding-block-start: 24px;
 }
 
   .booking-confirmation .booking-receipt .booking-facts > div {
     align-self: stretch;
   }
+
+.booking-confirmation .booking-receipt .booking-facts > .receipt-deadline { border-top: 0; }
 
   .booking-confirmation .booking-receipt .booking-facts dt {
     font-size: 11px;
@@ -1425,12 +1428,43 @@ details.booking-cancellation > form {
 .booking-confirmation .booking-status-heading { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem 1rem; }
 .booking-confirmation .booking-status-heading h1 { margin:0; font-size:clamp(2rem,4.5vw,3.35rem); }
 .booking-confirmation .booking-status-heading p:last-child { flex-basis:100%; margin:0; font-size:.875rem; color:var(--color-muted); }
-.booking-confirmation .booking-status-heading .receipt-state { margin:0; padding:.28rem .72rem; border-radius:2rem; font:600 .875rem/1.5 var(--font-body); color:var(--color-muted); background:color-mix(in srgb,currentColor 10%,white); }
-.booking-confirmation .booking-status-heading .receipt-state[data-state="Pending"] { color:#795110; }
-.booking-confirmation .booking-status-heading .receipt-state:is([data-state="Confirmed"],[data-state="Completed"]) { color:var(--color-green); }
-.booking-confirmation .booking-status-heading .receipt-state[data-state="Checked-In"] { color:#245575; }
-.booking-confirmation .booking-status-heading .receipt-state:is([data-state="Rejected"],[data-state="No-show"]) { color:var(--color-error); }
-.booking-confirmation .booking-receipt .booking-visit { grid-template-columns:auto minmax(0,1fr); gap:clamp(1.25rem,4vw,3rem); }
+.booking-confirmation .receipt-state { margin:0; justify-self:end; color:var(--color-green); font:400 clamp(1.125rem,2.5vw,1.5rem)/1.3 var(--font-display); letter-spacing:.03em; text-align:end; text-transform:uppercase; overflow-wrap:anywhere }
+.booking-confirmation .receipt-state:is([data-state="Pending"],[data-state="Expired"]) { color:var(--color-chart-pending,#795110) }
+.booking-confirmation .receipt-state:is([data-state="Checked-In"],[data-state="Completed"]) { color:var(--color-chart-arrived,#245575) }
+.booking-confirmation .receipt-state:is([data-state="Rejected"],[data-state="Cancelled"],[data-state="No-show"]) { color:var(--color-error) }
+.booking-confirmation .booking-receipt { --ticket-inset:clamp(20px,4vw,40px); padding:0 var(--ticket-inset) var(--ticket-inset) }
+.booking-confirmation .booking-receipt .booking-visit {
+  position:relative;
+  grid-template-columns:clamp(72px,15vw,116px) minmax(0,1fr) minmax(0,auto);
+  align-items:center;
+  gap:clamp(12px,3vw,24px);
+  margin-inline:calc(-1 * var(--ticket-inset));
+  padding:0 var(--ticket-inset) 0 0;
+  min-height:clamp(104px,16vw,144px);
+  border-bottom:2px dashed var(--color-control-line);
+}
+.booking-confirmation .booking-visit::before,.booking-confirmation .booking-visit::after {
+  content:"";
+  position:absolute;
+  bottom:-8px;
+  width:14px;
+  height:14px;
+  border-radius:50%;
+  border:1px solid var(--color-line);
+  background:var(--color-paper);
+}
+.booking-confirmation .booking-visit::before { inset-inline-start:-8px; clip-path:inset(0 0 0 50%) }
+.booking-confirmation .booking-visit::after { inset-inline-end:-8px; clip-path:inset(0 50% 0 0) }
+.booking-confirmation .booking-receipt .account-date { display:grid; place-items:center; align-self:stretch; padding:12px 6px; background:var(--color-green); color:var(--color-paper); text-align:center }
+.booking-confirmation .booking-receipt .booking-visit > div:nth-child(2) { padding-block:16px; text-align:start }
+.booking-confirmation .booking-receipt .booking-visit h2 { margin-inline:0; text-align:start; color:var(--color-green) }
+.booking-confirmation :is(.receipt-time,.booking-facts dt) { display:flex; align-items:center; gap:8px }
+.booking-confirmation :is(.receipt-time,.booking-facts dt) .staff-icon { width:16px; height:16px; flex:none; color:var(--color-green) }
+@media(max-width:480px) {
+  .booking-confirmation .booking-receipt .booking-visit { grid-template-columns:72px minmax(0,1fr); column-gap:12px; row-gap:0 }
+  .booking-confirmation .booking-receipt .account-date { grid-row:span 2 }
+  .booking-confirmation .receipt-state { grid-column:2; padding-bottom:12px }
+}
 .booking-confirmation .booking-receipt .booking-visit h2 { font-weight:500; }
 .booking-confirmation .booking-receipt .booking-facts dt { font-size:.8125rem; letter-spacing:normal; text-transform:none; color:var(--color-muted); }
 .booking-confirmation .booking-receipt .booking-facts dd { font-size:1rem; font-weight:500; overflow-wrap:anywhere; }

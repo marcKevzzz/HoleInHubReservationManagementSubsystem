@@ -2,6 +2,7 @@
 @using HoleInHub.Business.Reservations
 @model ReservationDto
 @inject TimeProvider Clock
+@inject ReservationService Reservations
 @{
     ViewData["Title"] = "Reservation details";
     var now = Clock.GetUtcNow().UtcDateTime;
@@ -164,7 +165,7 @@
                     @if (proposal.Status == "Pending") { <p>@T("Your original booking stays reserved until staff approves.")</p> }
                 </section>
             }
-            @if (ReservationService.CanRequestScheduleChange(Model, DateTime.UtcNow))
+            @if (ReservationService.CanRequestScheduleChange(Model, now) && !await Reservations.IsJuniorProgramAsync(Model, Context.RequestAborted))
             {
                 <a class="button button-secondary booking-detail-action" asp-controller="Reservations" asp-action="Change" asp-route-id="@Model.Id" asp-route-token="@ViewData["AccessToken"]"
                    asp-route-guest="@(ViewData["GuestAccess"] is true ? "true" : null)">

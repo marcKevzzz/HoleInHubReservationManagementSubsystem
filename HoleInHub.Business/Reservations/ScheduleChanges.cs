@@ -66,6 +66,10 @@ public sealed partial class ReservationService
         if (!confirmed) { throw new ReservationValidationException("Confirm the customer's agreement to VIP pricing before upgrading."); }
     }
 
+    public async Task<bool> IsJuniorProgramAsync(ReservationDto booking, CancellationToken ct) =>
+        booking.Service == "KpgaGroup" && serviceCatalog is not null &&
+        (await serviceCatalog.GetBookingServiceAsync(booking.ServiceEntryId ?? booking.Service, ct))?.JuniorOnly == true;
+
     public static bool CanRequestScheduleChange(ReservationDto booking, DateTime now) =>
         booking.StartUtc >= now.AddHours(1) && (booking.ClassSessionId is null ? CanMoveStaffBooking(booking, now)
             : booking.Status == "Confirmed" && !booking.CancellationRequested && booking.ScheduleChange?.Status != "Pending");
@@ -104,12 +108,14 @@ public sealed partial class ReservationService
             return;
         }
         var booking = Map(saved);
+        if (await IsJuniorProgramAsync(booking, ct))
+        { throw new ReservationValidationException("Junior Golf Program registrations follow their published schedule."); }
         var (start, end) = booking.ClassSessionId is not null
             ? ReservationRules.Interval(command.Date, command.StartTime, command.DurationMinutes)
             : await PreviewBookingIntervalAsync(command.Date, command.StartTime, command.DurationMinutes, booking.Service, ct, booking.ServiceEntryId, existingBooking: true);
         if (start == booking.StartUtc && end == booking.EndUtc)
         {
-            throw new ReservationValidationException("Choose a different start time or duration.");
+            throw new ReservationValidationException("Choose a different start time or duration.", nameof(command.StartTime));
         }
         var now = (clock ?? TimeProvider.System).GetUtcNow();
         await LoadOperationalPolicyAsync(ct);
@@ -121,7 +127,7 @@ public sealed partial class ReservationService
             PayloadHash = hash,
             StartUtc = start,
             EndUtc = end,
-            Reason = command.Reason.Trim(),
+            Reason = string.IsNullOrWhiteSpace(command.Reason) ? "No reason provided." : command.Reason.Trim(),
             RequestedUtc = now.UtcDateTime
         };
         try

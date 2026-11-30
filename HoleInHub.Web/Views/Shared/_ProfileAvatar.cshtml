@@ -1,0 +1,11 @@
+@model (string Name, string? PhotoUrl)
+@if (Model.PhotoUrl is { } photo)
+{
+    <a class="person-avatar profile-avatar-link" href="@photo" data-photo-preview aria-label="@($"Enlarge profile photo for {Model.Name}")">
+        <img src="@photo" alt="" />
+    </a>
+}
+else
+{
+    <partial name="_PersonAvatar" model="Model" />
+}
