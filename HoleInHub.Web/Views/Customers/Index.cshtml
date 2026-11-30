@@ -45,7 +45,7 @@
     {
         <div class="customer-directory @(mergeReady ? "customer-directory-merge-enabled" : "")" role="table" aria-label="Reservation contacts">
             <div class="customer-directory-row customer-directory-head" role="row">
-                <span role="columnheader">Customer</span><span role="columnheader">Customer ID</span><span role="columnheader">Contact</span><span role="columnheader">Reservation ID</span><span role="columnheader">Action</span>
+                <span role="columnheader">Customer</span><span role="columnheader">Customer ID</span><span role="columnheader">Contact</span><span role="columnheader">Birthdate and address</span><span role="columnheader">Action</span>
             </div>
             @foreach (var customer in Model.Items)
             {
@@ -64,7 +64,7 @@
                     <div role="cell"><span>@(string.IsNullOrWhiteSpace(customer.Phone) ? "Phone not recorded" : CustomerLabels.Phone(customer.Phone))</span>
                         <small>@(string.IsNullOrWhiteSpace(customer.Email) ? "Email not recorded" : customer.Email)</small>
                     </div>
-                    <div role="cell"><span>@customer.Reference</span><small>Recorded @StaffReviewQueue.Local(customer.CreatedUtc).ToString("d MMM yyyy")</small></div>
+                    <div role="cell"><span>@(customer.Birthdate?.ToString("d MMM yyyy") ?? "Birthdate not recorded")</span><small>@(customer.Address ?? "Address not recorded")</small></div>
                     <div role="cell" class="review-row-actions"><a class="customer-profile-link" asp-action="Details" asp-route-id="@customer.BookingId"
                         aria-label="@($"View {CustomerLabels.Name(customer.FirstName, customer.LastName)}")" title="View customer"><partial name="_StaffIcon" model='"arrow-right"' /></a></div>
                 </div>

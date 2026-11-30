@@ -1,4 +1,4 @@
-@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
+@using HoleInHub.Business.Services
 @model IReadOnlyList<HoleInHub.Business.Reservations.ResourceDirectoryEntry>
 @{
     ViewData["Title"] = "Resources";
@@ -20,8 +20,8 @@
                 <tbody>
                 @foreach (var bay in Model)
                 {
-                    var videoCover = Configuration[$"BookingMedia:BayCovers:{bay.Id}"];
-                    var cover = bay.Images.FirstOrDefault() ?? (videoCover is not null && videoCover.StartsWith("/media/") && !videoCover.Contains("..") && !videoCover.Contains('\\') ? videoCover : null);
+                    var hasCover = bay.BookingCoverClip is not null || bay.Images.Any(path => !BookingGallery.IsVideo(path));
+                    var cover = hasCover ? BookingGallery.Cover(bay.Images, bay.BookingCoverClip) : null;
                     <tr data-resource-name="@bay.Name">
                         <th scope="row"><span class="resource-identity">@if (cover is not null) { <img class="resource-cover" src="@cover" alt="" loading="lazy" width="80" height="60" /> } else { <span class="resource-symbol" aria-hidden="true"><partial name="_StaffIcon" model='@(bay.Service == "VIP" ? "vip-bay" : "regular-bay")' /></span> }<span><a asp-action="BayDetails" asp-route-id="@bay.Id">@bay.Name</a><small>Resource ID @bay.Id</small></span></span></th>
                         <td>@bay.Service</td>

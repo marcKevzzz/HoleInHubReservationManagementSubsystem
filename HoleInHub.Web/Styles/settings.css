@@ -124,4 +124,5 @@
 .settings-field.profile-url > img {grid-column:1;grid-row:2;place-self:center;display:block;width:20px;height:20px;object-fit:contain}
 .profile-url > :is(label,input,span) {grid-column:2}
 .profile-link-icon {display:inline-block;vertical-align:middle}
-.venue-footer .profile-link-icon {filter:brightness(0) invert(1)}
+.venue-footer nav a:has(.profile-link-icon) {display:flex;align-items:center;gap:.5rem}
+.venue-footer .profile-link-icon {width:18px;height:18px;flex:none;object-fit:contain;filter:brightness(0) invert(1)}

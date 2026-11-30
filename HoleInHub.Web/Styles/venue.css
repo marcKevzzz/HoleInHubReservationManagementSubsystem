@@ -113,6 +113,16 @@
     transition: background-color .25s, color .25s, border-color .25s, transform .25s, box-shadow .25s
 }
 
+.venue-social-link img {
+    width: 22px;
+    height: 22px;
+    object-fit: contain;
+}
+
+.venue-social-link img[src$="/grab.svg"] {
+    width: 34px;
+}
+
 .venue-social-link svg {
     width: 22px;
     height: 22px;

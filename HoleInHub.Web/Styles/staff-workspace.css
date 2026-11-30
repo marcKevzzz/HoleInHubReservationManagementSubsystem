@@ -277,11 +277,21 @@ a.staff-timeline-bar{cursor:pointer}a.staff-timeline-bar:hover{filter:brightness
 .staff-status[data-status="Completed"]{border-style:dashed;background:var(--color-paper);color:var(--color-muted)}
 .staff-timeline-bar[data-status="Completed"]{background:var(--color-staff-canvas);color:var(--color-muted)}
 
-.schedule-change-page{max-width:760px}
-.schedule-change-page .staff-create-form :is(input,textarea){border:1px solid var(--color-control-line);background:var(--color-paper);color:var(--color-ink);padding:10px;min-height:44px;font:inherit;width:100%}
-.schedule-change-page .staff-create-form label{display:block;margin-bottom:6px;font-size:.85rem}
+.page-content.schedule-change-page{max-width:calc(1080px + 2 * var(--gutter))}
+.schedule-change-page > .account-hub{margin-bottom:32px}
+.schedule-change-page .staff-create-form > .button{justify-self:end}
+.schedule-change-page .field-validation-valid{display:none}
+.change-selection-errors{grid-column:1/-1}
+.change-selection-errors:not(:has(.field-validation-error,[data-change-error]:not([hidden]))){display:none}
+.schedule-change-page .staff-create-form input{border:1px solid var(--color-control-line);background:var(--color-paper);color:var(--color-ink);padding:10px;min-height:44px;font:inherit;width:100%}
+.schedule-change-page .booking-native-fields label{display:block;margin-bottom:6px;font-size:.85rem}
+.schedule-change-page .change-reason{margin-top:28px}
+.schedule-change-page .change-reason textarea{display:block;padding-inline:0;font-size:1rem}
+.schedule-change-page .change-reason label{font-size:1rem}
+.schedule-change-page .change-reason:focus-within label,.schedule-change-page .change-reason textarea:not(:placeholder-shown) + label{font-size:.875rem}
+.schedule-change-page .change-policy{max-width:68ch;margin:0;color:var(--color-muted)}
 .schedule-change-page .staff-create-form :is(p,.validation-summary-errors){font-size:.88rem;line-height:1.55}
-.schedule-change-page h2{font:400 1.6rem/1.2 var(--display);margin-bottom:10px}
+.schedule-change-page .logout-confirmation h2{font:400 1.6rem/1.2 var(--display);margin-bottom:10px}
 .schedule-change-page .validation-summary-valid{display:none}
 .staff-create-form .change-bay-option{display:flex;align-items:center;gap:8px;min-height:44px;font-size:.86rem}
 .staff-create-form .change-bay-option input{width:18px;min-height:18px;height:18px;accent-color:var(--color-green)}
@@ -494,7 +504,9 @@ a.staff-timeline-bar{cursor:pointer}a.staff-timeline-bar:hover{filter:brightness
 .review-header-action[open] > form{position:absolute;right:0;z-index:8;width:min(340px,calc(100vw - 32px));border:1px solid var(--color-line)}
 .review-header-actions .review-action summary{min-width:140px}
 .review-detail .review-reference{gap:16px}
-.review-detail .review-reference .staff-status{border:0;border-radius:999px;padding:5px 12px}
+.review-detail .review-booking-status{font:400 20px/1.5 var(--font-display);letter-spacing:.5px;text-transform:uppercase;color:var(--color-green)}
+.review-guest-name{display:flex;align-items:center;gap:10px}
+.review-guest-name .person-avatar{flex:none}
 .review-booking-summary{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr) minmax(120px,.65fr);gap:24px;padding:22px 0;border-block:1px solid var(--color-line);margin-bottom:22px}
 .review-time-left .staff-deadline{background:none;border:0;padding:0}
 .review-time-left [data-countdown]{font-size:1.8rem;line-height:1.2}

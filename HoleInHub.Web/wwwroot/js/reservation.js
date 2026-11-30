@@ -48,7 +48,98 @@ if (typeof document !== 'undefined') (() => {
   const change = document.querySelector('[data-change-schedule]');
   if (change) {
     const calendar = document.querySelector('#booking-calendar');
-    const date = change.elements.Date;
+    const { Date: date, StartTime: time, DurationMinutes: duration } = change.elements;
+    const enhanced = change.querySelector('#enhanced-time');
+    const range = enhanced.querySelector('#selected-time-range');
+    const tabs = enhanced.querySelector('#time-period-tabs');
+    const slots = enhanced.querySelector('#time-slots');
+    const error = change.querySelector('[data-change-error]');
+    const dialog = document.querySelector('[data-change-confirm]');
+    const service = change.dataset.service;
+    const minuteValue = value => value ? Number(value.slice(0, 2)) * 60 + Number(value.slice(3, 5)) : NaN;
+    const timeValue = minute => String(Math.floor(minute / 60)).padStart(2, '0') + ':' + String(minute % 60).padStart(2, '0');
+    const clockLabel = new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' });
+    const timeLabel = minute => clockLabel.format(new Date(minute * 60000));
+    let period = ReservationCalendar.period(minuteValue(time.value) || 600);
+    let anchor = null, dragged = false, confirmed = false;
+    const fits = (start, length) => length <= 840 && ReservationCalendar.startFits(service, date.value, start, length, Date.now());
+    function select(start, length, focus = start) {
+      if (!fits(start, length)) return;
+      time.value = timeValue(start);
+      duration.value = length;
+      error.hidden = true;
+      renderTimes(focus);
+    }
+    function renderTimes(focus) {
+      const start = minuteValue(time.value), length = Number(duration.value);
+      const label = document.createElement('strong');
+      label.textContent = length >= 60 ? length / 60 + ' ' + t(length === 60 ? 'hour' : 'hours') : length + ' ' + t('minutes');
+      range.replaceChildren(...(Number.isFinite(start) ? [label, timeLabel(start) + '–' + timeLabel(start + length)] : [t('Choose your start time')]));
+      tabs.replaceChildren();
+      slots.replaceChildren();
+      ['Morning', 'Afternoon', 'Evening'].forEach((name, index) => {
+        const tab = document.createElement('button');
+        tab.type = 'button';
+        tab.id = 'change-time-tab-' + index;
+        tab.textContent = t(name);
+        tab.setAttribute('role', 'tab');
+        tab.setAttribute('aria-controls', slots.id);
+        tab.setAttribute('aria-selected', String(index === period));
+        tab.tabIndex = index === period ? 0 : -1;
+        const activate = next => { period = next; renderTimes(); tabs.children[next].focus(); };
+        tab.onclick = () => activate(index);
+        tab.onkeydown = event => {
+          const next = { ArrowLeft: (index + 2) % 3, ArrowRight: (index + 1) % 3, Home: 0, End: 2 }[event.key];
+          if (next !== undefined) { event.preventDefault(); activate(next); }
+        };
+        tabs.append(tab);
+      });
+      slots.setAttribute('aria-labelledby', 'change-time-tab-' + period);
+      const opens = new Date(date.value + 'T00:00:00Z').getUTCDay() === 1 ? 660 : 600;
+      const fixed = service === 'WholeShop' ? ReservationCalendar.fixedSessions(service, date.value) : [];
+      const options = fixed.length ? fixed : Array.from({ length: (1440 - opens) / 30 }, (_, index) => ({ start: opens + index * 30, duration: 30 }));
+      for (const option of options) {
+        const minute = option.start;
+        if (ReservationCalendar.period(minute) !== period || !fits(minute, option.duration)) continue;
+        const slot = document.createElement('button');
+        const selected = minute >= start && minute < start + length;
+        slot.type = 'button';
+        slot.className = 'time-slot' + (selected ? ' selected' : '');
+        slot.textContent = option.label ? t(option.label) : timeLabel(minute);
+        slot.dataset.minute = minute;
+        slot.setAttribute('aria-pressed', String(selected));
+        slot.onclick = event => {
+          if (dragged && event.detail) { dragged = false; return; }
+          if (fixed.length) { select(minute, option.duration); return; }
+          const next = ReservationCalendar.extend(start, Number.isFinite(start) ? length : 0, minute);
+          if (next.duration) select(next.start, fits(next.start, next.duration) ? next.duration : 30, minute);
+          else { time.value = ''; renderTimes(minute); }
+        };
+        if (!fixed.length) {
+          slot.onpointerdown = event => { if (event.button === 0 && event.pointerType === 'mouse') { anchor = minute; dragged = false; } };
+          slot.onpointerenter = event => {
+            if (anchor === null || !(event.buttons & 1) || minute === anchor) return;
+            dragged = true;
+            const next = ReservationCalendar.sessionRange(anchor, minute);
+            select(next.start, next.duration, null);
+          };
+          slot.onkeydown = event => {
+            const offset = { ArrowLeft: -30, ArrowRight: 30, ArrowUp: -90, ArrowDown: 90 }[event.key];
+            if (!event.shiftKey || offset === undefined || !Number.isFinite(start)) return;
+            event.preventDefault();
+            const edge = start + length - 30 + offset;
+            if (edge < opens) return;
+            const next = ReservationCalendar.sessionRange(start, edge);
+            select(next.start, next.duration, edge);
+          };
+        }
+        slots.append(slot);
+      }
+      if (!slots.children.length) slots.textContent = t('No times in this period. Choose another date or time of day.');
+      if (focus != null) slots.querySelector('[data-minute="' + focus + '"]')?.focus();
+    }
+    window.addEventListener('pointerup', () => { anchor = null; });
+    window.addEventListener('pointercancel', () => { anchor = null; dragged = false; });
     const today = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
     const title = calendar.querySelector('#calendar-month');
     const days = calendar.querySelector('#calendar-days');
@@ -76,8 +167,13 @@ if (typeof document !== 'undefined') (() => {
           cell.setAttribute('aria-label', new Intl.DateTimeFormat(locale, { dateStyle: 'full', timeZone: 'UTC' })
             .format(new Date(day + 'T00:00:00Z')));
           cell.addEventListener('click', () => {
-            date.value = day;
+            if (date.value !== day) {
+              date.value = day;
+              time.value = '';
+              error.hidden = true;
+            }
             render();
+            renderTimes();
             days.querySelector('.selected')?.focus();
           });
         }
@@ -89,8 +185,36 @@ if (typeof document !== 'undefined') (() => {
     next.addEventListener('click', () => { month = ReservationCalendar.shiftMonth(month, 1); render(); });
     date.addEventListener('change', () => { month = (date.value || today).slice(0, 7); render(); });
     date.min = today;
+    change.addEventListener('submit', event => {
+      if (confirmed) return;
+      event.preventDefault();
+      const original = change.dataset;
+      const unchanged = date.value === original.originalDate && time.value.slice(0, 5) === original.originalTime && Number(duration.value) === Number(original.originalDuration);
+      const message = !fits(minuteValue(time.value), Number(duration.value)) ? t('Choose a date and time that allows staff review.')
+        : unchanged ? t('Choose a different date, time or duration.') : '';
+      if (message) {
+        error.textContent = message;
+        error.hidden = false;
+        error.focus();
+        return;
+      }
+      dialog.querySelector('[data-change-confirm-time]').textContent = new Intl.DateTimeFormat(locale, { dateStyle: 'full', timeZone: 'UTC' })
+        .format(new Date(date.value + 'T00:00:00Z')) + ' · ' + range.textContent;
+      dialog.returnValue = '';
+      dialog.showModal();
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) window.HoleInHubMotion?.enter(dialog, { y: 12, opacity: .5, duration: .4 });
+    });
+    dialog.addEventListener('close', () => {
+      if (dialog.returnValue !== 'submit') return;
+      confirmed = true;
+      change.requestSubmit();
+    });
+    change.noValidate = true;
+    change.querySelector('[data-change-native]').hidden = true;
     render();
+    renderTimes();
     calendar.hidden = false;
+    enhanced.hidden = false;
     return;
   }
   const form = document.querySelector('#reservation-form'); if (!form) return;

@@ -177,24 +177,27 @@ public sealed partial class ServiceCatalog
 
         throw new ArgumentException("Choose JPEG, PNG or WebP images.");
     }
-    internal static (ServiceImageRecord[] Images, string[] Paths) PrepareGallery(string ownerId, string[] retained, string[] order, IReadOnlyList<byte[]> uploads)
+    internal static (ServiceImageRecord[] Images, string[] Paths) PrepareGallery(string ownerId, string[] retained, string[] order, IReadOnlyList<byte[]> uploads, bool allowVideo = false)
     {
         var images = uploads.Select(bytes =>
         {
+            var contentType = allowVideo && bytes.Length >= 16 && bytes.AsSpan(4, 4).SequenceEqual("ftyp"u8)
+                ? Mp4Type(bytes) : ImageType(bytes);
             var hash = SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(ownerId).Concat(bytes).ToArray());
             return new ServiceImageRecord
             {
                 Id = Convert.ToHexString(hash)[..32].ToLowerInvariant(),
-                ContentType = ImageType(bytes),
+                ContentType = contentType,
                 Content = bytes
             };
         }).ToArray();
-        var paths = retained.Concat(images.Select(image => "/media/services/" + image.Id)).Distinct().ToArray();
+        var uploadPaths = images.Select(image => "/media/services/" + image.Id + (image.ContentType == "video/mp4" ? ".mp4" : "")).ToArray();
+        var paths = retained.Concat(uploadPaths).Distinct().ToArray();
         if (order.Length > 0)
         {
             var ordered = order.Select(key => key.StartsWith("upload:", StringComparison.Ordinal)
                 && int.TryParse(key[7..], out var index) && index >= 0 && index < images.Length
-                    ? "/media/services/" + images[index].Id : key).ToArray();
+                    ? uploadPaths[index] : key).ToArray();
             if (ordered.Length != paths.Length || ordered.Distinct().Count() != paths.Length || ordered.Any(path => !paths.Contains(path)))
             {
                 throw new ArgumentException("Reload the image order and try again.");
@@ -202,6 +205,14 @@ public sealed partial class ServiceCatalog
             paths = ordered;
         }
         return (images, paths);
+    }
+
+    private static string Mp4Type(byte[] bytes)
+    {
+        var headerSize = System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(bytes);
+        if (bytes.Length > 12 * 1024 * 1024 || headerSize < 16 || headerSize > bytes.Length)
+        { throw new ArgumentException("Use an MP4 video up to 12 MB."); }
+        return "video/mp4";
     }
 
     public async Task SaveAsync(ServiceEdit edit, IReadOnlyList<byte[]> uploads, string actor, CancellationToken ct)
@@ -216,15 +227,17 @@ public sealed partial class ServiceCatalog
         var existing = prior is null ? [] : ImagePaths(prior);
         if (edit.Images.Any(path => !existing.Contains(path)))
         {
-            throw new ArgumentException("Reload the existing service images.");
+            throw new ArgumentException("Reload the existing service media.");
         }
 
         if (edit.Images.Length + uploads.Count is < 1 or > 8 || uploads.Sum(bytes => (long)bytes.Length) > 20 * 1024 * 1024)
         {
-            throw new ArgumentException("Keep at least one image and at most eight. Upload up to 20 MB in one save.");
+            throw new ArgumentException("Keep at least one photo and up to eight media files. Upload up to 20 MB per save.");
         }
 
-        var (images, paths) = PrepareGallery(edit.Id, edit.Images, edit.ImageOrder, uploads);
+        var (images, paths) = PrepareGallery(edit.Id, edit.Images, edit.ImageOrder, uploads, allowVideo: true);
+        var cover = paths.FirstOrDefault(path => !BookingGallery.IsVideo(path))
+            ?? throw new ArgumentException("Keep at least one photo for the service cover.");
         if (edit.BookingClips is { } clips) { BookingGallery.Validate(clips, edit.BookingCoverClip); }
         var commandHash = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { edit = edit with { ImpactAcknowledgement = null }, paths, actor })));
         var record = new ServiceCatalogRecord
@@ -250,7 +263,7 @@ public sealed partial class ServiceCatalog
             Order = edit.Order,
             Active = edit.Active,
             Images = paths,
-            ImagePath = paths[0],
+            ImagePath = cover,
             BookingClips = edit.BookingClips ?? prior?.BookingClips,
             BookingCoverClip = edit.BookingClips is null ? prior?.BookingCoverClip
                 : string.IsNullOrEmpty(edit.BookingCoverClip) ? null : edit.BookingCoverClip,

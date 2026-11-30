@@ -37,6 +37,17 @@ public sealed class ServiceManagementTests
         Assert.Throws<ArgumentException>(() => ServiceCatalog.ValidateOrder([new("VIP", -1)]));
     }
     [Fact]
+    public void GalleryUploadsStoreMp4AlongsidePhotosInBookingOrder()
+    {
+        var video = "/media/services/0123456789abcdef0123456789abcdef.mp4";
+        var photo = "/media/facebook/venue-overview.webp";
+        string[] paths = [video, photo];
+        Assert.Equal("video", BookingGallery.Items(paths, [])[0].Type);
+        Assert.Equal(video, BookingGallery.Items(paths, [])[0].Src);
+        Assert.Equal(photo, BookingGallery.Cover(paths, null));
+    }
+
+    [Fact]
     public void CustomerImagesAndTextAreValidatedBeforePersistence()
     {
         Assert.Throws<ArgumentException>(() => ServiceCatalog.Validate(Edit with { BookingService = "Unknown" }));

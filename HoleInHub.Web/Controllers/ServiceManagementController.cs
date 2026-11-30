@@ -189,14 +189,15 @@ public sealed class ServiceMediaController(ServiceCatalog catalog) : Controller
     [HttpGet("/media/services/{id}")]
     public async Task<IActionResult> Image(string id, CancellationToken ct)
     {
-        var image = await catalog.ImageAsync(id, ct);
-        if (image is null)
+        var video = id.EndsWith(".mp4", StringComparison.Ordinal);
+        var image = await catalog.ImageAsync(video ? id[..^4] : id, ct);
+        if (image is null || video != (image.ContentType == "video/mp4"))
         {
             return NotFound();
         }
 
         Response.Headers["X-Content-Type-Options"] = "nosniff";
         Response.Headers.CacheControl = "public,max-age=31536000,immutable";
-        return File(image.Content, image.ContentType);
+        return File(image.Content, image.ContentType, enableRangeProcessing: video);
     }
 }

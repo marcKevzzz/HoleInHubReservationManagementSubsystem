@@ -1,4 +1,4 @@
-.page-content.account-hub{max-width:calc(1012px + 2 * var(--gutter));margin-inline:auto;padding-top:116px;padding-bottom:80px}
+.page-content.account-hub{max-width:calc(1080px + 2 * var(--gutter));margin-inline:auto;padding-top:116px;padding-bottom:80px}
 .account-navigation{display:flex;gap:32px;border-bottom:1px solid var(--color-line);margin-bottom:30px;overflow-x:auto}
 .account-navigation a{white-space:nowrap;padding:18px 0;border-bottom:2px solid transparent;color:var(--color-muted)}
 .account-navigation a[aria-current=page]{color:var(--color-green);border-color:var(--color-green)}
@@ -83,7 +83,7 @@
 .account-profile-form .profile-phone-field:focus-within { border-bottom-color:var(--color-green);border-bottom-width:1px }
 .account-profile-form .profile-phone-field:has(input[aria-invalid=true]) { border-bottom-color:var(--color-error) }
 .account-profile-form .profile-phone-field>.auth-input-wrap { flex:1;min-width:0 }
-.account-profile-form .profile-phone-field>.auth-input-wrap::after { display:none }
+.account-profile-form .profile-phone-field::after,.account-profile-form .profile-phone-field>.auth-input-wrap::after { display:none }
 .account-profile-form .profile-phone-field .auth-input-wrap>input { border:0;padding-left:12px }
 .account-profile-form .profile-phone-field .auth-input-wrap label { left:12px }
 .account-profile-form .profile-phone-field .app-select-trigger { padding-bottom:8px }
@@ -142,6 +142,7 @@
 .account-navigation > a { white-space: normal; min-width: 0 }
 .account-navigation[data-hover-indicator]{position:sticky}
 @media(width > 700px){.account-navigation{--account-tab-bleed:min(20px,var(--gutter));width:calc(100% + 2 * var(--account-tab-bleed));margin-inline:calc(-1 * var(--account-tab-bleed))}}
+@media(min-width:1200px){.account-navigation{--account-tab-bleed:clamp(36px,calc((100vw - 1080px) / 2 - 24px),64px)}}
 @media(max-width:700px){.page-content.account-hub{padding-top:100px}.account-navigation{width:calc(100% + 2 * var(--gutter));margin-inline:calc(-1 * var(--gutter))}}
 @media(max-width:700px){.account-navigation > a{padding-inline:4px;font-size:11px;line-height:1.4;overflow-wrap:anywhere}}
 .account-navigation .account-tab-label{display:inline-flex;align-items:center;gap:8px}

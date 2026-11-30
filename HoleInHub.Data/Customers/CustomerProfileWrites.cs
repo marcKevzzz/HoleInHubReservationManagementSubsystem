@@ -79,7 +79,7 @@ public sealed partial class CustomerProfilePersistence
             var contacts = target.Variants.Concat(moved.Select(Contact));
             if (selected.Length == all.Count)
             {
-                contacts = contacts.Concat(source.Variants.Where(v => v.Birthdate.HasValue));
+                contacts = contacts.Concat(source.Variants.Where(v => v.Birthdate.HasValue || v.Address is not null));
             }
             target.Variants = Variants(contacts);
             target.Sources = target.Sources.Concat(source.Sources).Distinct().ToArray();
@@ -95,7 +95,7 @@ public sealed partial class CustomerProfilePersistence
                 {
                     source.FirstName = remaining[0].FirstName; source.LastName = remaining[0].LastName;
                     source.Email = remaining[0].Email; source.Phone = remaining[0].Phone;
-                    source.Variants = Variants(remaining.Select(Contact).Concat(source.Variants.Where(v => v.Birthdate.HasValue)));
+                    source.Variants = Variants(remaining.Select(Contact).Concat(source.Variants.Where(v => v.Birthdate.HasValue || v.Address is not null)));
                     SetSearchNames(source);
                 }
             }

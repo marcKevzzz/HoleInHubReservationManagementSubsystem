@@ -21,7 +21,7 @@ public sealed partial class ReservationPersistence
     {
         { "_id", 1 }, { "FirstName", 1 }, { "LastName", 1 }, { "Phone", 1 }, { "Email", 1 },
         { "Reference", 1 }, { "Status", 1 }, { "Service", 1 }, { "StartUtc", 1 }, { "EndUtc", 1 },
-        { "CreatedUtc", 1 }, { "ResourceIds", 1 }, { "ResourceNames", 1 }, { "Attendees", 1 }
+        { "CreatedUtc", 1 }, { "ResourceIds", 1 }, { "ResourceNames", 1 }, { "Attendees", 1 }, { "ContactBirthdate", 1 }, { "ContactAddress", 1 }
     };
 
     private static BsonDocument CustomerIdentity()
@@ -121,7 +121,7 @@ public sealed partial class ReservationPersistence
         if (summary is null) { return null; }
         var latest = await Reservations.Find(filter, new FindOptions { MaxTime = CustomerQueryTimeout })
             .SortByDescending(x => x.CreatedUtc).ThenByDescending(x => x.Id)
-            .Project<ReservationRecord>(ContactProjectionWithIdentity().Add("ContactBirthdate", 1)).FirstOrDefaultAsync(ct);
+            .Project<ReservationRecord>(ContactProjectionWithIdentity()).FirstOrDefaultAsync(ct);
         if (latest is null) { return null; }
         var bookingFilter = upcomingOnly ? (FilterDefinition<ReservationRecord>)filter & new BsonDocument("$expr", upcoming) : (FilterDefinition<ReservationRecord>)filter;
         var bookings = await Reservations.Find(bookingFilter, new FindOptions { MaxTime = CustomerQueryTimeout })

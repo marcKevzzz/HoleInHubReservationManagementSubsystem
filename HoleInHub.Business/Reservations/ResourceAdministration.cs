@@ -11,6 +11,7 @@ public sealed record ResourceDirectoryEntry(string Id, string Name, string Servi
     int MaxPlayers, int MaxTotalGuests, int? MaxNonPlayers, long Revision)
 {
     public bool HasSavedPresentation { get; init; }
+    public bool HasSavedBookingMedia { get; init; }
     public string[] BookingClips { get; init; } = [];
     public string? BookingCoverClip { get; init; }
     public string Location { get; init; } = "";
@@ -37,7 +38,7 @@ public sealed partial class ReservationService
             var bay = MapResource(x);
             return new ResourceDirectoryEntry(x.Id, x.Name, x.Service, x.Active, bay.MaxPlayers, bay.MaxTotalGuests, bay.MaxNonPlayers, x.Revision)
             { HasSavedPresentation = bay.HasSavedPresentation, Location = bay.Location, Description = bay.Description, Images = bay.Images,
-                BookingClips = bay.BookingClips, BookingCoverClip = bay.BookingCoverClip };
+                HasSavedBookingMedia = bay.HasSavedBookingMedia, BookingClips = bay.BookingClips, BookingCoverClip = bay.BookingCoverClip };
         }).ToArray();
 
     public async Task AddBayAsync(string id, string name, string service, int? maxPlayers, int? maxTotalGuests,
@@ -90,9 +91,9 @@ public sealed partial class ReservationService
         if (bay.Location.Length > 100 || bay.Description.Length > 500)
         { throw new ReservationValidationException("Use up to 100 characters for the location and 500 for the description."); }
         if (edit.Images.Length + edit.Uploads.Count > 8 || edit.Uploads.Sum(bytes => (long)bytes.Length) > 20 * 1024 * 1024)
-        { throw new ReservationValidationException("Choose up to eight photos and upload up to 20 MB per save."); }
+        { throw new ReservationValidationException("Choose up to eight media files and upload up to 20 MB per save."); }
         if (edit.Images.Any(path => !existing.Contains(path)) || edit.Images.Distinct().Count() != edit.Images.Length)
-        { throw new ReservationValidationException("Reload the current bay photos and try again."); }
+        { throw new ReservationValidationException("Reload the current bay media and try again."); }
         try
         {
             if (edit.BookingClips is { } clips)
@@ -101,7 +102,7 @@ public sealed partial class ReservationService
                 bay.BookingClips = clips;
                 bay.BookingCoverClip = string.IsNullOrEmpty(edit.BookingCoverClip) ? null : edit.BookingCoverClip;
             }
-            var (images, paths) = ServiceCatalog.PrepareGallery("bay:" + bay.Id, edit.Images, edit.ImageOrder, edit.Uploads);
+            var (images, paths) = ServiceCatalog.PrepareGallery("bay:" + bay.Id, edit.Images, edit.ImageOrder, edit.Uploads, allowVideo: true);
             bay.Images = paths;
             return images;
         }
@@ -130,6 +131,7 @@ public sealed partial class ReservationService
     private static ResourceDto MapResource(ResourceRecord bay) => new(bay.Id, bay.Name, bay.Service)
     {
         HasSavedPresentation = bay.Images is not null,
+        HasSavedBookingMedia = bay.BookingClips is not null,
         Location = bay.Location ?? bay.Id switch
         {
             "bay-1" => "Front row · Left",

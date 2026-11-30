@@ -52,6 +52,7 @@ public sealed partial class ReservationService
         var options = new List<FamilyClassOption>();
         foreach (var package in await persistence.PackagesAsync(serviceEntryId ?? "KpgaGroup", ct))
         {
+            if (juniorOnly && package.ClassSessionIds.Length != 4) { continue; }
             var included = package.ClassSessionIds.Select(id => singles.FirstOrDefault(x => x.ClassSessionId == id)).ToArray();
             if (included.Any(x => x == null)) { continue; }
             var first = included[0]!;

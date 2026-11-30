@@ -3,7 +3,7 @@ using HoleInHub.Business.Accounts;
 namespace HoleInHub.Business.Reservations;
 
 public sealed record StaffCustomer(string BookingId, string FirstName, string LastName, string Email, string Phone,
-    string Kind, string Reference, DateTime CreatedUtc, string? CustomerId = null, string? AccountId = null);
+    string Kind, string Reference, DateTime CreatedUtc, string? CustomerId = null, string? AccountId = null, DateOnly? Birthdate = null, string? Address = null);
 public sealed record StaffCustomerDirectory(IReadOnlyList<StaffCustomer> Items, string Search, int Page, bool HasMore);
 public sealed record StaffCustomerProfile(StaffCustomer Customer, IReadOnlyList<ReservationDto> Bookings, long Total,
     long Upcoming, long Completed, long Cancelled, bool UpcomingOnly, int Page, bool HasMore, DateOnly? BookingContactBirthdate = null);
@@ -48,7 +48,7 @@ public sealed partial class ReservationService
     private static StaffCustomer Contact(HoleInHub.Data.Reservations.CustomerContactRecord row)
     {
         var record = row.Contact;
-        return new(record.Id, record.FirstName, record.LastName, record.Email, record.Phone, row.Kind, record.Reference, record.CreatedUtc, row.CustomerId, LinkedAccount(record));
+        return new(record.Id, record.FirstName, record.LastName, record.Email, record.Phone, row.Kind, record.Reference, record.CreatedUtc, row.CustomerId, LinkedAccount(record), record.ContactBirthdate, record.ContactAddress);
     }
 
     private static string? LinkedAccount(HoleInHub.Data.Reservations.ReservationRecord record)

@@ -33,6 +33,7 @@ public sealed class SubmitReservationRequest
 }
 public sealed record ResourceDto(string Id, string Name, string Service)
 {
+    public bool HasSavedBookingMedia { get; init; }
     public string[] BookingClips { get; init; } = [];
     public string? BookingCoverClip { get; init; }
     public bool HasSavedPresentation { get; init; }

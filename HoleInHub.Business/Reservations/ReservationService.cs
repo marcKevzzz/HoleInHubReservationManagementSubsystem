@@ -94,6 +94,8 @@ public sealed partial class ReservationService(ReservationPersistence persistenc
             ? (await persistence.PackagesAsync(request.ServiceEntryId ?? request.Service, ct)).SingleOrDefault(x => x.PackageId == request.ClassSessionId)
                 ?? throw new ReservationValidationException("This package has closed. Choose another schedule.")
             : null;
+        if (entry?.JuniorOnly == true && package?.ClassSessionIds.Length != 4)
+        { throw new ReservationValidationException("Choose a Junior Golf Program package with four classes.", nameof(request.ClassSessionId)); }
         ClassSessionRecord? session = null;
         if (package != null)
         {

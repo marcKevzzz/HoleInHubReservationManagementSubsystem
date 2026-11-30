@@ -30,8 +30,10 @@
                     @foreach (var item in new[] { "Confirmed", "Checked-In", "Completed", "No-show" }.Where(item => item != "Completed" || !Model.Context.RequirePosSettlement || booking.Status == "Completed")) { <option value="@item" selected="@(item == status)">@(item == "Checked-In" ? "Checked in" : item)</option> }
                 </select></div>
                 <div class="attendance-title"><span>Actual times · Manila</span><partial name="_StaffHelp" model='("correction-time-help", "About corrected times", "Checked in needs arrival only. Completed needs arrival and departure. Leave both times empty for Confirmed or No-show. Restoring a booking rechecks all original bays.")' /></div>
-                <div class="settings-field"><label for="correct-arrival">Arrival</label><input id="correct-arrival" type="datetime-local" step="0.001" name="ArrivalLocal" value="@(saved is not null ? saved.ArrivalLocal?.ToString("yyyy-MM-ddTHH:mm:ss.fff") : LocalValue(booking.CheckedInUtc))" /></div>
-                <div class="settings-field"><label for="correct-departure">Departure</label><input id="correct-departure" type="datetime-local" step="0.001" name="DepartureLocal" value="@(saved is not null ? saved.DepartureLocal?.ToString("yyyy-MM-ddTHH:mm:ss.fff") : LocalValue(booking.CheckedOutUtc))" /></div>
+                <div class="attendance-correction-times">
+                    <div class="settings-field"><label for="correct-arrival">Arrival</label><input id="correct-arrival" type="datetime-local" step="0.001" name="ArrivalLocal" value="@(saved is not null ? saved.ArrivalLocal?.ToString("yyyy-MM-ddTHH:mm:ss.fff") : LocalValue(booking.CheckedInUtc))" /></div>
+                    <div class="settings-field"><label for="correct-departure">Departure</label><input id="correct-departure" type="datetime-local" step="0.001" name="DepartureLocal" value="@(saved is not null ? saved.DepartureLocal?.ToString("yyyy-MM-ddTHH:mm:ss.fff") : LocalValue(booking.CheckedOutUtc))" /></div>
+                </div>
             }
             @if (action.Key == "extend")
             {

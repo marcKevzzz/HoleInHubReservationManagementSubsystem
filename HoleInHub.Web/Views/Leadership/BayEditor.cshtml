@@ -2,7 +2,7 @@
 @{
     var create = ViewData["CreateBay"] is true;
     ViewData["Title"] = create ? "Add bay" : Model.Name;
-
+    ViewData["MediaViewerLabel"] = "Media preview";
 }
 <section class="staff-workspace service-admin service-editor bay-editor">
     <a class="flow-back" asp-action="Resources"><partial name="_BackArrow" /> Back to resources</a>
@@ -47,7 +47,6 @@
     <partial name="_EditorGalleryViewer" />
 </section>
 @section Scripts {
-    <script src="~/js/editor-gallery.js" asp-append-version="true"></script>
     <script src="~/js/bay-editor.js" asp-append-version="true"></script>
     <script src="~/js/booking-media-editor.js" asp-append-version="true"></script>
 }

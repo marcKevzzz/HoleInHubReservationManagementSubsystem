@@ -17,7 +17,7 @@
     }
     const wrapper = document.querySelector('.smooth-wrapper');
     const content = wrapper?.querySelector('.smooth-content');
-    if (!content || !window.gsap || !window.ScrollTrigger || !window.ScrollSmoother) return;
+    if (!content || content.querySelector('[data-change-schedule]') || !window.gsap || !window.ScrollTrigger || !window.ScrollSmoother) return;
 
     gsap.registerPlugin(ScrollTrigger, ScrollSmoother);
     const media = gsap.matchMedia();

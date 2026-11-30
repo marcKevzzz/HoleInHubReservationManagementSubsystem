@@ -485,7 +485,7 @@ public sealed class ReservationsController(ReservationService reservations, Gues
     {
         var booking = await AccessibleAsync(id, token, ct);
         if (booking is null) { return MissingAccess(id, token); }
-        if (!ReservationService.CanRequestScheduleChange(booking, clock.GetUtcNow().UtcDateTime)) { return BadRequest("This booking is not eligible for a schedule change."); }
+        if (!ReservationService.CanRequestScheduleChange(booking, clock.GetUtcNow().UtcDateTime) || await reservations.IsJuniorProgramAsync(booking, ct)) { return BadRequest("This booking is not eligible for a schedule change."); }
         ViewData["AccessToken"] = token;
         var start = TimeZoneInfo.ConvertTimeFromUtc(booking.StartUtc, ReservationRules.Manila);
         return View(new ScheduleChangeForm
@@ -515,7 +515,7 @@ public sealed class ReservationsController(ReservationService reservations, Gues
                 return ViewData["GuestAccess"] is true ? RedirectToAction("Details", "GuestReservations", new { id })
                     : RedirectToAction(nameof(Status), new { id, token });
             }
-            catch (ReservationValidationException error) { ModelState.AddModelError("", error.Message); }
+            catch (ReservationValidationException error) { ModelState.AddModelError(error.Field ?? "", error.Message); }
         }
         form.Booking = booking;
         return View(form);

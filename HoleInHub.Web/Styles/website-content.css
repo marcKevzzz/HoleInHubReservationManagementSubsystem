@@ -81,6 +81,9 @@
 .content-row-floating .content-table { table-layout: fixed; min-width: 0; }
 .content-table th[scope="row"] { font-weight: 500; }
 .content-item { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
+.content-table tr[data-index], .content-item-link { cursor: pointer; }
+.content-item-link { width: 100%; padding: 0; border: 0; text-align: start; background: transparent; color: inherit; font: inherit; }
+.content-item-link:hover [data-item-title] { text-decoration: underline; }
 .content-thumbnail { flex: none; width: 46px; height: 38px; object-fit: cover; border-radius: 3px; }
 .content-row-actions { display: flex; flex-wrap: nowrap; gap: 2px; }
 .content-icon { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 34px; height: 36px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--color-green); cursor: pointer; }
@@ -135,6 +138,8 @@
 }
 .content-editor .coach-photo-tile .staff-icon { width: 28px; height: 28px; }
 .content-editor .coach-photo-preview { background: var(--color-staff-surface); }
+.content-image-open { display: block; width: 100%; padding: 0; border: 0; cursor: zoom-in; }
+.content-item-link:focus-visible, .content-image-open:focus-visible, .profile-avatar-link:focus-visible { outline: 2px solid var(--color-green); outline-offset: 2px; }
 .content-editor .coach-photo-field .content-image-preview {
     height: var(--content-image-height);
     aspect-ratio: auto;

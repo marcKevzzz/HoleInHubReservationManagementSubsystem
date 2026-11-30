@@ -5,6 +5,7 @@
     ViewData["Title"] = "Review booking";
     var activityReturn = HoleInHub.Web.Navigation.ActivityNavigation.FromRequest(Context.Request);
     var booking = Model.Context.Booking;
+    var avatars = ViewData["CustomerAvatars"] as IReadOnlyDictionary<string, string?>;
     var now = Model.Queue.Now;
     var start = StaffReviewQueue.Local(booking.StartUtc);
     var end = StaffReviewQueue.Local(booking.EndUtc);
@@ -91,7 +92,7 @@
     <header class="staff-workspace-heading review-heading">
         <div>
             <h1>Review booking</h1>
-            <p class="review-reference">Reservation ID @booking.Reference <span class="staff-status review-chip" data-status="@booking.Status">@statusLabel</span></p>
+            <p class="review-reference">Reservation ID @booking.Reference <span class="review-booking-status" data-status="@booking.Status">@statusLabel</span></p>
         </div>
         <div class="review-header-actions">
             <partial name="_ReviewDecision" model="Model" />
@@ -99,7 +100,10 @@
     </header>
     <section class="review-booking-summary" aria-label="Reservation summary">
         <div class="review-guest">
-            <h2>@booking.FirstName @booking.LastName</h2>
+            <h2 class="review-guest-name">
+                <partial name="_ProfileAvatar" model='($"{booking.FirstName} {booking.LastName}", avatars?.GetValueOrDefault(booking.Id))' />
+                <span>@booking.FirstName @booking.LastName</span>
+            </h2>
             @if (dial.Length > 0) { <a class="staff-link" href="tel:@dial">@displayPhone</a> }
             @if (!string.IsNullOrWhiteSpace(Model.Context.Email)) { <a class="staff-link" href="mailto:@Model.Context.Email">@Model.Context.Email</a> }
         </div>
@@ -110,7 +114,7 @@
             {
                 <partial name="_Deadline" model='new StaffDeadline(booking.ReviewDeadlineUtc, now, booking.Service == "WholeShop")' />
             }
-            else { <strong>@statusLabel</strong> }
+            else { <strong class="review-booking-status">@statusLabel</strong> }
         </div>
     </section>
     @if (!string.IsNullOrWhiteSpace(booking.Notes))
