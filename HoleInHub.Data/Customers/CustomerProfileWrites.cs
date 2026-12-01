@@ -80,6 +80,7 @@ public sealed partial class CustomerProfilePersistence
             if (selected.Length == all.Count)
             {
                 contacts = contacts.Concat(source.Variants.Where(v => v.Birthdate.HasValue || v.Address is not null));
+                target.ProfilePhoto ??= source.ProfilePhoto;
             }
             target.Variants = Variants(contacts);
             target.Sources = target.Sources.Concat(source.Sources).Distinct().ToArray();

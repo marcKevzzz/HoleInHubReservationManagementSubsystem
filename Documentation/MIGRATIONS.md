@@ -130,3 +130,7 @@ Migration 018 was applied and rerun on isolated local MongoDB during implementat
 ## 035_AccountReservationHistory
 
 Adds owner/start/ID, owner/status/start/ID and owner/status/end indexes to `reservations` for the account list and filters. It does not rewrite reservation records. Apply it with the Migrator CLI before serving the matching Web build.
+
+## 035_PosDeposits
+
+Adds POS deposit evidence and its audit event to the reservation validator. Unique indexes prevent reuse of a POS event ID or payment reference across reservations. The Migrator tracks this migration and `035_AccountReservationHistory` by their distinct full IDs. Preserve both IDs and checksums because either migration may already be applied.

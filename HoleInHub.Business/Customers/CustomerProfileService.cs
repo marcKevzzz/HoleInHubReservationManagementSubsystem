@@ -8,7 +8,8 @@ namespace HoleInHub.Business.Customers;
 public sealed class CustomerProfileService(CustomerProfilePersistence persistence, TimeProvider clock)
 {
     public const int MaximumMergeBookings = CustomerProfilePersistence.MaximumMergeBookings;
-    public async Task<string> CreateAsync(string commandId, string firstName, string lastName, string email, string phone, string actorId, CancellationToken ct, DateOnly? birthdate = null, string? contactAddress = null)
+    public async Task<string> CreateAsync(string commandId, string firstName, string lastName, string email, string phone, string actorId,
+        CancellationToken ct, DateOnly? birthdate = null, string? contactAddress = null, byte[]? photoBytes = null)
     {
         if (!Guid.TryParseExact(commandId, "N", out _) || string.IsNullOrWhiteSpace(actorId)
             || !HoleInHub.Business.Accounts.ContactRules.IsName(firstName) || !HoleInHub.Business.Accounts.ContactRules.IsName(lastName)
@@ -19,6 +20,14 @@ public sealed class CustomerProfileService(CustomerProfilePersistence persistenc
         { throw new ReservationValidationException(birthdateError, nameof(CustomerProfile.Birthdate)); }
         if (!ContactRules.IsProfileDetails(null, contactAddress))
         { throw new ReservationValidationException("Enter a valid address.", "Address"); }
+        CustomerProfilePhoto? photo = null;
+        if (photoBytes is not null)
+        {
+            if (photoBytes.Length is <= 0 or > AccountService.MaxProfilePhotoBytes)
+            { throw new ReservationValidationException("Choose an image up to 4 MB.", "ProfilePhoto"); }
+            try { photo = new(Website.WebsiteContentService.ImageType(photoBytes), photoBytes); }
+            catch (ArgumentException error) { throw new ReservationValidationException(error.Message, "ProfilePhoto"); }
+        }
         contactAddress = string.IsNullOrWhiteSpace(contactAddress) ? null : contactAddress.Trim();
         phone = HoleInHub.Business.Accounts.ContactRules.PhoneDigits(phone);
         if (!await persistence.InstalledAsync(ct)) { throw new ReservationValidationException("Apply the customer-profile database update before adding contacts."); }
@@ -33,6 +42,7 @@ public sealed class CustomerProfileService(CustomerProfilePersistence persistenc
             Phone = phone,
             Birthdate = birthdate,
             Address = contactAddress,
+            ProfilePhoto = photo,
             Kind = "Manual",
             CreatedBy = actorId,
             Sources = ["Manual"],

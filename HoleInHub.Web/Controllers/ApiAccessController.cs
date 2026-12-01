@@ -273,6 +273,7 @@ public sealed class IntegrationRatesController(IntegrationAccess access, IServic
         }, ct);
 
     [HttpPost("/api/v1/customers")]
+    [RequestSizeLimit((AccountService.MaxProfilePhotoBytes + 2L) / 3 * 4 + 64 * 1024)]
     public Task<IActionResult> CreateCustomer([FromBody] IntegrationCustomerContact contact,
         [FromServices] CustomerProfileService profiles, CancellationToken ct)
         => WithKeyAsync(IntegrationAccess.CreateCustomers, "POST /api/v1/customers", async caller =>
@@ -284,13 +285,35 @@ public sealed class IntegrationRatesController(IntegrationAccess access, IServic
             try
             {
                 var id = await profiles.CreateAsync(commandId.ToString("N"), contact.FirstName, contact.LastName,
-                    contact.Email ?? "", contact.Phone, "integration:" + caller, ct);
+                    contact.Email ?? "", contact.Phone, "integration:" + caller, ct,
+                    contact.Birthdate, contact.Address, contact.ProfilePhoto?.Data);
                 return Ok(new { customerId = id });
             }
             catch (ReservationValidationException error)
             {
                 return BadRequest(error.Message);
             }
+        }, ct);
+
+    [HttpPut("/api/v1/reservations/{id}/deposit")]
+    public Task<IActionResult> VerifyDeposit(string id, PosDepositConfirmation request,
+        [FromServices] ReservationService reservations, CancellationToken ct) =>
+        WithKeyAsync(IntegrationAccess.WriteDeposits, "PUT /api/v1/reservations/{id}/deposit", async caller =>
+        {
+            if (id.Length > 100 || string.IsNullOrWhiteSpace(request.PaymentReference) || string.IsNullOrWhiteSpace(request.EventId)
+                || request.Currency != "PHP" || request.Status != "paid")
+            { return BadRequest(new { message = "Supply verified payment evidence for a paid PHP deposit." }); }
+
+            return await reservations.VerifyPosDepositAsync(id, request.PaymentReference, request.EventId, request.Amount!.Value,
+                request.VerifiedAt!.Value, caller, ct) switch
+            {
+                PosDepositResult.Confirmed => Ok(new { reservationId = id, status = "confirmed" }),
+                PosDepositResult.Reconciliation => Ok(new { reservationId = id, status = "requires_reconciliation" }),
+                PosDepositResult.Missing => NotFound(new { message = "Reservation not found." }),
+                PosDepositResult.Unavailable => StatusCode(503, new { message = "POS deposit verification is unavailable until the database update is applied." }),
+                PosDepositResult.Invalid => BadRequest(new { message = "Supply a valid payment amount and verification timestamp." }),
+                _ => Conflict(new { message = "The reservation cannot accept this deposit evidence." })
+            };
         }, ct);
 
     [HttpPut("/api/v1/reservations/{id}/final-settlement")]
@@ -335,6 +358,14 @@ public sealed class IntegrationRatesController(IntegrationAccess access, IServic
     }
 }
 
+public sealed record PosDepositConfirmation(
+    [Required, StringLength(100)] string PaymentReference,
+    [Required, StringLength(100)] string EventId,
+    [Required] decimal? Amount,
+    [Required] DateTimeOffset? VerifiedAt,
+    [Required] string Currency,
+    [Required] string Status);
+
 public sealed record FinalSettlementConfirmation(
     [Required, StringLength(100)] string BillReference,
     [Required, StringLength(100)] string EventId,
@@ -344,7 +375,12 @@ public sealed record FinalSettlementConfirmation(
 public sealed class IntegrationCustomerContact : AccountContactModel
 {
     [EmailAddress, StringLength(254)] public string? Email { get; set; }
+    public DateOnly? Birthdate { get; set; }
+    [StringLength(300)] public string? Address { get; set; }
+    public IntegrationCustomerPhoto? ProfilePhoto { get; set; }
 }
+
+public sealed record IntegrationCustomerPhoto([Required] byte[] Data);
 
 public sealed record IntegrationServiceDetails([Required, Range(0, long.MaxValue)] long? Revision,
     [Required] string Title, [Required] string Summary, [Required] string Details);

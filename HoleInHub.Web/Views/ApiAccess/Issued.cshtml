@@ -35,7 +35,7 @@ Connect your subsystem
 ======================
 
 1. Set HOLE_IN_HUB_BASE_URL to the address above or to the address supplied by your administrator. Use HTTPS for deployed environments. A localhost address works only on the machine hosting Hole In Hub.
-2. Inject the full key into your backend as HOLE_IN_HUB_API_KEY and send it in the X-Api-Key header for REST requests. Ordering sign-in uses its key as the OIDC client secret.
+2. Inject the full key into your backend as HOLE_IN_HUB_API_KEY and send it in the X-Api-Key header for REST requests.
 3. Use the endpoint sections below to choose a request your key is allowed to make.
 
     $baseUrl = $env:HOLE_IN_HUB_BASE_URL.TrimEnd('/')
@@ -73,10 +73,21 @@ Paths below are relative to the base URL. Successful requests return HTTP 200 an
 @if (permissions.Contains(IntegrationAccess.AuthenticateOrdering))
 {
 <text>
-Ordering sign-in
+Customer sign-in
 ----------------
 
-Use the configured Ordering client ID and this key as its OpenID Connect client secret. Discover endpoints at /.well-known/openid-configuration. Request openid with authorization code flow, PKCE S256, state and nonce. Keep the key in the Ordering server configuration. Hole In Hub handles customer sign-in and consent.
+Use the configured client ID and this key as the OpenID Connect client secret. Discover endpoints at /.well-known/openid-configuration. Request openid with authorization code flow, PKCE S256, state and nonce. Keep the key in the subsystem's server configuration.
+</text>
+}
+@if (permissions.Contains(IntegrationAccess.WriteDeposits))
+{
+<text>
+Verify a whole-shop deposit
+---------------------------
+
+    PUT /api/v1/reservations/{id}/deposit
+
+Send the public reservation ID and X-Api-Key. Include paymentReference, eventId, amount equal to the saved deposit, currency set to PHP, verifiedAt in ISO 8601 UTC, and status set to paid. Reuse the same evidence on retry. A 200 response returns confirmed or requires_reconciliation. A 409 means the evidence conflicts or cannot apply to this booking. A 503 means the deposit database update has not been applied.
 </text>
 }
 @if (permissions.Contains(IntegrationAccess.WriteSettlements))
@@ -219,16 +230,18 @@ Create a customer contact
 
     POST /api/v1/customers
 
-Example body with optional email:
+Example body with optional email, birthdate, and address:
 
     {
       "firstName": "Alex",
       "lastName": "Reyes",
       "phone": "+639171234567",
-      "email": "alex@example.com"
+      "email": "alex@example.com",
+      "birthdate": "1990-01-01",
+      "address": "50 Holy Spirit Drive"
     }
 
-Save the returned customerId as the ID of the contact record.
+To attach a photo, send profilePhoto as an object with a data field containing Base64-encoded PNG, JPEG, WebP, AVIF, or GIF bytes (up to 4 MiB decoded). An existing customer photo is preserved. Save the returned customerId as the ID of the contact record.
 </text>
 }
 @if (permissions.Contains(IntegrationAccess.ReadCustomerProfile))
@@ -246,12 +259,12 @@ Read customer-approved contact details
 @if (permissions.Contains(IntegrationAccess.ReadOrderingProfile))
 {
 <text>
-Read the customer-approved Ordering profile
--------------------------------------------
+Read the customer-approved full profile
+---------------------------------------
 
 1. Send the customer to the base URL followed by /my-profile/share/@(Model.Key.Split('.')[0])?full=true. They review the fields and choose whether to share.
 2. Within five minutes, send POST /api/v1/customers/shared-full-profile with this key in X-Api-Key and the one-time code in X-Customer-Approval.
-3. The response contains accountId, firstName, lastName, email, phone, address, birthdate (YYYY-MM-DD), and profilePhoto (an object with contentType and base64 data). Unset address, birthdate, and photo are null. Match accountId against the signed-in Ordering account before attaching the profile.
+3. The response contains accountId, firstName, lastName, email, phone, address, birthdate (YYYY-MM-DD), and profilePhoto (an object with contentType and base64 data). Unset address, birthdate, and photo are null. Match accountId against the signed-in account before attaching the profile.
 </text>
 }
 

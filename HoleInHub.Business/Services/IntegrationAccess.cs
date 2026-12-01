@@ -11,6 +11,7 @@ public sealed class IntegrationAccess(IntegrationStore store, TimeProvider clock
 {
     public const string AuthenticateOrdering = "ordering.sign-in";
     public const string WriteSettlements = "settlements.write";
+    public const string WriteDeposits = "deposits.write";
     public const string CreateCustomers = "customers.create";
     public const string ReadOrderingProfile = "ordering.profile.read";
     public const string ReadCustomerProfile = "customer-profile.read";
@@ -34,10 +35,10 @@ public sealed class IntegrationAccess(IntegrationStore store, TimeProvider clock
         new("Reservations", ReadReservedBays, "Reserved bays", "Read bay assignments for a booking.", true),
         new("Venue resources", ReadBays, "Bay resources", "Read the venue bay directory.", true),
         new("Venue resources", ReadCoachAvailability, "Coach availability", "Find available coaches for an individual coaching session.", true),
-        new("Settlement", "deposits.write", "Verify deposits", "Submit whole-shop deposit verification."),
+        new("Settlement", WriteDeposits, "Verify deposits", "Submit whole-shop deposit verification.", true),
         new("POS checkout", WriteSettlements, "Confirm final settlement", "Confirm that POS has settled all bills linked to a reservation.", true),
-        new("Ordering authentication", AuthenticateOrdering, "Customer sign-in", "Authenticate Ordering when it exchanges a customer-approved sign-in code.", true),
-        new("Ordering authentication", ReadOrderingProfile, "Full customer profile", "Read a customer's saved profile and photo after separate approval.", true),
+        new("Authentication", AuthenticateOrdering, "Customer sign-in", "Exchange a customer-approved sign-in code.", true),
+        new("Authentication", ReadOrderingProfile, "Full customer profile", "Read a customer's saved profile and photo after separate approval.", true),
         new("Customers", CreateCustomers, "Add customers", "Add customer contact profiles.", true),
         new("Customers", ReadCustomerProfile, "Customer details", "Read the contact details a signed-in customer agrees to share.", true)
     ];

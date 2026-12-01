@@ -22,7 +22,8 @@ public sealed partial class ReservationService
         ["ScheduleChangeDeclined"] = ("Schedule change declined", "Your original reservation details still apply.", "alert"),
         ["ReservationNoShow"] = ("Reservation marked no-show", "Contact the venue if you believe this was a mistake.", "no-show"),
         ["ReservationExtended"] = ("Session extended", "View your reservation for the updated end time.", "pending"),
-        ["DemoPaymentRecorded"] = ("Deposit status updated", "View your booking for the simulated deposit result.", "info")
+        ["DemoPaymentRecorded"] = ("Deposit status updated", "View your booking for the simulated deposit result.", "info"),
+        ["PosDepositVerified"] = ("Deposit verified", "View your booking for the latest reservation status.", "info")
     };
     private static readonly string[] CustomerEventTypes = CustomerEvents.Keys.ToArray();
 

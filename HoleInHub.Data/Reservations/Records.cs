@@ -50,6 +50,7 @@ public sealed class ReservationRecord
     public ParticipantRecord[] Participants { get; set; } = [];
     public string PaymentStatus { get; set; } = "NotRequired";
     public string? PaymentReference { get; set; }
+    [BsonIgnoreIfNull] public PosDeposit? PosDeposit { get; set; }
     public decimal? RentalTotal { get; set; }
     public decimal? DepositAmount { get; set; }
     [BsonElement("coach_id"), BsonIgnoreIfNull] public string? CoachId { get; set; }

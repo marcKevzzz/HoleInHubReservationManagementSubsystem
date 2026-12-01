@@ -41,6 +41,7 @@ public static class MongoMigrationRegistry
         new Migration_033_OrderingCodeRedemptions(),
         new Migration_034_BookingMedia(),
         new Migration_035_AccountReservationHistory(),
+        new Migration_035_PosDeposits(),
     ];
 
     public static IReadOnlyList<string> RequiredIds { get; } =

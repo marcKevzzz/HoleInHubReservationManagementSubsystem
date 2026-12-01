@@ -14,6 +14,8 @@ public sealed record CustomerContactVariant(string FirstName, string LastName, s
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? Address { get; init; }
 }
+public sealed record CustomerProfilePhoto(string ContentType, byte[] Bytes);
+
 public sealed class CustomerProfileRecord
 {
     public string Id { get; set; } = "";
@@ -25,6 +27,8 @@ public sealed class CustomerProfileRecord
     public string Phone { get; set; } = "";
     [BsonIgnoreIfNull] public DateOnly? Birthdate { get; set; }
     [BsonIgnoreIfNull] public string? Address { get; set; }
+    [BsonIgnoreIfNull] public CustomerProfilePhoto? ProfilePhoto { get; set; }
+    [BsonIgnoreIfNull] public string? CreationPhotoHash { get; set; }
     public string Kind { get; set; } = "";
     public string CreatedBy { get; set; } = "";
     public string RepresentativeBookingId { get; set; } = "";
