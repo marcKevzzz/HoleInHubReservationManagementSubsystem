@@ -1,4 +1,40 @@
 (() => {
+    function mountPhoneFields(root) {
+        if (typeof ProfilePhone === 'undefined') return;
+        root.querySelectorAll('[data-people-phone]').forEach(field => {
+            const phone = field.querySelector('input');
+            const country = field.querySelector('select');
+            const feedback = field.querySelector('[aria-live]');
+            const pattern = new RegExp('^(?:' + phone.pattern + ')$');
+            const saved = ProfilePhone.saved(phone.value);
+
+            country.value = saved.country;
+            country.disabled = country.hidden = false;
+            phone.value = saved.national;
+            phone.autocomplete = 'tel-national';
+            phone.removeAttribute('pattern');
+
+            function validate(showFeedback) {
+                const error = ProfilePhone.error(country.value, phone.value.trim(), pattern);
+                phone.setCustomValidity(error);
+                if (showFeedback) {
+                    phone.setAttribute('aria-invalid', String(Boolean(error)));
+                    feedback.textContent = error;
+                }
+            }
+
+            validate(false);
+            phone.addEventListener('input', () => validate(phone.getAttribute('aria-invalid') === 'true'));
+            phone.addEventListener('blur', () => { if (phone.value) validate(true); });
+            phone.addEventListener('invalid', () => validate(true));
+            country.addEventListener('change', () => validate(Boolean(phone.value)));
+            phone.form.addEventListener('formdata', event => {
+                if (phone.value.trim()) event.formData.set(phone.name, '+' + ProfilePhone.full(country.value, phone.value));
+            });
+        });
+    }
+
+    mountPhoneFields(document);
     const panel = document.querySelector('[data-people-create-panel]');
     if (typeof panel?.showModal !== 'function') return;
     const body = panel.querySelector('[data-people-create-body]');
@@ -7,6 +43,7 @@
 
     function mount(content) {
         body.replaceChildren(content);
+        mountPhoneFields(content);
         window.HoleInHubButtons?.mount(content);
         content.querySelector('.validation-summary-errors')?.setAttribute('tabindex', '-1');
         (content.querySelector('.validation-summary-errors') || content.querySelector('input:not([type="hidden"])'))?.focus({ preventScroll: true });
