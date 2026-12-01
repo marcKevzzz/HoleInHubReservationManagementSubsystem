@@ -36,7 +36,7 @@
     else
     {
     <form asp-controller="@(staffEntry ? "GroupClasses" : "Reservations")" asp-action="@(staffEntry ? "Enroll" : "Create")" method="post" data-family-booking data-customer-flow="@(!staffEntry ? "true" : "false")">
-        @if (selected?.Dates.Length > 0) { <section class="booking-detail-section"><h2>Program schedule · Manila</h2><p>Register by @DashboardMetrics.Local(selected.RegistrationEndsUtc!.Value.AddMinutes(-1)).ToString("d MMM yyyy, h:mm tt") Manila. Staff have one hour to confirm your registration. Once confirmed, your seats are guaranteed and we’ll email you 24 hours before each lesson.</p><ul>@foreach(var date in selected.Dates){<li>@DashboardMetrics.Local(date).ToString("dddd, d MMM yyyy · h:mm tt")</li>}</ul></section> }
+        @if (selected?.Dates.Length > 0) { <section class="booking-detail-section"><h2>@T("Program schedule · Manila")</h2><p>@F("Register by {0} Manila time. Staff have one hour to confirm your registration. Once confirmed, your seats are guaranteed and we’ll email you 24 hours before each lesson.", DashboardMetrics.Local(selected.RegistrationEndsUtc!.Value.AddMinutes(-1)).ToString("d MMM yyyy, h:mm tt"))</p><ul>@foreach(var date in selected.Dates){<li>@DashboardMetrics.Local(date).ToString("dddd, d MMM yyyy · h:mm tt")</li>}</ul></section> }
         <input type="hidden" name="plain" value="1" /><input type="hidden" asp-for="IdempotencyKey" /><input type="hidden" asp-for="QuoteKey" />
         <input type="hidden" name="Service" value="@service" />
         <input type="hidden" name="ReviewedClassSessionId" value="@selected?.ClassSessionId" />
@@ -48,7 +48,7 @@
         {
             <fieldset class="booking-step family-section"><legend>@T(staffEntry ? "Choose your class" : "Contact details")</legend>
                 @if (!staffEntry && selected != null) {
-                    <p>@DashboardMetrics.Local(selected.StartUtc).ToString("ddd, d MMM yyyy · h:mm tt") · @selected.RemainingSeats @T("learner seats left")
+                    <p>@DashboardMetrics.Local(selected.StartUtc).ToString("ddd, d MMM yyyy · h:mm tt") · @F("{0} seats left", selected.RemainingSeats)
                     </p>
                 }
                 <details open="@(staffEntry || selected == null)"><summary>@T("Change class or package")</summary>
@@ -62,7 +62,7 @@
                         {
                             var start = DashboardMetrics.Local(session.StartUtc);
                             var end = DashboardMetrics.Local(session.EndUtc);
-                            <option value="@session.ClassSessionId" data-remaining="@session.RemainingSeats">@start.ToString("dddd, d MMM yyyy · h:mm tt")–@end.ToString("h:mm tt") · @(session.Dates.Length > 0 ? $"{session.Dates.Length} lessons · " : "")@session.RemainingSeats @T("learner seats left") · ₱@session.Price.ToString("N2") @T("per learner")</option>
+                            <option value="@session.ClassSessionId" data-remaining="@session.RemainingSeats">@start.ToString("dddd, d MMM yyyy · h:mm tt")–@end.ToString("h:mm tt") · @(session.Dates.Length > 0 ? F(session.Dates.Length == 1 ? "{0} lesson" : "{0} lessons", session.Dates.Length) + " · " : "")@F("{0} seats left", session.RemainingSeats) · @F("₱{0:N2} per learner", session.Price)</option>
                         }
                     </select>
                 </div>
@@ -82,7 +82,7 @@
                 <div class="fields-grid">
                     <partial name="~/Views/Reservations/_BookingContactFields.cshtml" model="Model" />
                     <label>@T("Birthdate") * <input asp-for="ContactBirthdate" type="date" asp-format="{0:yyyy-MM-dd}" autocomplete="bday" min="@today.AddYears(-121).AddDays(1).ToString("yyyy-MM-dd")" max="@today.AddYears(-18).ToString("yyyy-MM-dd")" required /></label>
-                    <label>Your address * <input asp-for="ContactAddress" maxlength="250" required /></label>
+                    <label>@T("Your address *") <input asp-for="ContactAddress" maxlength="250" autocomplete="street-address" required /></label>
                     @{ ViewData["BookingRelationship"] = true; }
                     <div class="field booking-notes"><div class="auth-input-wrap"><textarea asp-for="Notes" maxlength="1000" rows="2" placeholder=" "></textarea><label asp-for="Notes">@T("Notes (optional)")</label></div></div>
                 </div>
@@ -94,7 +94,7 @@
                 <button type="button" class="button" hidden data-family-review-next>@T("Review reservation")</button>
                 <section class="family-review" aria-labelledby="family-total"><h2 id="family-total">@T("Review your request")</h2>
                     <button type="button" class="button button-secondary" hidden data-family-review-back>@T("Back to contact details")</button>
-                    <p data-family-review-names></p><p>@DashboardMetrics.Local(selected.StartUtc).ToString("dddd, d MMM yyyy · h:mm tt") Manila</p>
+                    <p data-family-review-names></p><p>@DashboardMetrics.Local(selected.StartUtc).ToString("dddd, d MMM yyyy · h:mm tt") · @T("Manila time")</p>
                     <dl class="booking-facts"><div><dt>@T("Price per learner")</dt><dd>₱@selected.Price.ToString("N2")</dd></div>
                     <div><dt>@T("Learner seats")</dt><dd>@count</dd></div><div><dt>@T("Booking total")</dt><dd>₱@((selected.Price * count).ToString("N2"))</dd></div></dl>
                     <p>@T("Seats are held when your request is submitted for staff review. Staff must confirm the coach before approval.")</p>

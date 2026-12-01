@@ -250,7 +250,7 @@ public sealed class CustomersAccessTests
             Assert.NotEmpty(contacts);
             Assert.Equal(2, Regex.Matches(contacts, "href=\"mailto:").Count);
             Assert.Single(Regex.Matches(contacts, "href=\"tel:").Cast<Match>());
-            Assert.Single(await new ReservationPersistence(context).OwnedAsync("account-a", default));
+            Assert.Single((await new ReservationPersistence(context).OwnedHistoryAsync("account-a", null, 1, DateTime.UtcNow, default)).Items);
             var root = (await new HoleInHub.Data.Customers.CustomerProfilePersistence(context).ReadAsync(a.Id, default))!.Profile.Id;
             var history = await client.GetStringAsync($"/staff/customers/{root}/merge-history");
             var undo = FormFields(history, "undo-" + fields["Form.OperationId"]);

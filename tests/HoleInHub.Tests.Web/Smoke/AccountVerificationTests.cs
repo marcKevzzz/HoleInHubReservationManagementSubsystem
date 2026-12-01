@@ -42,6 +42,7 @@ public sealed class AccountVerificationTests
         await new Migration_002_Reservations().UpAsync(context.Database, default); await new AccountsMigration().UpAsync(context.Database, default);
         await new Migration_004_BookingProcess().UpAsync(context.Database, default); await new Migration_005_GoogleAccounts().UpAsync(context.Database, default);
         await new Migration_006_SchemaHardening().UpAsync(context.Database, default);
+        await new Migration_008_ServiceCatalog().UpAsync(context.Database, default);
     }
     private static async Task<string> SignUp(HttpClient client)
     {

@@ -1,6 +1,6 @@
 # Database schema and data dictionary
 
-Schema-hardening contract: **006_SchemaHardening**, reviewed 2026-11-04. The shared checkout also contains the separate **007_GuestReservationAccess** extension described below. This page explains the existing customer/booking system; it does not introduce admin workflows, live payments or operational reporting. A schema present in source is not proof it has been deployed. MongoDB replica-set transactions remain required.
+The current registry includes migrations 001–034 and the account history indexes in 035. Use a MongoDB replica set for transactions. Check the target environment’s readiness and applied migration records to confirm deployment.
 
 [View the current data model diagram](diagrams/current-data-model.md) for collection relationships, embedded booking records and internal support collections.
 
@@ -10,7 +10,7 @@ Schema-hardening contract: **006_SchemaHardening**, reviewed 2026-11-04. The sha
 | --- | --- | --- |
 | `accounts` | Customer login accounts | Identity, contact defaults, roles and security state |
 | `resources` | Reservable bays | Bay names, Regular/VIP category and active flag |
-| `reservations` | Bookings | Owner scope, contact snapshot, interval, bays, saved deadline, history and demo payment state |
+| `reservations` | Bookings | Owner scope, contact snapshot, interval, bays, saved deadline, history, deposit and settlement state |
 | `schedule_blocks` | Unavailable periods | Closures/maintenance for selected bays; an empty resource list blocks all active bays |
 | `guest_verifications` | Email verification challenges | Both guest and account email verification; historical name retained for compatibility |
 | `guest_recovery_quotas` | Recovery email delivery limits (007) | Per-email issuance timestamps and expiry for the separate recovery feature |
@@ -18,11 +18,20 @@ Schema-hardening contract: **006_SchemaHardening**, reviewed 2026-11-04. The sha
 | `allocation_guards` | Booking concurrency controls | Counters competing transactions update to prevent incompatible allocations |
 | `staff_role_guards` | Role administration concurrency control (017) | The singleton `staff-role-administration` serializes role edits before checking the acting Admin |
 | `staff_role_audit` | Staff access history (017) | Append-only role change events with UTC time, actor and target account IDs, actor role, previous and new workspace roles, reason, and request correlation ID |
+| `service_catalog`, `service_types`, `service_images` | Service catalog | Offering copy, rates, booking configuration, types and uploaded images |
+| `customer_profiles`, `customer_profile_bookings`, `customer_profile_operations`, `customer_profile_guards` | Staff customer directory | Profiles, booking memberships, audited merge operations and concurrency guards |
+| `staff_pin_credentials`, `staff_pin_attempts` | Staff PIN access | Optional staff credentials and TTL-managed attempt records |
+| `system_settings` | Venue policy | Approved booking and operational settings |
+| `class_sessions`, `class_packages` | Group lessons | Session schedules, packages, enrollment capacity and published registration dates |
+| `coaches` | Coach directory | Coach details, weekly hours and date exceptions |
+| `website_content`, `website_content_images` | Public website content | Published settings and uploaded images |
+| `integration_keys`, `integration_requests` | Integration access | Managed API keys and integration request records |
+| `ordering_code_redemptions` | Ordering identity | Redeemed ordering codes and expiry |
 | `__migrations` | Database upgrade history | Applied migration IDs, checksums and execution metadata |
 | `__migration_leases` | Database upgrade ownership | Temporary exclusive claim preventing concurrent migration runners |
 | `system_heartbeats` | Foundation diagnostic record | Baseline heartbeat written by migration 001; not live user activity |
 
-Internal records support correctness and recovery; they are not additional customer features. Do not delete guard/lease/upgrade records as routine cleanup. The application does not require a separate customer or allocation collection: contact snapshots and resource IDs are embedded in bookings.
+Internal records support correctness and recovery; they are not additional customer features. Do not delete guard/lease/upgrade records as routine cleanup. Bookings embed contact snapshots and allocated resource IDs. Staff customer profiles and memberships are maintained separately from booking ownership.
 
 The staff role write commits the account role array, version, security stamp, and audit event in one transaction. A replay with an outdated version creates no second event. Audit events use account IDs and omit credentials and session data.
 
@@ -60,7 +69,7 @@ In MongoDB Compass, use these fields to identify business records. Each field is
 
 Migration 022 derives six permanent codes from the existing document keys using the first 16 uppercase hexadecimal digits of SHA-256. Unique indexes prevent ambiguous lookups. MongoDB still uses `_id` as the primary key.
 
-Staff can search for the public `reservation_id` in Schedule. Customer access still requires an authorized account or a valid guest access link. Existing booking relationships, including customer profile memberships, use the reservation document�s internal `_id`. A guest customer can have a `customer_id` without a login account.
+Staff can search for the public `reservation_id` in Schedule. Customer access still requires an authorized account or a valid guest access link. Existing booking relationships, including customer profile memberships, use the reservation document’s internal `_id`. A guest customer can have a `customer_id` without a login account.
 
 Back up the selected database and stop all older Web instances and background writers before running `dotnet run --project HoleInHub.Migrator -- migrate` with the intended migration credentials. Migration 021 checks source IDs before backfilling and enforcing equality. If preflight fails, review the reported collection and resolve the conflicting data before retrying. Start the new Web build and verify `/health/ready` after migration. Restore a compatible backup before rolling back to writers that omit named IDs.
 
@@ -157,20 +166,25 @@ Validators check BSON types, allowed state/service values, non-negative amounts/
 | Unique reservations `(AccountId, IdempotencyKey)` | One result per owner/submission key |
 | Reservations `(Status, StartUtc, EndUtc)` | Active interval queries |
 | Reservations `(Status, ReviewDeadlineUtc)` | Pending expiry |
-| New reservations `(AccountId, CreatedUtc descending)` | Owned history and latest-contact ordering |
+| Reservations `(AccountId, CreatedUtc descending)` | Latest-contact and transaction ordering |
+| `ix_reservations_owner_start_id` on `(AccountId, StartUtc, _id)` | Owner-scoped summary listing and stable ordering across equal starts |
+| `ix_reservations_owner_status_start_id` on `(AccountId, Status, StartUtc, _id)` | Owner and status filters with stable ordering |
+| `ix_reservations_owner_status_end` on `(AccountId, Status, EndUtc)` | Owner, status and end-time eligibility and counts |
 | Sparse reservations `AccessTokenHash` | Guest access lookup |
 | Unique accounts `NormalizedEmail` | Prevent duplicate account email |
 | Partial unique accounts `GoogleSubject` | Prevent duplicate Google identities |
 | TTL verification `ExpiresUtc` | Asynchronous challenge cleanup |
 | Outbox `(SentUtc, DueUtc, LeaseUntilUtc)` | Existing delivery lookup |
+| `ix_named_coach_commitments`, `ix_class_coach_commitments` | Named coach assignment lookups by booking state and interval |
+| TTL ordering redemption `ExpiresUtc` | Expiry cleanup for redeemed authorization codes |
 
-The new history index matches an existing filter/sort; no production latency improvement is claimed without query-plan/workload measurement. Additional availability/outbox indexing remains measurement-driven.
+Migration 035 installs the three account history indexes. The list groups filter counts in MongoDB and projects one page of up to 20 summary rows. Upcoming means Pending, Confirmed or Checked-In with `EndUtc` after the request time. Past is the complement. Details loads the complete owner-scoped reservation and audit history.
 
 The catalog guard and resource/Manila-date guards are incremented within transactions before conflicting booking mutations. AccountId remains the authoritative ownership/idempotency scope during this compatibility release; CustomerAccountId is an explicit relationship, not an alternative guest authorization mechanism.
 
 ## Migration and rollout
 
-Migrations 001–005 remain unchanged. New migration 006 adds validators, backfills CustomerAccountId only for non-guest ownership scopes where it is missing, and creates the history index. Historical guest challenges and history entries remain untouched. The current shared checkout requires migration IDs 001–007 for /health/ready; migration 007 belongs to the separate guest-recovery change.
+`/health/ready` requires MongoDB connectivity and an applied marker for every migration registered in the deployed build, currently 001–035. Disabled features still require their migrations. Apply pending migrations through the explicit Migrator CLI before routing traffic to the matching Web build.
 
 Use a coordinated maintenance deployment: stop the old Web instance and its worker, back up the intended database, run the new explicit Migrator, then start the matching new Web build. Old binaries are not guaranteed to understand additive fields; do not mix old writers with new ones. Do not roll back to an old binary after new fields are written without a reviewed compatibility procedure. An interrupted migration can leave some additive changes installed; rerun the same migration after resolving the cause rather than altering migrations or deleting data. See [MIGRATIONS.md](MIGRATIONS.md).
 
@@ -247,3 +261,10 @@ Run the existing Migrator CLI before enabling ReservationPolicy__SharedClassesEn
 The class_packages collection stores a unique package_id, service offering, ordered published class IDs, full price per learner, enrollment state and revision. Closing enrollment preserves existing bookings. Package reservations snapshot the lesson dates and keep one seat entry per learner per date. Submitting claims every required seat in one transaction. Approving an absence releases only the associated seat.
 
 Program registration closes at the exclusive UTC instant RegistrationEndsUtc, midnight in Manila after the manager-selected deadline. Older packages use midnight at the start of the first lesson date. A pending program registration holds seats for one hour. Approval queues the full schedule and one outbox message per reservation and class, due 24 hours before that lesson and expiring at its start. Delivery rechecks booking status, recipient and learner enrollment.
+
+
+### Coach scheduling, website content and booking media (027–034)
+
+- 027 creates the coach directory and indexes active coach ordering and reservation coach assignment by time. 031 adds reservation and class-session indexes for coach assignments across offerings.
+- 028 seeds seasonal rental offerings in the service catalog. 029 extends class capacity validation and 030 adds the junior golf catalog offering.
+- 032 creates the public website content and image collections. 033 adds expiry cleanup for redeemed ordering codes. 034 backfills walkthrough media fields on resource records.

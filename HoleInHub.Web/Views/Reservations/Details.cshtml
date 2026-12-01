@@ -4,7 +4,7 @@
 @inject TimeProvider Clock
 @inject ReservationService Reservations
 @{
-    ViewData["Title"] = "Reservation details";
+    ViewData["Title"] = T("Reservation details");
     var now = Clock.GetUtcNow().UtcDateTime;
     var overdue = ReservationService.IsReviewOverdue(Model, now);
     var needsRebooking = Model.Status == "Rejected" && Model.History.Any(entry => entry.Status == "Reschedule requested");
@@ -43,7 +43,11 @@
                     </div>
                 </div>
                 <dl class="booking-facts">
-                    @if (Model.Service != "WholeShop" && Model.RentalTotal is decimal bookingTotal)
+                    @if (Model.WasVipUpgrade)
+                    {
+                        <partial name="~/Views/Reservations/_VipUpgradePrice.cshtml" model="Model" />
+                    }
+                    else if (Model.Service != "WholeShop" && Model.RentalTotal is decimal bookingTotal)
                     {
                         <div class="booking-total-fact"><dt>@T(Model.History.Any(item => item.Status == "Session extended") ? "Original booking amount" : "Booking price")</dt><dd class="booking-total-amount">₱@bookingTotal.ToString("N2")</dd></div>
                     }
@@ -61,7 +65,7 @@
                         <div class="booking-fact-wide"><dt>@T("Notes")</dt><dd class="booking-notes">@Model.Notes</dd></div>
                     }
                 </dl>
-                @if (Model.Service != "WholeShop" && Model.RentalTotal.HasValue && Model.History.Any(item => item.Status == "Session extended")) { <p class="booking-muted">@T("Contact the venue for additional time charges.")</p> }
+                @if (Model.Service != "WholeShop" && (Model.RentalTotal.HasValue || Model.AgreedVipPrice.HasValue) && Model.History.Any(item => item.Status == "Session extended")) { <p class="booking-muted">@T("Contact the venue for additional time charges.")</p> }
             </section>
             <partial name="~/Views/Reservations/_FamilyLearners.cshtml" model="Model" />
             @if (Model.Service == "WholeShop")
@@ -80,7 +84,7 @@
                 <section class="booking-detail-section" aria-labelledby="booking-coaching">
                     <h2 id="booking-coaching">@T("Coaching")</h2>
                     @if (Model.CoachName != null) { <p>@T("Assigned coach"): @Model.CoachName</p> }
-                    <p>Coach confirmation: @(Model.CoachConfirmed ? "Recorded" : "Awaiting confirmation"). @(Model.ClassSessionId is null ? "Remaining package sessions are arranged with the venue." : "")</p>
+                    <p>@F("Coach confirmation: {0}.", T(Model.CoachConfirmed ? "Recorded" : "Awaiting confirmation")) @(Model.ClassSessionId is null ? T("Remaining package sessions are arranged with the venue.") : "")</p>
                 </section>
             }
             @if (Model.Participants.Length > 0)
@@ -90,7 +94,7 @@
                     <ul class="booking-participants">
                         @foreach (var p in Model.Participants)
                         {
-                            <li><strong>@Model.ResourceNames.GetValueOrDefault(p.ResourceId, p.ResourceId)</strong><span>@p.Players players, @p.NonPlayers non-players</span></li>
+                            <li><strong>@Model.ResourceNames.GetValueOrDefault(p.ResourceId, p.ResourceId)</strong><span>@F("{0} players, {1} non-players", p.Players, p.NonPlayers)</span></li>
                         }
                     </ul>
                 </section>
@@ -104,6 +108,7 @@
                             <strong>@T(ReservationLabels.History(entry.Status)) <small>· @T(entry.Actor is "Customer" or "System" ? entry.Actor : "Staff")</small></strong>
                             <time datetime="@entry.AtUtc.ToString("O")">@TimeZoneInfo.ConvertTimeFromUtc(entry.AtUtc, ReservationRules.Manila).ToString("dd MMM yyyy h:mm tt")</time>
                             @if (!string.IsNullOrWhiteSpace(entry.Reason)) { <p>@entry.Reason</p> }
+                            @if (entry.AgreedVipPrice is decimal vipPrice) { <p>@T("Agreed VIP price") <strong>₱@vipPrice.ToString("N2")</strong></p> }
                         </li>
                     }
                 </ol>
@@ -114,7 +119,7 @@
             <p class="booking-current-status">@(overdue ? T("Pending · Overdue") : needsRebooking ? T("Choose another time") : T(Model.Status))</p>
             @if (Model.Status == "Pending")
             {
-                <p>@(Model.Service == "WholeShop" ? "Awaiting the 50% deposit." : "Awaiting staff review.") @T("This request does not confirm your reservation.")</p>
+                <p>@T(Model.Service == "WholeShop" ? "Awaiting the 50% deposit." : "Awaiting staff review.") @T("This request does not confirm your reservation.")</p>
                 <dl class="booking-deadline"><dt>@(Model.Service == "WholeShop" ? T("Payment deadline") : T("Review deadline")) · Asia/Manila</dt><dd>@TimeZoneInfo.ConvertTimeFromUtc(Model.ReviewDeadlineUtc, ReservationRules.Manila).ToString("dd MMM yyyy h:mm tt")</dd></dl>
                 <div class="booking-pending-help" data-booking-tooltip>
                     <button type="button" aria-expanded="false" aria-describedby="details-pending-guidance">

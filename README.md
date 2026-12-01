@@ -14,8 +14,8 @@ A web-based reservation subsystem for simulator bays and private spaces at Hole 
 
 ### Technical & Operational Specifications
 
-- [Current implementation](Documentation/CURRENT-SYSTEM.md) — Features present in the working tree, exact booking rules and remaining work (2026-11-04).
-- [Implemented database structure](Documentation/DATABASE.md) — Actual collections, reservation fields, validators and migrations 001–007.
+- [Current implementation](Documentation/CURRENT-SYSTEM.md) — Booking rules, staff workflows, rollout flags and public availability routes.
+- [Implemented database structure](Documentation/DATABASE.md) — Collections, validators and migrations through 034, plus the account history indexes in 035.
 
 - [Project Overview & Business Requirements](Documentation/PROJECT.md) — Definitive rules for bays, whole-shop bookings, capacity holds, and venue policies.
 - [Architecture & Layering Reference](Documentation/ARCHITECTURE.md) — Three-tier boundaries, dependency contracts, and concurrency design.
@@ -109,7 +109,7 @@ Open <http://localhost:8025> for verification and reset emails. The launcher ins
 dotnet watch --project HoleInHub.Web run --launch-profile http
 ```
 
-Open <http://localhost:5275>. The optional `https` profile uses <https://localhost:7077>. Check <http://localhost:5275/health/ready> before testing sign-in or availability.
+Open <http://localhost:5275>. The optional `https` profile uses <https://localhost:7077>. `/health/ready` returns 200 when MongoDB is reachable and every migration registered in the build, including 035, is recorded. Public availability runs inside the booking wizard at `/appointment`. The retired standalone `/availability` route deliberately returns 404.
 
 ---
 

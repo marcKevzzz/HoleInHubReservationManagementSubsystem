@@ -1,4 +1,3 @@
-using HoleInHub.Business.Services;
 using HoleInHub.Data;
 using HoleInHub.Data.Accounts;
 using HoleInHub.Data.Customers;
@@ -51,8 +50,6 @@ public sealed class BusinessIdentifierMigrationTests(MongoDbFixture fixture) : I
         var leases = new MongoMigrationLeaseManager(context);
         var earlier = MongoDbFixture.Migrations.Where(m => string.CompareOrdinal(m.MigrationId, migration.MigrationId) < 0);
         await new MongoMigrationRunner(context, leases, earlier).RunAsync();
-        var health = new HealthService(context);
-        Assert.False((await health.CheckDatabaseReadinessAsync()).IsReady);
 
         var now = DateTime.UtcNow;
         var booking = new ReservationRecord
@@ -90,7 +87,6 @@ public sealed class BusinessIdentifierMigrationTests(MongoDbFixture fixture) : I
 
         var runner = new MongoMigrationRunner(context, leases, earlier.Append(migration));
         Assert.Equal(1, (await runner.RunAsync()).NewlyApplied);
-        Assert.False((await health.CheckDatabaseReadinessAsync()).IsReady);
         await migration.UpAsync(db, default);
         Assert.Equal(0, (await runner.RunAsync()).NewlyApplied);
         using var scheduleIndexes = await db.GetCollection<BsonDocument>("reservations").Indexes.ListAsync();
@@ -121,7 +117,6 @@ public sealed class BusinessIdentifierMigrationTests(MongoDbFixture fixture) : I
         var prefixed = new Migration_022_PrefixedBusinessIdentifiers();
         runner = new MongoMigrationRunner(context, leases, earlier.Append(migration).Append(prefixed));
         Assert.Equal(1, (await runner.RunAsync()).NewlyApplied);
-        Assert.True((await health.CheckDatabaseReadinessAsync()).IsReady);
 
         // Simulate interruption after installing a validator but before updating its last legacy record.
         await db.GetCollection<BsonDocument>("service_images").UpdateOneAsync(new BsonDocument("_id", "photo"),

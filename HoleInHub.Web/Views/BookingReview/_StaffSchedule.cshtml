@@ -174,10 +174,16 @@
             <input type="hidden" name="startTime" />
             <input type="hidden" name="resourceId" />
             <input type="hidden" name="sourceResourceId" />
-            <label class="staff-upgrade-consent" data-upgrade-consent hidden>
-                <input type="checkbox" name="confirmVipUpgrade" value="true" />
-                <span>The customer agreed to VIP pricing.</span>
-            </label>
+            <div data-upgrade-consent hidden>
+                <label class="field">
+                    <span>Agreed VIP total (PHP)</span>
+                    <input type="number" name="agreedVipPrice" min="0.01" step="0.01" required disabled />
+                </label>
+                <label class="staff-upgrade-consent">
+                    <input type="checkbox" name="confirmVipUpgrade" value="true" />
+                    <span>The customer agreed to this VIP total.</span>
+                </label>
+            </div>
             <ul class="staff-batch-summary" data-batch-summary hidden></ul>
             <div class="logout-actions">
                 <button type="button" class="button button-tertiary" data-move-undo data-no-icon>Undo</button>

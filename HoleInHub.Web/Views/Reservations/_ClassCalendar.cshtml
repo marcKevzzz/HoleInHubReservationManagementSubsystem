@@ -12,10 +12,10 @@
 }
 <section class="booking-step booking-schedule" aria-labelledby="class-calendar-heading">
     @foreach(var program in programs){
-        <section class="booking-detail-section"><h2>Lesson program registration</h2>
-        <p>Register by @DashboardMetrics.Local(program.RegistrationEndsUtc!.Value.AddMinutes(-1)).ToString("d MMM yyyy, h:mm tt") Manila · @program.RemainingSeats seats left</p>
+        <section class="booking-detail-section"><h2>@T("Lesson program registration")</h2>
+        <p>@F("Register by {0} Manila time", DashboardMetrics.Local(program.RegistrationEndsUtc!.Value.AddMinutes(-1)).ToString("d MMM yyyy, h:mm tt")) · @F("{0} seats left", program.RemainingSeats)</p>
         <p>@string.Join(" · ", program.Dates.Select(x => DashboardMetrics.Local(x).ToString("ddd, d MMM · h:mm tt")))</p>
-        <a class="button" asp-action="Create" asp-route-service="@service" asp-route-classSessionId="@program.ClassSessionId" asp-route-plain="1">Register · @program.Dates.Length lessons</a></section>
+        <a class="button" asp-action="Create" asp-route-service="@service" asp-route-classSessionId="@program.ClassSessionId" asp-route-plain="1">@T("Register") · @F(program.Dates.Length == 1 ? "{0} lesson" : "{0} lessons", program.Dates.Length)</a></section>
     }
     <h2 id="class-calendar-heading">@T("Choose date & time")</h2>
     @if (months.Length == 0) { <p class="notice">@T("There are no published classes with seats available.")</p> }
@@ -35,7 +35,7 @@
         </form></div>
         @if(dates.TryGetValue(selected,out var slots) && selected.Month==month.Month && selected.Year==month.Year){
             <div><h3>@selected.ToString("dddd, d MMMM")</h3>
-            @foreach(var slot in slots){<p><a class="button button-secondary" asp-action="Create" asp-route-service="@service" asp-route-classSessionId="@slot.ClassSessionId">@DashboardMetrics.Local(slot.StartUtc).ToString("h:mm tt") Manila · @slot.RemainingSeats @T("learner seats left") @(slot.Dates.Length > 0 ? $"· {slot.Dates.Length} lessons · ₱{slot.Price:N2} per learner" : "")</a></p>@if(slot.Dates.Length > 0){<ul>@foreach(var lesson in slot.Dates){<li>@DashboardMetrics.Local(lesson).ToString("ddd, d MMM yyyy · h:mm tt")</li>}</ul>}}
+            @foreach(var slot in slots){<p><a class="button button-secondary" asp-action="Create" asp-route-service="@service" asp-route-classSessionId="@slot.ClassSessionId">@DashboardMetrics.Local(slot.StartUtc).ToString("h:mm tt") · @T("Manila time") · @F("{0} seats left", slot.RemainingSeats) @(slot.Dates.Length > 0 ? "· " + F(slot.Dates.Length == 1 ? "{0} lesson" : "{0} lessons", slot.Dates.Length) + " · " + F("₱{0:N2} per learner", slot.Price) : "")</a></p>@if(slot.Dates.Length > 0){<ul>@foreach(var lesson in slot.Dates){<li>@DashboardMetrics.Local(lesson).ToString("ddd, d MMM yyyy · h:mm tt")</li>}</ul>}}
             </div>
         }
         </div>

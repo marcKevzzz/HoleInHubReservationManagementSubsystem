@@ -16,7 +16,6 @@ public sealed partial class ReservationService
         var start = TimeZoneInfo.ConvertTimeToUtc(first.ToDateTime(TimeOnly.MinValue), ReservationRules.Manila);
         var end = TimeZoneInfo.ConvertTimeToUtc(next.ToDateTime(TimeOnly.MinValue), ReservationRules.Manila);
         var now = (clock ?? TimeProvider.System).GetUtcNow();
-        await ProcessPendingAsync(ct);
         var bays = await GetRentalBaysAsync(service?.Id, ct);
         var occupied = await persistence.ReadOccupiedIntervalsAsync(start, end, bays.Select(bay => bay.Id).ToArray(), now.UtcDateTime, ct);
         var days = new List<WholeShopDayAvailability>();

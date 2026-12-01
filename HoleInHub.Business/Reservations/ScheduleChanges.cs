@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 using HoleInHub.Data.Reservations;
@@ -12,7 +13,8 @@ public sealed record ScheduleChangeDto(string Id, string Status, DateTime Reques
 public sealed partial class ReservationService
 {
     public async Task MoveStaffBookingAsync(string id, long revision, string commandId, DateOnly date, TimeOnly time,
-        string actor, CancellationToken ct, string? resourceId = null, string? sourceResourceId = null, bool confirmVipUpgrade = false)
+        string actor, CancellationToken ct, string? resourceId = null, string? sourceResourceId = null,
+        bool confirmVipUpgrade = false, decimal? agreedVipPrice = null)
     {
         if (revision < 0 || !Guid.TryParseExact(commandId, "N", out _) || string.IsNullOrWhiteSpace(actor))
         {
@@ -25,6 +27,10 @@ public sealed partial class ReservationService
             ? JsonSerializer.SerializeToUtf8Bytes(new { id, revision, commandId, date, time, actor })
             : JsonSerializer.SerializeToUtf8Bytes(new { id, revision, commandId, date, time, actor, resourceId, sourceResourceId });
         if (confirmVipUpgrade) { payload = JsonSerializer.SerializeToUtf8Bytes(new { payload = Convert.ToBase64String(payload), confirmVipUpgrade }); }
+        if (agreedVipPrice is decimal agreedAmount)
+        {
+            payload = JsonSerializer.SerializeToUtf8Bytes(new { payload = Convert.ToBase64String(payload), agreedVipPrice = agreedAmount.ToString("G29", CultureInfo.InvariantCulture) });
+        }
         var hash = Convert.ToHexString(SHA256.HashData(payload));
         var prior = saved.History.FirstOrDefault(entry => entry.CommandId == commandId);
         if (prior is not null)
@@ -43,6 +49,10 @@ public sealed partial class ReservationService
         var upgrading = !assigned && target?.Service == "VIP" && booking.Service == "Regular";
         if (!assigned)
         { ValidateTimelineServiceChange(booking.Service, target?.Service ?? booking.Service, booking.ResourceIds.Length, confirmVipUpgrade); }
+        if (upgrading && (agreedVipPrice is not decimal amount || amount <= 0 || decimal.Round(amount, 2) != amount))
+        {
+            throw new ReservationValidationException("Enter the agreed VIP total in pesos with up to two decimal places.");
+        }
         var resources = booking.ResourceIds.Select(resource => resource == sourceResourceId ? resourceId! : resource).ToArray();
         var duration = (int)(booking.EndUtc - booking.StartUtc).TotalMinutes;
         var (start, end) = await PreviewBookingIntervalAsync(date, time, duration,
@@ -53,7 +63,8 @@ public sealed partial class ReservationService
         {
             await persistence.DecideScheduleChangeAsync(id, commandId, revision, true, resources, actor,
                 upgrading ? $"Regular to VIP upgrade: {sourceResourceId} to {resourceId}. Staff confirmed customer agreement to VIP pricing." : "Moved on the staff timeline.",
-                now.UtcDateTime, ct, proposal, upgrading, validateCapacity: ValidateStoredCapacity, validateSession: ValidateChangedSession, requireCoach: PhilippineCoachSchedulesEnabled);
+                now.UtcDateTime, ct, proposal, upgrading, validateCapacity: ValidateStoredCapacity, validateSession: ValidateChangedSession,
+                requireCoach: PhilippineCoachSchedulesEnabled, agreedVipPrice: agreedVipPrice);
         }
         catch (AllocationConflictException error) { throw new ReservationValidationException(error.Message); }
     }

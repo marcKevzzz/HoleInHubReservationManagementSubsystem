@@ -18,7 +18,7 @@ test(key ? `Alt+${key} previews the destination day and opens move confirmation`
         closest: selector => selector === '[data-move-booking]' ? bar : source, setAttribute() {}, title: '', focus() {},
         cloneNode() { return { style: style(), classList: classes, removeAttribute() {}, setAttribute() {}, remove() {} }; } };
     const submit = { querySelector: () => ({}) };
-    const form = node({ elements: Object.fromEntries(['revision','commandId','date','startTime','resourceId','sourceResourceId','confirmVipUpgrade'].map(k => [k, node({})])), querySelector: () => submit });
+    const form = node({ elements: Object.fromEntries(['revision','commandId','date','startTime','resourceId','sourceResourceId','confirmVipUpgrade','agreedVipPrice'].map(k => [k, node({})])), querySelector: () => submit });
     const undo = node({}), description = {}, error = {}, dragError = {};
     const dialog = node({ open: false, showModal() { this.open = true; }, querySelector: s => ({ 'h2': {}, '[data-upgrade-consent]': {}, '[data-move-form]': form, '[data-move-undo]': undo, '[data-move-description]': description, '[data-move-error]': error }[s]) });
     let scroll = 0;

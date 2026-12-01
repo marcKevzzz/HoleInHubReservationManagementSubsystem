@@ -29,14 +29,15 @@ public sealed class BookingReviewController(ReservationService reservations, Tim
 
     [HttpPost("/staff/reservations/{id}/move"), ValidateAntiForgeryToken]
     public async Task<IActionResult> Move(string id, long? revision, string commandId, DateOnly? date, TimeOnly? startTime,
-        string? resourceId, string? sourceResourceId, CancellationToken ct, bool confirmVipUpgrade = false)
+        string? resourceId, string? sourceResourceId, CancellationToken ct, bool confirmVipUpgrade = false, decimal? agreedVipPrice = null)
     {
         var actor = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (string.IsNullOrWhiteSpace(actor)) { return Forbid(); }
         if (!ModelState.IsValid || revision is null || date is null || startTime is null) { return BadRequest(new { error = "Reload the schedule and choose a valid time." }); }
         try
         {
-            await reservations.MoveStaffBookingAsync(id, revision.Value, commandId, date.Value, startTime.Value, actor, ct, resourceId, sourceResourceId, confirmVipUpgrade);
+            await reservations.MoveStaffBookingAsync(id, revision.Value, commandId, date.Value, startTime.Value, actor, ct,
+                resourceId, sourceResourceId, confirmVipUpgrade, agreedVipPrice);
             new ToastNotice("success", confirmVipUpgrade ? "Booking upgraded to VIP" : "Booking moved", date.Value.ToString("d MMM") + " at " + startTime.Value.ToString("h:mm tt"),
                 Url.Action(nameof(Details), new { id, date = date.Value.ToString("yyyy-MM-dd") }), "View booking").Store(TempData);
             return Json(new { redirect = Url.Action(nameof(Index), new { date = date.Value.ToString("yyyy-MM-dd") }) });
@@ -73,7 +74,6 @@ public sealed class BookingReviewController(ReservationService reservations, Tim
         if (dateError is not null) { new ToastNotice("warning", "Invalid date", dateError).Store(TempData); }
         var lookup = await LookupBookingsAsync(day, Request.Query["reservation_id"].FirstOrDefault() ?? reference, ct);
 
-        await reservations.ProcessPendingAsync(ct);
         var bays = await reservations.GetStaffScheduleAsync(day, ct);
         var bookable = bays.Where(bay => bay.Active && bay.Service is ("Regular" or "VIP"))
             .Select(bay => new ResourceDto(bay.Id, bay.Name, bay.Service)).ToArray();

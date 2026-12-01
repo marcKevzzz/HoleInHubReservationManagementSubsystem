@@ -27,6 +27,48 @@ public sealed class ReservationReminderTests(MongoDbFixture fixture) : IClassFix
     };
 
     [Fact]
+    public async Task LifecyclePassBoundsEachBatchAndResumesPastAlreadyQueuedNotifications()
+    {
+        var context = fixture.CreateDbContext();
+        var now = DateTime.UtcNow.Date.AddHours(4);
+        var reservations = context.Database.GetCollection<ReservationRecord>("reservations");
+        var messages = context.Database.GetCollection<OutboxRecord>("outbox");
+        var rows = new List<ReservationRecord>();
+        for (var index = 0; index < 51; index++)
+        {
+            var expired = Booking(now);
+            expired.Status = "Pending";
+            expired.ReviewDeadlineUtc = now.AddMinutes(-10);
+            var overdue = Booking(now.AddHours(2));
+            overdue.Status = "Pending";
+            overdue.ReviewDeadlineUtc = now;
+            var reviewing = Booking(now.AddHours(3));
+            reviewing.Status = "Pending";
+            reviewing.ReviewDeadlineUtc = now.AddMinutes(10);
+            reviewing.ReviewAlertsUtc = [now];
+            rows.AddRange([expired, overdue, reviewing, Booking(now.AddMinutes(15))]);
+        }
+        await reservations.InsertManyAsync(rows);
+
+        ReservationService Worker() => new(new ReservationPersistence(context), new OutboxPersistence(context),
+            Options.Create(new ReservationPolicy { StaffEmails = ["staff@example.test"] }), new ReminderTime(now));
+        async Task AssertProcessedAsync(long expected)
+        {
+            Assert.Equal(expected, await reservations.CountDocumentsAsync(x => x.Status == "Expired"));
+            Assert.Equal(expected, await reservations.CountDocumentsAsync(x => x.History.Any(h => h.Status == "Review overdue")));
+            Assert.Equal(expected, await messages.CountDocumentsAsync(x => x.ReminderStartUtc != null));
+            Assert.Equal(expected, await messages.CountDocumentsAsync(x => x.Subject.StartsWith("Pending request:")));
+        }
+
+        var progress = await Worker().ProcessPendingAsync(default);
+        await AssertProcessedAsync(50);
+        progress = await Worker().ProcessPendingAsync(default, progress);
+        await AssertProcessedAsync(51);
+        Assert.Null(progress.Reminders);
+        Assert.Null(progress.ReviewAlerts);
+    }
+
+    [Fact]
     public async Task ConcurrentWorkerScansQueueOneReminderPerCurrentScheduleAndCatchLateConfirmation()
     {
         Assert.True(fixture.IsServerAvailable, "Start the local MongoDB replica set.");

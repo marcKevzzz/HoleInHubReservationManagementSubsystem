@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.RegularExpressions;
+using HoleInHub.Business.Reservations;
 using HoleInHub.Data.Context;
 using HoleInHub.Data.Migrations.Definitions;
 using HoleInHub.Data.Reservations;
@@ -40,6 +41,67 @@ public sealed class AccountHubAccessTests
 public sealed class AccountHubIdentityTests
 {
     [Fact]
+    public async Task MyReservationsPagesOwnedUpcomingAndPastBookings()
+    {
+        var database = $"hih_account_pages_{Guid.NewGuid():N}";
+        await using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+            builder.UseEnvironment("Testing").ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["MongoDb:ConnectionString"] = "mongodb://localhost:27017/?replicaSet=rs0",
+                ["MongoDb:DatabaseName"] = database,
+                ["MongoDb:ReplicaSetName"] = "rs0"
+            })));
+        using var scope = factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<IMongoDbContext>();
+        try
+        {
+            var indexes = new Migration_035_AccountReservationHistory();
+            await indexes.UpAsync(context.Database, default);
+            await indexes.UpAsync(context.Database, default);
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<AccountUser>>();
+            var owner = new AccountUser { Email = "history@example.test", EmailConfirmed = true };
+            Assert.True((await users.CreateAsync(owner, "GoodPassword123!")).Succeeded);
+            var now = DateTime.UtcNow;
+            var rows = Enumerable.Range(1, 21).Select(number => new ReservationRecord
+            {
+                Id = $"upcoming-{number:D2}", Reference = $"HIH-PAGE-{number:D2}", AccountId = owner.Id,
+                Service = "Regular", Status = "Confirmed", StartUtc = now.AddDays(2), EndUtc = now.AddDays(2).AddHours(1)
+            }).ToList();
+            rows.Add(new ReservationRecord { Id = "past", Reference = "HIH-PAST", AccountId = owner.Id,
+                Service = "Regular", Status = "Completed", StartUtc = now.AddDays(-2), EndUtc = now.AddDays(-2).AddHours(1),
+                History = [new HistoryRecord { Status = "Completed", Actor = "staff", Reason = "Detail-only audit history", AtUtc = now.AddDays(-2) }] });
+            rows.Add(new ReservationRecord { Id = "foreign", Reference = "HIH-FOREIGN", AccountId = "another-account",
+                Service = "Regular", Status = "Confirmed", StartUtc = now.AddDays(2), EndUtc = now.AddDays(2).AddHours(1) });
+            await context.Database.GetCollection<ReservationRecord>("reservations").InsertManyAsync(rows);
+
+            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
+            var signIn = await client.GetStringAsync("/account/sign-in");
+            using var signedIn = await client.PostAsync("/account/sign-in", Form(signIn, new() { ["Email"] = owner.Email, ["Password"] = "GoodPassword123!" }));
+            Assert.Equal(HttpStatusCode.Redirect, signedIn.StatusCode);
+            var first = await client.GetStringAsync("/my-reservations?view=upcoming");
+            Assert.Contains("Page 1 of 2", first);
+            Assert.Contains("HIH-PAGE-01", first);
+            Assert.DoesNotContain("HIH-PAGE-21", first);
+            Assert.DoesNotContain("HIH-FOREIGN", first);
+            Assert.DoesNotContain("HIH-PAST", first);
+            var last = await client.GetStringAsync("/my-reservations?view=upcoming&page=2147483647");
+            Assert.Contains("Page 2 of 2", last);
+            Assert.Contains("HIH-PAGE-21", last);
+            Assert.DoesNotContain("HIH-PAGE-20", last);
+            var past = await client.GetStringAsync("/my-reservations?view=past");
+            Assert.Contains("HIH-PAST", past);
+            Assert.DoesNotContain("HIH-PAGE-01", past);
+            Assert.DoesNotContain("Detail-only audit history", past);
+            var history = await scope.ServiceProvider.GetRequiredService<ReservationService>().GetOwnedHistoryAsync(owner.Id, "past", 1, default);
+            Assert.Equal(22, history.Counts["all"]);
+            Assert.Equal(21, history.Counts["upcoming"]);
+            Assert.Empty(Assert.Single(history.Items).History);
+            Assert.Contains("Detail-only audit history", await client.GetStringAsync("/Reservations/Details/past"));
+        }
+        finally { await context.Client.DropDatabaseAsync(database); }
+    }
+
+    [Fact]
     public async Task ProfileUpdatesOnlyCurrentContactAndTransactionsContainOnlyOwnedDemoBookings()
     {
         var database = $"holeinhub_hub_test_{Guid.NewGuid():N}";
@@ -56,6 +118,7 @@ public sealed class AccountHubIdentityTests
         {
             await new AccountsMigration().UpAsync(context.Database, CancellationToken.None);
             await new Migration_002_Reservations().UpAsync(context.Database, CancellationToken.None);
+            await new Migration_008_ServiceCatalog().UpAsync(context.Database, CancellationToken.None);
             var users = scope.ServiceProvider.GetRequiredService<UserManager<AccountUser>>();
             var owner = new AccountUser { Email = "owner@example.com", FirstName = "Original", LastName = "Owner", Phone = "09123456789", EmailConfirmed = true };
             var other = new AccountUser { Email = "other@example.com", FirstName = "Other", LastName = "Player", Phone = "09123456789" };

@@ -6,6 +6,7 @@ namespace HoleInHub.Data.Reservations;
 
 public sealed partial class ReservationPersistence(IMongoDbContext context)
 {
+    public const int LifecycleBatchSize = 50;
     public Task<bool> ExistsAsync(string id, CancellationToken ct) => Reservations.Find(x => x.Id == id).AnyAsync(ct);
 
     private IMongoCollection<ReservationRecord> Reservations => context.Database.GetCollection<ReservationRecord>("reservations");
@@ -13,13 +14,18 @@ public sealed partial class ReservationPersistence(IMongoDbContext context)
     public async Task<IReadOnlyList<ResourceRecord>> CatalogAsync(CancellationToken ct) => await Resources.Find(x => x.Active).SortBy(x => x.Id).ToListAsync(ct);
     public Task<List<ResourceRecord>> ReadResourceDirectoryAsync(CancellationToken ct) =>
         Resources.Find(_ => true).SortBy(x => x.Service).ThenBy(x => x.Name).ThenBy(x => x.Id).ToListAsync(ct);
-    public async Task<IReadOnlyList<ReservationRecord>> OwnedAsync(string accountId, CancellationToken ct) => await Reservations.Find(x => x.AccountId == accountId).SortByDescending(x => x.CreatedUtc).ToListAsync(ct);
     public Task<ReservationRecord?> OwnedAsync(string accountId, string id, CancellationToken ct) => Reservations.Find(x => x.Id == id && x.AccountId == accountId).FirstOrDefaultAsync(ct)!;
     public Task<ReservationRecord?> LatestOwnedAsync(string accountId, CancellationToken ct) => Reservations.Find(x => x.AccountId == accountId).SortByDescending(x => x.CreatedUtc).FirstOrDefaultAsync(ct)!;
     public Task<ReservationRecord?> ByKeyAsync(string accountId, string key, CancellationToken ct) => Reservations.Find(x => x.AccountId == accountId && x.IdempotencyKey == key).FirstOrDefaultAsync(ct)!;
-    private static FilterDefinition<ReservationRecord> HoldingCapacity(DateTime now) =>
-        Builders<ReservationRecord>.Filter.Where(x => x.Status == "Confirmed" || x.Status == "Checked-In" ||
-            x.Status == "Pending" && (x.Service == "WholeShop" || x.ReviewDeadlineUtc > now));
+    private static FilterDefinition<ReservationRecord> HoldingCapacity(DateTime now)
+    {
+        var filter = Builders<ReservationRecord>.Filter;
+        var rental = filter.Eq(x => x.Service, "WholeShop");
+        var legacyRental = rental & !filter.Gte(x => x.PolicyVersion, 1);
+        var liveHold = filter.Gt(x => x.ReviewDeadlineUtc, now) & (rental | filter.Gt(x => x.StartUtc, now));
+        return filter.In(x => x.Status, ["Confirmed", "Checked-In"]) |
+            (filter.Eq(x => x.Status, "Pending") & (liveHold | legacyRental));
+    }
 
     public async Task<string[]> OccupiedAsync(DateTime start, DateTime end, CancellationToken ct, DateTime? now = null)
     {
@@ -181,7 +187,8 @@ public sealed partial class ReservationPersistence(IMongoDbContext context)
         var eligible = filters.Where(x => x.Status == "Pending" &&
             (x.PackageId != null && x.ReviewDeadlineUtc <= now || x.Service != "WholeShop" && x.StartUtc <= now ||
              x.Service == "WholeShop" && x.PolicyVersion >= 1 && x.ReviewDeadlineUtc <= now));
-        var due = await Reservations.Find(eligible).ToListAsync(ct);
+        var due = await Reservations.Find(eligible).SortBy(x => x.ReviewDeadlineUtc).ThenBy(x => x.Id)
+            .Limit(LifecycleBatchSize).ToListAsync(ct);
         foreach (var record in due)
         {
             using var session = await context.Client.StartSessionAsync(cancellationToken: ct);
@@ -328,9 +335,10 @@ public sealed partial class ReservationPersistence(IMongoDbContext context)
     {
         var filters = Builders<ReservationRecord>.Filter;
         const string marker = "Review overdue";
-        var eligible = filters.Where(x => x.Status == "Pending" && x.Service != "WholeShop" &&
+        var eligible = filters.Where(x => x.Status == "Pending" && x.Service != "WholeShop" && x.PackageId == null &&
             x.ReviewDeadlineUtc <= now && x.StartUtc > now) & filters.Not(filters.ElemMatch(x => x.History, entry => entry.Status == marker));
-        var due = await Reservations.Find(eligible).ToListAsync(ct);
+        var due = await Reservations.Find(eligible).SortBy(x => x.ReviewDeadlineUtc).ThenBy(x => x.Id)
+            .Limit(LifecycleBatchSize).ToListAsync(ct);
         foreach (var record in due)
         {
             using var session = await context.Client.StartSessionAsync(cancellationToken: ct);
@@ -369,8 +377,6 @@ public sealed partial class ReservationPersistence(IMongoDbContext context)
         }
     }
 
-    public async Task<IReadOnlyList<ReservationRecord>> PendingAsync(DateTime now, CancellationToken ct) =>
-        await Reservations.Find(x => x.Status == "Pending" && x.ReviewDeadlineUtc > now && (x.Service != "WholeShop" || x.PolicyVersion >= 1)).ToListAsync(ct);
 }
 public sealed class AllocationConflictException(string message, bool sessionUnavailable = false) : Exception(message)
 {

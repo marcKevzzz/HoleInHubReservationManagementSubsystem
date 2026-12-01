@@ -19,8 +19,7 @@ public sealed class MongoDbFixture : IAsyncLifetime
     public IMongoClient Client { get; private set; } = null!;
     public bool IsServerAvailable { get; private set; }
     public static IReadOnlyList<IMongoMigration> Migrations { get; } = new ServiceCollection().AddHoleInHubMigrations()
-        .Where(service => service.ServiceType == typeof(IMongoMigration))
-        .Select(service => (IMongoMigration)Activator.CreateInstance(service.ImplementationType!)!)
+        .Select(service => service.ImplementationInstance).OfType<IMongoMigration>()
         .OrderBy(migration => migration.MigrationId, StringComparer.Ordinal).ToArray();
 
     public MongoDbFixture()

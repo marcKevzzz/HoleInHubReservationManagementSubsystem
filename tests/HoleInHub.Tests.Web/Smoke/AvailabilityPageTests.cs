@@ -30,6 +30,7 @@ public sealed class AvailabilityPageTests
         try
         {
             await new Migration_002_Reservations().UpAsync(context.Database, CancellationToken.None);
+            await new Migration_008_ServiceCatalog().UpAsync(context.Database, CancellationToken.None);
             using var client = factory.CreateClient();
             var date = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(7)).ToString("yyyy-MM-dd");
             var response = await client.GetAsync($"/availability?date={date}&startTime=14:30&durationMinutes=90&service=VIP");

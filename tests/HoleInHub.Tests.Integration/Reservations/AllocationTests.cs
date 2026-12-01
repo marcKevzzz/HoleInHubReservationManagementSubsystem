@@ -293,7 +293,16 @@ public sealed class AllocationTests(MongoDbFixture fixture) : IClassFixture<Mong
     [Fact]
     public async Task ConcurrentOverlapsHaveOneWinner()
     {
-        var (store, _) = await Setup(); async Task<bool> Attempt() { try { await store.InsertAsync(Request(["bay-1"]), default); return true; } catch (AllocationConflictException) { return false; } }
+        var (store, _) = await Setup();
+        var start = DateTime.UtcNow.Date.AddDays(1).AddHours(4);
+        async Task<bool> Attempt()
+        {
+            var request = Request(["bay-1"]);
+            request.StartUtc = start;
+            request.EndUtc = start.AddHours(1);
+            try { await store.InsertAsync(request, default); return true; }
+            catch (AllocationConflictException) { return false; }
+        }
         var results = await Task.WhenAll(Attempt(), Attempt()); Assert.Single(results, x => x);
     }
     [Fact]
@@ -340,7 +349,18 @@ public sealed class AllocationTests(MongoDbFixture fixture) : IClassFixture<Mong
     [Fact]
     public async Task MultiBayFailureDoesNotPartiallyHold()
     {
-        var (store, _) = await Setup(); await store.InsertAsync(Request(["bay-1"]), default); await Assert.ThrowsAsync<AllocationConflictException>(() => store.InsertAsync(Request(["bay-1", "bay-2"]), default)); await store.InsertAsync(Request(["bay-2"]), default);
+        var (store, _) = await Setup();
+        var start = DateTime.UtcNow.Date.AddDays(1).AddHours(4);
+        ReservationRecord FutureRequest(string[] bays)
+        {
+            var request = Request(bays);
+            request.StartUtc = start;
+            request.EndUtc = start.AddHours(1);
+            return request;
+        }
+        await store.InsertAsync(FutureRequest(["bay-1"]), default);
+        await Assert.ThrowsAsync<AllocationConflictException>(() => store.InsertAsync(FutureRequest(["bay-1", "bay-2"]), default));
+        await store.InsertAsync(FutureRequest(["bay-2"]), default);
     }
     [Fact]
     public async Task EightHourCalendarAndQuoteRespectFinalHalfHourAndAdjacentBookings()

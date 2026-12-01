@@ -6,6 +6,11 @@ using HoleInHub.Data.Services;
 using Microsoft.Extensions.Options;
 namespace HoleInHub.Business.Reservations;
 
+public sealed record BookingReviewWindows(DateTime? Regular, DateTime? VipAndCoaching, DateTime WholeShop);
+public sealed record ReservationNotificationProgress(ReservationBatchCursor? Reminders, ReservationBatchCursor? ReviewAlerts);
+public sealed record CustomerReservationPage(string Filter, int Page, int PageCount,
+    IReadOnlyDictionary<string, long> Counts, IReadOnlyList<ReservationDto> Items);
+
 public sealed partial class ReservationService(ReservationPersistence persistence, OutboxPersistence outbox, IOptions<ReservationPolicy> policy, TimeProvider? clock = null, HoleInHub.Business.Settings.OperationalSettings? settings = null, ServiceCatalogPersistence? serviceCatalog = null)
 {
     private ReservationPolicy? runtimePolicy;
@@ -37,13 +42,16 @@ public sealed partial class ReservationService(ReservationPersistence persistenc
     {
         var entry = await ResolveBookingServiceAsync(service, serviceEntryId, ct);
         var midnight = DashboardMetrics.Utc(date);
-        var now = (clock ?? TimeProvider.System).GetUtcNow().UtcDateTime;
-        var occupancy = await persistence.ReadBayOccupancyAsync(midnight, midnight.AddDays(1), now, ct);
+        await LoadOperationalPolicyAsync(ct);
+        var now = (clock ?? TimeProvider.System).GetUtcNow();
+        var earliestStart = effectivePolicy.HasReviewWindow ? CalculateReviewDeadline(service, now) : (DateTime?)null;
+        var occupancy = await persistence.ReadBayOccupancyAsync(midnight, midnight.AddDays(1), now.UtcDateTime, ct);
         var ids = (await GetServiceBaysAsync(service, entry, ct)).Select(bay => bay.Id).ToArray();
         var slots = new Dictionary<int, string[]>();
         for (var minute = ReservationRules.OpeningHour(date.DayOfWeek) * 60; minute < 1440; minute += 30)
         {
             var start = midnight.AddMinutes(minute);
+            if (earliestStart is null || start < earliestStart.Value) { slots[minute] = []; continue; }
             var overlaps = occupancy.Where(row => row.StartUtc < start.AddMinutes(30) && row.EndUtc > start).ToArray();
             slots[minute] = ids.Where(id => !overlaps.Any(row => row.ResourceIds.Length == 0 || row.ResourceIds.Contains(id))).ToArray();
         }
@@ -51,13 +59,17 @@ public sealed partial class ReservationService(ReservationPersistence persistenc
     }
 
     public async Task<IReadOnlyList<AvailabilityDto>> GetAvailabilityAsync(DateOnly date, TimeOnly startTime, int durationMinutes,
-        string service, CancellationToken ct, string? serviceEntryId = null)
+        string service, CancellationToken ct, string? serviceEntryId = null, bool enforceStaffReview = false)
     {
         var entry = await ResolveBookingServiceAsync(service, serviceEntryId, ct);
         var (start, end) = PreviewServiceInterval(entry, date, startTime, durationMinutes, service);
         var now = (clock ?? TimeProvider.System).GetUtcNow();
         BookingRules.ValidateLeadTime(service, start, now);
-        await ProcessPendingAsync(ct);
+        if (enforceStaffReview)
+        {
+            await LoadOperationalPolicyAsync(ct);
+            GetReviewDeadline(service, start, now);
+        }
         var occupied = await persistence.OccupiedAsync(start, end, ct, now.UtcDateTime);
         var coachAvailable = !RequiresCoach(service) || (await persistence.AvailableCoachesAsync(start, end, now.UtcDateTime, ct, serviceEntryId: serviceEntryId ?? service)).Count > 0;
         var bays = service == "WholeShop" ? await GetRentalBaysAsync(serviceEntryId, ct)
@@ -117,7 +129,6 @@ public sealed partial class ReservationService(ReservationPersistence persistenc
             throw new ReservationValidationException("Choose a future reservation time.");
         }
 
-        await ProcessPendingAsync(ct);
         var reviewDeadline = package != null ? now.AddHours(1) : GetReviewDeadline(request.Service, start, new DateTimeOffset(now));
         var reviewStart = package != null ? now : request.Service == "WholeShop" ? (DateTime?)null : ReviewClock.AddMinutes(new DateTimeOffset(now), 0, effectivePolicy);
         var alertMinutes = request.Service == "Regular" ? new[] { 15, 25 } : new[] { 30, 50 };
@@ -306,22 +317,31 @@ public sealed partial class ReservationService(ReservationPersistence persistenc
         var record = await persistence.LatestOwnedAsync(accountId, ct);
         return record == null ? null : new(record.FirstName, record.LastName, record.Phone);
     }
-    public async Task<IReadOnlyList<ReservationDto>> GetOwnedAsync(string accountId, CancellationToken ct) => (await persistence.OwnedAsync(accountId, ct)).Select(Map).ToArray();
+    public async Task<CustomerReservationPage> GetOwnedHistoryAsync(string accountId, string? view, int page, CancellationToken ct)
+    {
+        var history = await persistence.OwnedHistoryAsync(accountId, view, page, (clock ?? TimeProvider.System).GetUtcNow().UtcDateTime, ct);
+        return new(history.Filter, history.Page, history.PageCount, history.Counts, history.Items.Select(Map).ToArray());
+    }
+
+    public async Task<IReadOnlyList<ReservationDto>> GetOwnedTransactionsAsync(string accountId, CancellationToken ct) =>
+        (await persistence.OwnedTransactionsAsync(accountId, ct)).Select(Map).ToArray();
     public async Task<ReservationDto?> GetOwnedAsync(string accountId, string id, CancellationToken ct) { var record = await persistence.OwnedAsync(accountId, id, ct); return record == null ? null : Map(record); }
-    public async Task ProcessPendingAsync(CancellationToken ct)
+    public async Task<ReservationNotificationProgress> ProcessPendingAsync(CancellationToken ct, ReservationNotificationProgress? progress = null)
     {
         await LoadOperationalPolicyAsync(ct);
         var now = (clock ?? TimeProvider.System).GetUtcNow().UtcDateTime;
         await persistence.ExpireAsync(now, effectivePolicy.StaffEmails, ct);
         await persistence.MarkOverdueAsync(now, effectivePolicy.StaffEmails, ct);
-        foreach (var reservation in await persistence.UpcomingRemindersAsync(now, ct))
+        var reminders = await persistence.UpcomingRemindersAsync(now, progress?.Reminders, ct);
+        foreach (var reservation in reminders)
         {
             if (ReservationReminderPolicy.Create(reservation, now) is { } reminder)
             {
                 await outbox.EnqueueAsync(reminder, ct);
             }
         }
-        foreach (var record in await persistence.PendingAsync(now, ct))
+        var reviews = await persistence.PendingReviewAlertsAsync(now, progress?.ReviewAlerts, ct);
+        foreach (var record in reviews)
         {
             var alerts = record.ReviewAlertsUtc ?? ((record.ReviewDeadlineUtc - record.CreatedUtc).TotalMinutes > 30 ? new[] { 30, 50 } : new[] { 15, 25 }).Select(minutes => record.CreatedUtc.AddMinutes(minutes)).ToArray();
             for (var index = 0; index < alerts.Length; index++)
@@ -337,11 +357,28 @@ public sealed partial class ReservationService(ReservationPersistence persistenc
                 }
             }
         }
+        // Continue past rows already queued on later polls. A short batch ends the sweep.
+        return new(
+            reminders.Count == ReservationPersistence.LifecycleBatchSize ? new(reminders[^1].StartUtc, reminders[^1].Id) : null,
+            reviews.Count == ReservationPersistence.LifecycleBatchSize ? new(reviews[^1].ReviewDeadlineUtc, reviews[^1].Id) : null);
     }
+    public async Task<BookingReviewWindows> GetBookingReviewWindowsAsync(CancellationToken ct)
+    {
+        await LoadOperationalPolicyAsync(ct);
+        var now = (clock ?? TimeProvider.System).GetUtcNow();
+        return new(
+            effectivePolicy.HasReviewWindow ? CalculateReviewDeadline("Regular", now) : null,
+            effectivePolicy.HasReviewWindow ? CalculateReviewDeadline("VIP", now) : null,
+            CalculateReviewDeadline("WholeShop", now));
+    }
+
+    private DateTime CalculateReviewDeadline(string service, DateTimeOffset now) =>
+        service == "WholeShop" ? now.UtcDateTime.AddMinutes(BookingRules.ReviewMinutes(service))
+            : ReviewClock.AddMinutes(now, BookingRules.ReviewMinutes(service), effectivePolicy);
+
     private DateTime GetReviewDeadline(string service, DateTime start, DateTimeOffset now)
     {
-        var deadline = service == "WholeShop" ? now.UtcDateTime.AddMinutes(BookingRules.ReviewMinutes(service))
-            : ReviewClock.AddMinutes(now, BookingRules.ReviewMinutes(service), effectivePolicy);
+        var deadline = CalculateReviewDeadline(service, now);
         if (start < deadline)
         {
             throw new ReservationValidationException("Choose a session after the staff review window finishes.");
@@ -357,14 +394,12 @@ public sealed partial class ReservationService(ReservationPersistence persistenc
     }
     public async Task<ReservationDto?> GetAccessAsync(string id, string hash, CancellationToken ct)
     {
-        await ProcessPendingAsync(ct);
         var record = await persistence.ByAccessAsync(id, hash, ct);
         return record == null ? null : Map(record);
     }
     public async Task<IReadOnlyList<ReservationDto>> GetReviewQueueAsync(CancellationToken ct,
         string filter = "all", DateOnly? day = null, bool bySession = false, int page = 0)
     {
-        await ProcessPendingAsync(ct);
         var now = (clock ?? TimeProvider.System).GetUtcNow().UtcDateTime;
         DateTime? start = day.HasValue
             ? TimeZoneInfo.ConvertTimeToUtc(day.Value.ToDateTime(TimeOnly.MinValue), ReservationRules.Manila) : null;
@@ -374,7 +409,6 @@ public sealed partial class ReservationService(ReservationPersistence persistenc
     public async Task<IReadOnlyList<ReservationDto>> GetExpiredRequestsAsync(DateOnly? day, CancellationToken ct, int page = 0, bool bySession = false)
     {
         if (day == DateOnly.MinValue) { throw new ReservationValidationException("Choose a valid session date."); }
-        await ProcessPendingAsync(ct);
         DateTime? start = day.HasValue
             ? TimeZoneInfo.ConvertTimeToUtc(day.Value.ToDateTime(TimeOnly.MinValue), ReservationRules.Manila) : null;
         return (await persistence.ExpiredRequestsAsync(start, start?.AddDays(1), ct, page, bySession)).Select(Map).ToArray();
@@ -383,7 +417,6 @@ public sealed partial class ReservationService(ReservationPersistence persistenc
 
     public async Task<ReservationDto?> GetStaffAsync(string id, CancellationToken ct)
     {
-        await ProcessPendingAsync(ct);
         var record = await persistence.ByIdAsync(id, ct);
         return record == null ? null : Map(record);
     }
@@ -422,7 +455,7 @@ public sealed partial class ReservationService(ReservationPersistence persistenc
     private static AttendanceSnapshotDto? MapAttendance(HoleInHub.Data.Reservations.ReservationAttendanceSnapshot? state) => state is null ? null
         : new(state.Status, state.StartUtc, state.EndUtc, state.CheckedInUtc, state.CheckedOutUtc);
     private static ReservationDto Map(ReservationRecord x) => new(x.Id, x.Reference, x.Service, x.Status, x.StartUtc, x.EndUtc, x.ReviewDeadlineUtc, x.ResourceIds, x.FirstName, x.LastName, x.Phone, x.Attendees, x.History.Select(h => new ReservationHistoryDto(h.Status, h.AtUtc, h.Actor, h.Reason)
-    { AttendanceBefore = MapAttendance(h.AttendanceBefore), AttendanceAfter = MapAttendance(h.AttendanceAfter) }).ToArray(), x.Notes)
+    { AttendanceBefore = MapAttendance(h.AttendanceBefore), AttendanceAfter = MapAttendance(h.AttendanceAfter), AgreedVipPrice = h.AgreedVipPrice }).ToArray(), x.Notes)
     {
         PolicyVersion = x.PolicyVersion,
         ClassSessionId = x.ClassSessionId,

@@ -1,6 +1,7 @@
 (() => {
     const dialog = document.querySelector('#booking-media-dialog');
     if (!dialog) return;
+    const { t, f } = window.HoleInHubText;
     const stage = dialog.querySelector('[data-media-stage]');
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     let closing = false;
@@ -24,14 +25,14 @@
             element.playsInline = true;
             if (item.poster) element.poster = item.poster;
         }
-        else element.alt = dialog.dataset.title || 'Venue photo';
+        else element.alt = dialog.dataset.title || t('Venue photo');
         stage.replaceChildren(element);
         const strip = dialog.querySelector('.media-thumbnails');
         strip.replaceChildren();
         if (media.length > 1) media.forEach((item, position) => {
             const button = document.createElement('button');
             button.type = 'button';
-            button.setAttribute('aria-label', 'View media ' + (position + 1));
+            button.setAttribute('aria-label', f('View media {0}', position + 1));
             button.setAttribute('aria-current', String(position === index));
             const isVideo = item.type === 'video';
             const thumb = document.createElement('img');
@@ -40,7 +41,7 @@
             thumb.alt = '';
             if (isVideo) {
                 button.classList.add('media-video-thumbnail');
-                button.setAttribute('aria-label', 'Play video ' + (position + 1));
+                button.setAttribute('aria-label', f('Play video {0}', position + 1));
                 thumb.addEventListener('error', () => thumb.remove(), { once: true });
             }
             if (thumbnail) button.append(thumb);
@@ -61,7 +62,7 @@
         if (!media.length) return;
         event.preventDefault(); event.stopPropagation();
         index = 0;
-        dialog.dataset.title = owner.querySelector('strong, h3')?.textContent || 'Venue';
+        dialog.dataset.title = owner.querySelector('strong, h3')?.textContent || t('Venue photo');
         render(); dialog.showModal();
         if (!reducedMotion.matches) dialog.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' });
     });

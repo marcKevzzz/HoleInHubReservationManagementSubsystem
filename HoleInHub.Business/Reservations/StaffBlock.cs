@@ -77,7 +77,6 @@ public sealed partial class ReservationService
         {
             throw new ReservationValidationException("Choose the current half-hour or a future time.");
         }
-        await ProcessPendingAsync(ct);
         try
         {
             return Result(await persistence.InsertBlockAsync(new ScheduleBlock

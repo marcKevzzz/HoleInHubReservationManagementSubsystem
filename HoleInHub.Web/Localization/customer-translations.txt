@@ -1004,3 +1004,171 @@ Relationship to the learner|학습자와의 관계
 Package dates · Manila|패키지 일정 · 마닐라
 Your reservation|예약 내역
 Booking contact|예약자
+Agreed VIP price|합의된 VIP 요금
+Original Regular quote|기존 일반 베이 견적
+Contact the venue for the agreed VIP price.|합의된 VIP 요금은 매장에 문의해 주세요.
+Your address *|주소 *
+ContactAddress|주소
+NonPlayerGuests|플레이하지 않는 동반 인원
+Non-playing guests (included in total)|플레이하지 않는 동반 인원(총인원에 포함)
+Registration closed|등록 마감
+Fully booked|정원 마감
+{0} seats left|잔여 {0}석
+{0} lesson|총 {0}회 수업
+{0} lessons|총 {0}회 수업
+₱{0:N2} per learner|수강생 1인당 ₱{0:N2}
+Junior group coaching with a KPGA pro.|KPGA 프로가 지도하는 주니어 그룹 레슨입니다.
+View media for {0}|{0} 사진 및 동영상 보기
+View media {0}|사진 또는 동영상 {0} 보기
+Play video {0}|동영상 {0} 재생
+Venue photo|매장 사진
+Photos and videos|사진 및 동영상
+Close gallery|갤러리 닫기
+Previous media|이전 사진 또는 동영상
+Next media|다음 사진 또는 동영상
+Register for {0}|{0} 등록하기
+Register|등록하기
+Program schedule|프로그램 일정
+Program schedule · Manila|프로그램 일정 · 마닐라 시간
+Lesson program registration|레슨 프로그램 등록
+Register by {0} Manila time|등록 마감: {0}(마닐라 시간)
+Register by {0} Manila time. Staff have one hour to confirm your registration. Once confirmed, your seats are guaranteed and we’ll email you 24 hours before each lesson.|{0}(마닐라 시간)까지 등록해 주세요. 직원이 1시간 이내에 등록을 확정합니다. 확정되면 수강 자리가 보장되며, 각 수업 24시간 전에 이메일로 알려 드립니다.
+Choose date & time|날짜 및 시간 선택
+Choose a lesson package|레슨 패키지를 선택해 주세요
+Previously selected class is unavailable|이전에 선택한 수업을 예약할 수 없습니다
+There are no published classes with seats available.|현재 등록할 수 있는 수업이 없습니다.
+Lesson package · Asia/Manila|레슨 패키지 · 마닐라 시간
+Class time · Asia/Manila|수업 시간 · 마닐라 시간
+Learner seats|수강 인원
+learner seats left|잔여석
+Learner|수강생
+Learners|수강생
+Price per learner|1인당 수강료
+per learner|수강생 1인당
+Change class or package|수업 또는 패키지 변경
+Update class and learners|수업 및 수강생 정보 업데이트
+Back to contact details|연락처 입력으로 돌아가기
+Review reservation|예약 내용 확인
+Review your request|예약 요청 확인
+Seats are held when your request is submitted for staff review. Staff must confirm the coach before approval.|예약 요청을 제출하면 수강 자리가 임시로 확보됩니다. 직원이 코치 일정을 확인한 후 승인합니다.
+Submit reservation|예약 요청 제출
+Verify email to submit|이메일 인증 후 제출
+Cancel learner seat|수강 신청 취소
+Cancel the seat for|다음 수강생의 신청을 취소하시겠습니까?
+Confirm seat cancellation|수강 취소 확정
+Parent or guardian|부모 또는 보호자
+Guardian name|보호자 이름
+Enter guardian details|보호자 정보 입력
+Use guardian details from|다음 수강생과 동일한 보호자 선택
+I'm participating|예약자도 수강합니다
+I'm the guardian|예약자가 보호자입니다
+Relationship to learner|수강생과의 관계
+Relationship to the learner *|수강생과의 관계 *
+Under 18|만 18세 미만
+Adult|성인
+Enrolled|등록됨
+Requested|요청됨
+Present|출석
+Absent|결석
+Assigned coach|담당 코치
+Next class reminder|다음 수업 알림
+Reason for cancelling (optional)|취소 사유(선택)
+Reason for rescheduling (optional)|일정 변경 사유(선택)
+Keep editing|계속 수정
+Submit change request?|변경 요청을 제출하시겠습니까?
+Your current booking stays reserved until staff approves the change.|직원이 변경을 승인할 때까지 기존 예약은 유지됩니다.
+Your original booking stays reserved until staff approve an available time.|직원이 예약 가능한 시간을 승인할 때까지 기존 예약은 유지됩니다.
+Request changes at least 1 hour before your booking and allow {0} minutes for staff review during operating hours.|예약 시작 최소 1시간 전에 변경을 요청해 주세요. 직원 검토에는 영업시간 기준 {0}분이 필요합니다.
+Your deposit must be recorded before the deadline to confirm this reservation.|기한 내에 예약금이 확인되어야 예약이 확정됩니다.
+events|건
+Complete your deposit to confirm your reservation.|예약을 확정하려면 예약금을 결제해 주세요.
+Awaiting the 50% deposit.|예약금 50% 결제 대기 중입니다.
+Coach confirmation: {0}.|코치 확인 상태: {0}
+Remaining package sessions are arranged with the venue.|패키지의 나머지 수업 일정은 매장과 조율해 주세요.
+{0} players, {1} non-players|플레이 인원 {0}명, 동반 인원 {1}명
+Coaching approval details|코칭 승인 안내
+Staff must record coach confirmation and approve the bay within 60 minutes. Remaining package sessions are arranged with the venue.|직원이 60분 이내에 코치 일정을 확인하고 베이 예약을 승인합니다. 패키지의 나머지 수업 일정은 매장과 조율해 주세요.
+How bay selection works|베이 선택 방법
+Select|선택
+Venue overview|매장 전경
+FINAL CHECK|최종 확인
+Please confirm these details before you send your request.|요청을 보내기 전에 예약 정보를 확인해 주세요.
+Your contact details can be used to reach you about this request.|예약 요청과 관련해 입력하신 연락처로 연락드릴 수 있습니다.
+You have read and accepted the privacy policy.|개인정보 처리방침을 읽고 동의하셨습니다.
+Accept the privacy policy to continue.|계속하려면 개인정보 처리방침에 동의해 주세요.
+Availability could not be loaded. Please retry.|예약 가능 여부를 불러오지 못했습니다. 다시 시도해 주세요.
+All active bays are selected together for exclusive use. If any bay is unavailable, choose a different session.|운영 중인 모든 베이를 함께 예약하여 단독으로 이용합니다. 이용할 수 없는 베이가 있으면 다른 시간을 선택해 주세요.
+All listed lessons are included · Manila time|표시된 수업이 모두 포함됩니다 · 마닐라 시간
+Booked for|이용자
+Check your reservation details|예약 정보를 확인해 주세요
+Choose a date and time that allows staff review.|직원이 검토할 시간이 충분한 날짜와 시간을 선택해 주세요.
+Choose a different date, time or duration.|다른 날짜, 시작 시간 또는 이용 시간을 선택해 주세요.
+Choose a later start with the full review window and at least 30 minutes within opening hours.|직원 검토가 끝난 뒤 영업시간 내에 30분 이상 이용할 수 있는 시작 시간을 선택해 주세요.
+Choose one bay or bring your group together across several. Click a bay or drag across available bays to select several.|베이 한 곳을 선택하거나 일행과 함께 여러 곳을 이용할 수 있습니다. 베이를 누르거나 드래그하여 여러 곳을 선택해 주세요.
+Enter a name or relationship using letters.|이름 또는 관계를 문자로 입력해 주세요.
+Enter at least two letters. Leave out numbers.|숫자 없이 두 글자 이상 입력해 주세요.
+Enter the number of non-playing guests ({0}–{1}).|플레이하지 않는 동반 인원을 {0}~{1}명으로 입력해 주세요.
+Guest count must be between 1 and {0}.|이용 인원을 1~{0}명으로 입력해 주세요.
+Included lessons|포함된 수업
+Name|이름
+No times in this period. Choose another date or time of day.|이 시간대에는 예약 가능한 시간이 없습니다. 다른 날짜나 시간대를 선택해 주세요.
+Number of children attending *|참가 아동 수 *
+Payment|결제
+Please complete the highlighted fields.|표시된 항목을 모두 입력해 주세요.
+Select at least one bay to continue.|계속하려면 베이를 한 곳 이상 선택해 주세요.
+Session|이용 시간
+The bay catalog changed. Reload and select the whole-shop session again.|이용 가능한 베이가 변경되었습니다. 페이지를 새로고침한 후 매장 전체 대관 시간을 다시 선택해 주세요.
+Enter your address.|주소를 입력해 주세요.
+Use up to 250 characters for your address.|주소는 250자 이내로 입력해 주세요.
+Enter a guest count from 1 to 640.|이용 인원을 1~640명으로 입력해 주세요.
+Include non-playing guests in the total guest count.|플레이하지 않는 동반 인원도 총인원에 포함해 주세요.
+Check the number of non-playing guests for the selected bays.|선택한 베이에 맞게 플레이하지 않는 동반 인원을 확인해 주세요.
+Choose a parent or guardian for each learner under 18.|만 18세 미만 수강생마다 부모 또는 보호자를 선택해 주세요.
+Choose a published lesson package to register.|등록 가능한 레슨 패키지를 선택해 주세요.
+Enter each child separately. Junior learners must be 17 or younger.|아동 정보를 한 명씩 입력해 주세요. 주니어 수강생은 만 17세 이하여야 합니다.
+Enter each learner’s age in years, from 0 to 120.|수강생의 만 나이를 0~120세 사이로 입력해 주세요.
+Enter each learner’s first and last name.|수강생마다 성과 이름을 입력해 주세요.
+Enter one to eight learners for this class.|이 수업의 수강생을 1~8명까지 입력해 주세요.
+Enter the parent or guardian’s contact name.|부모 또는 보호자의 이름을 입력해 주세요.
+Enter the parent or guardian’s name and relationship to the learner.|부모 또는 보호자의 이름과 수강생과의 관계를 입력해 주세요.
+Enter your relationship to the learner.|수강생과의 관계를 입력해 주세요.
+Package enrollment has closed. Choose another schedule.|패키지 등록이 마감되었습니다. 다른 일정을 선택해 주세요.
+Shared class enrollment is closed.|그룹 수업 등록이 마감되었습니다.
+Choose a Junior Golf Program package with four classes.|수업 4회가 포함된 주니어 골프 프로그램을 선택해 주세요.
+Choose a published KPGA Group class and enter its learners.|등록 가능한 KPGA 그룹 수업을 선택하고 수강생 정보를 입력해 주세요.
+Choose a published class before adding learners.|수강생을 추가하기 전에 등록 가능한 수업을 선택해 주세요.
+Choose an available package.|등록 가능한 패키지를 선택해 주세요.
+Enter a total guest count for automatic bay assignment.|베이 자동 배정을 위해 총 이용 인원을 입력해 주세요.
+Enter at least one guest.|이용 인원을 한 명 이상 입력해 주세요.
+Enter valid guest counts.|올바른 이용 인원을 입력해 주세요.
+Package enrollment is closed.|패키지 등록이 마감되었습니다.
+Select at least one available bay.|예약 가능한 베이를 한 곳 이상 선택해 주세요.
+This package has closed. Choose another schedule.|이 패키지의 등록이 마감되었습니다. 다른 일정을 선택해 주세요.
+Number of learners *|수강생 수 *
+Enter the learner’s first name.|수강생의 이름을 입력해 주세요.
+Enter the learner’s last name.|수강생의 성을 입력해 주세요.
+Enter the learner’s age.|수강생의 나이를 입력해 주세요.
+Enter the guardian’s name.|보호자의 이름을 입력해 주세요.
+Enter a whole number from 0 to 120.|0~120 사이의 정수를 입력해 주세요.
+Junior learners must be 17 or younger.|주니어 수강생은 만 17세 이하여야 합니다.
+Enter a value for this field.|이 항목을 입력해 주세요.
+Check this page for the latest deposit status and deadline.|이 페이지에서 최신 예약금 상태와 결제 기한을 확인해 주세요.
+Your seats in every lesson are held for one hour while staff review your registration.|직원이 등록 요청을 검토하는 동안 모든 수업의 자리가 1시간 동안 확보됩니다.
+Your learner seats are held until the review deadline.|검토 마감까지 수강 자리가 확보됩니다.
+Deposit verified.|예약금이 확인되었습니다.
+Exclusive use · {0} guests|단독 이용 · {0}명
+Parent or guardian details|부모 또는 보호자 정보
+Enter your mobile number.|휴대전화 번호를 입력해 주세요.
+Enter the number attending.|참가 인원을 입력해 주세요.
+Availability could not be loaded. Please refresh and try again.|예약 가능 여부를 불러오지 못했습니다. 페이지를 새로고침한 후 다시 시도해 주세요.
+No available times in this period.|이 시간대에는 예약 가능한 시간이 없습니다.
+Booked by|예약자
+Your reminder has been queued for email delivery.|알림 이메일이 발송 대기 중입니다.
+You’ll receive one email when the venue publishes a later class for this program.|이 프로그램의 새 수업 일정이 등록되면 이메일로 한 번 알려 드립니다.
+Turn off reminder|알림 끄기
+Notify me about the next class|다음 수업 일정 알림 받기
+Deposit details|예약금 안내
+Reservation pages|예약 목록 페이지
+Page {0} of {1}|{0}/{1} 페이지
+No past reservations.|지난 예약이 없습니다.
+Your past reservations will appear here.|지난 예약을 여기에서 확인할 수 있습니다.

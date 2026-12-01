@@ -94,6 +94,7 @@ public sealed class ReservationRecord
 
 public sealed class HistoryRecord
 {
+    [BsonIgnoreIfNull, BsonRepresentation(MongoDB.Bson.BsonType.Decimal128)] public decimal? AgreedVipPrice { get; set; }
     [BsonIgnoreIfNull] public ReservationAttendanceSnapshot? AttendanceBefore { get; set; }
     [BsonIgnoreIfNull] public ReservationAttendanceSnapshot? AttendanceAfter { get; set; }
     [BsonIgnoreIfNull] public ScheduleChangeRecord? ScheduleChange { get; set; }

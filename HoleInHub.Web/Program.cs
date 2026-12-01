@@ -137,7 +137,7 @@ app.MapGet("/health/live", () => Results.Ok(new
     timestampUtc = DateTime.UtcNow
 }));
 
-// Readiness probe - checks MongoDB ping and baseline migrations
+// Readiness probe - checks MongoDB ping and the deployed migration registry
 app.MapGet("/health/ready", async (IHealthService healthService, CancellationToken ct) =>
 {
     var (isReady, description) = await healthService.CheckDatabaseReadinessAsync(ct);

@@ -84,7 +84,6 @@ public sealed partial class ReservationService
             throw new ReservationValidationException("Choose the current half-hour or a future time.");
         }
 
-        await ProcessPendingAsync(ct);
         var record = new ReservationRecord
         {
             AccountId = scope,

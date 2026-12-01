@@ -70,6 +70,9 @@ public sealed record ReservationDto(string Id, string Reference, string Service,
     public string PaymentStatus { get; init; } = "NotRequired";
     public string? BookingSource { get; init; }
     public decimal? RentalTotal { get; init; }
+    public decimal? AgreedVipPrice => History.LastOrDefault(entry => entry.AgreedVipPrice.HasValue)?.AgreedVipPrice;
+    public bool WasVipUpgrade => Service == "VIP" && (AgreedVipPrice.HasValue ||
+        History.Any(entry => entry.Reason.StartsWith("Regular to VIP upgrade:", StringComparison.Ordinal)));
     public decimal? DepositAmount { get; init; }
     public string? CoachId { get; init; }
     public DateOnly? ContactBirthdate { get; init; }
@@ -83,6 +86,7 @@ public sealed record ReservationDto(string Id, string Reference, string Service,
 }
 public sealed record ReservationHistoryDto(string Status, DateTime AtUtc, string Actor, string Reason = "")
 {
+    public decimal? AgreedVipPrice { get; init; }
     public AttendanceSnapshotDto? AttendanceBefore { get; init; }
     public AttendanceSnapshotDto? AttendanceAfter { get; init; }
 }

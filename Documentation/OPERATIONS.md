@@ -1,6 +1,6 @@
 # Operations and Production Runbook
 
-Synchronized 2026-11-04 for operating the current implementation. This runbook is not a production-readiness certification. Whole-shop checkout remains a Development/Demo simulation; live POS and operational policies remain incomplete. See [current feature status](CURRENT-SYSTEM.md).
+This runbook covers the current implementation. Whole-shop checkout is a Development/Demo simulation. See [current feature status](CURRENT-SYSTEM.md) for POS settlement and venue rollout prerequisites.
 
 ---
 
@@ -26,8 +26,8 @@ The application provides two endpoints for load balancers and orchestrators (e.g
 - **Action on Failure**: Container restart.
 
 ### 2. Readiness Probe: `GET /health/ready`
-- **Purpose**: Verifies that MongoDB is reachable via ping command AND all migration IDs 001–007 are recorded, including 005 with Google disabled. This does not verify index integrity, SMTP, OAuth or POS.
-- **Expected Status**: `200 OK`
+- **Purpose**: Pings MongoDB and verifies that its migration ledger contains every migration registered in the deployed build, regardless of feature flags. Apply pending migrations with the matching Migrator CLI before routing traffic to Web. Verify index integrity, SMTP, OAuth, and POS separately.
+- **Expected Status**: `200 OK` when ready. A missing migration or unreachable database returns `503 Service Unavailable`.
 - **Action on Failure**: Remove pod from load balancer pool (do not restart immediately).
 
 ---
@@ -100,7 +100,7 @@ Use [ONBOARDING.md](ONBOARDING.md) for the supported settings and launch environ
 
 Persist and protect ASP.NET Data Protection keys; share them across replicas so cookies, drafts and encrypted queued emails remain readable. Preserve an existing preview's environment before restart. Never use shared/Atlas data for integration tests. Disable simulated payments outside explicit Development/Demo evaluation; no live money collection is implemented.
 
-A healthy database probe does not prove worker/email delivery. Monitor Failed/unsent outbox records and verify an actual delivery. The Web worker processes Pending deadlines and alerts as well as delivery; application downtime delays processing, so deadlines are not a hard real-time guarantee.
+A healthy database probe does not prove worker/email delivery. Monitor failed and unsent outbox records and verify an actual delivery. The Web worker processes up to 50 reservations per pass for each of expiry, overdue reviews, review alerts, and reminders. Downtime or a backlog can delay status changes and messages. Availability uses the saved deadlines to release bay capacity even while the worker is catching up.
 
 
 ## Schema 006 deployment and retention

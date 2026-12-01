@@ -34,6 +34,7 @@ public sealed class AccountIdentityTests
         {
             await new AccountsMigration().UpAsync(context.Database, CancellationToken.None);
             await new Migration_002_Reservations().UpAsync(context.Database, CancellationToken.None);
+            await new Migration_008_ServiceCatalog().UpAsync(context.Database, CancellationToken.None);
             var users = scope.ServiceProvider.GetRequiredService<UserManager<AccountUser>>();
             var user = new AccountUser { Email = "player@example.com", Roles = ["Administrator"], FirstName = "Account", LastName = "Player", Phone = "09123456789" };
             Assert.True((await users.CreateAsync(user, "GoodPassword123!")).Succeeded);
@@ -78,7 +79,7 @@ public sealed class AccountIdentityTests
             }));
             Assert.Equal(HttpStatusCode.OK, blocked.StatusCode);
             Assert.Contains("Verify your email before submitting a reservation.", await blocked.Content.ReadAsStringAsync());
-            Assert.Empty(await scope.ServiceProvider.GetRequiredService<ReservationService>().GetOwnedAsync(user.Id, CancellationToken.None));
+            Assert.Empty((await scope.ServiceProvider.GetRequiredService<ReservationService>().GetOwnedHistoryAsync(user.Id, null, 1, CancellationToken.None)).Items);
             var tokenOptions = scope.ServiceProvider.GetRequiredService<IOptions<DataProtectionTokenProviderOptions>>().Value;
             tokenOptions.TokenLifespan = TimeSpan.FromSeconds(-1);
             var expiredToken = await users.GenerateEmailConfirmationTokenAsync(user);
