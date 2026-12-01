@@ -66,7 +66,11 @@ public sealed partial class LeadershipController(ReservationService reservations
         var roles = StaffRoles.Workspace.Intersect(account.Roles).ToArray();
         return View(new StaffRoleEditModel(new AccountDirectoryEntry(account.Id, account.Email,
             $"{account.FirstName} {account.LastName}".Trim(), account.Roles, account.EmailConfirmed),
-            new StaffRoleForm { Version = account.Version, Role = roles.Length switch { 0 => StaffRoleForm.NoStaffAccess, 1 => roles[0], _ => "" } }));
+            new StaffRoleForm { Version = account.Version, Role = roles.Length switch { 0 => StaffRoleForm.NoStaffAccess, 1 => roles[0], _ => "" } })
+        {
+            Birthdate = roles.Length == 0 ? null : account.Birthdate,
+            Address = roles.Length == 0 ? null : account.Address
+        });
     }
 
     [Authorize(Roles = StaffRoles.Admin), HttpPost("/admin/users/{id}/pin/reset")]
@@ -171,7 +175,11 @@ public sealed partial class LeadershipController(ReservationService reservations
         ViewData["DirectoryPage"] = int.TryParse(Request.Query["page"], out var page) ? Math.Clamp(page, 1, 1000) : 1;
         return View(nameof(Person), new StaffRoleEditModel(
             new AccountDirectoryEntry(target.Id, target.Email, $"{target.FirstName} {target.LastName}".Trim(), target.Roles, target.EmailConfirmed),
-            form, Response.StatusCode == StatusCodes.Status409Conflict));
+            form, Response.StatusCode == StatusCodes.Status409Conflict)
+        {
+            Birthdate = target.Roles.Any(StaffRoles.Workspace.Contains) ? target.Birthdate : null,
+            Address = target.Roles.Any(StaffRoles.Workspace.Contains) ? target.Address : null
+        });
     }
 
     [Authorize(Roles = StaffRoles.VenueManagement), HttpPost("/admin/resources/active")]

@@ -7,6 +7,7 @@
     ViewData["Title"] = "Customer details";
     var customer = Model.Customer;
     var profile = ViewData["CustomerProfile"] as CustomerProfile;
+    var birthdate = profile?.Birthdate ?? customer.Birthdate ?? Model.BookingContactBirthdate;
     var contacts = profile?.Variants ?? [];
     var emails = CustomerLabels.ContactEmails(customer.Email, contacts);
     var phones = CustomerLabels.ContactPhones(customer.Phone, contacts);
@@ -85,16 +86,8 @@
         </section>
         <aside class="customer-contact-panel" aria-labelledby="customer-contact-heading">
             <h2 id="customer-contact-heading">Contact details</h2>
-            @if (profile?.Birthdate is DateOnly customerBirthdate)
-            {
-                <section class="customer-contact-method"><h3>Birthdate</h3><p>@customerBirthdate.ToString("d MMM yyyy")</p></section>
-            }
-            @if (Model.BookingContactBirthdate is DateOnly birthdate)
-            {
-                <section class="customer-contact-method"><h3>Birthdate on booking @customer.Reference</h3><p>@birthdate.ToString("d MMM yyyy")</p></section>
-            }
             <section class="customer-contact-method" aria-labelledby="customer-email-heading">
-                <h3 id="customer-email-heading">@(emails.Length > 1 ? "Email addresses" : "Email address") @if (emails.Length > 0) { <span>@emails.Length</span> }</h3>
+                <h3 id="customer-email-heading" class="profile-detail-label"><partial name="_StaffIcon" model='"mail"' />@(emails.Length > 1 ? "Email addresses" : "Email address") @if (emails.Length > 0) { <span>@emails.Length</span> }</h3>
                 @if (emails.Length == 0) { <p class="customer-contact-empty">No email address recorded.</p> }
                 else
                 {
@@ -105,7 +98,7 @@
                 }
             </section>
             <section class="customer-contact-method" aria-labelledby="customer-phone-heading">
-                <h3 id="customer-phone-heading">@(phones.Length > 1 ? "Phone numbers" : "Phone number") @if (phones.Length > 0) { <span>@phones.Length</span> }</h3>
+                <h3 id="customer-phone-heading" class="profile-detail-label"><partial name="_StaffIcon" model='"phone"' />@(phones.Length > 1 ? "Phone numbers" : "Phone number") @if (phones.Length > 0) { <span>@phones.Length</span> }</h3>
                 @if (phones.Length == 0) { <p class="customer-contact-empty">No phone number recorded.</p> }
                 else
                 {
@@ -114,6 +107,18 @@
                         <li><a href="tel:@CustomerLabels.Dial(phones[index])">@phones[index]</a>@if (index == 0 && !string.IsNullOrWhiteSpace(customer.Phone)) { <small class="customer-contact-primary">Primary</small> }</li>
                     }</ul>
                 }
+            </section>
+            <section class="customer-contact-method" aria-labelledby="customer-birthdate-heading">
+                <h3 class="profile-detail-label" id="customer-birthdate-heading"><partial name="_StaffIcon" model='"calendar"' />Birthdate</h3>
+                <p class="profile-detail-value">@(birthdate?.ToString("d MMM yyyy") ?? "Not recorded")</p>
+                @if (Model.BookingContactBirthdate is DateOnly bookingBirthdate && bookingBirthdate != birthdate)
+                {
+                    <p class="customer-contact-description">On booking @customer.Reference: @bookingBirthdate.ToString("d MMM yyyy")</p>
+                }
+            </section>
+            <section class="customer-contact-method" aria-labelledby="customer-address-heading">
+                <h3 class="profile-detail-label" id="customer-address-heading"><partial name="_StaffIcon" model='"map-pin"' />Address</h3>
+                <p class="profile-detail-value">@(string.IsNullOrWhiteSpace(customer.Address) ? "Not recorded" : customer.Address)</p>
             </section>
             @if (customer.Kind == "Guest" && Model.Total > 1) { <p class="customer-contact-description">Bookings are linked by the verified booking email. People sharing this email may appear together.</p> }
         </aside>

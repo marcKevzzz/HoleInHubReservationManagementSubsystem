@@ -29,19 +29,30 @@
         </div>
     </header>
     <section class="people-summary" aria-label="Team member overview">
-        <div><h2>Email</h2><a href="mailto:@account.Email">@account.Email</a><span class="people-pill" data-verified="@account.EmailConfirmed.ToString().ToLowerInvariant()">@(account.EmailConfirmed ? "Verified email" : "Email not verified")</span></div>
+        <div><h2 class="profile-detail-label"><partial name="_StaffIcon" model='"mail"' />Email</h2><a href="mailto:@account.Email">@account.Email</a><span class="people-pill" data-verified="@account.EmailConfirmed.ToString().ToLowerInvariant()">@(account.EmailConfirmed ? "Verified email" : "Email not verified")</span></div>
+        <div class="people-person-details">
+            <div>
+                <h2 class="profile-detail-label"><partial name="_StaffIcon" model='"calendar"' />Birthdate</h2>
+                <p class="profile-detail-value">@(Model.Birthdate?.ToString("d MMM yyyy") ?? "Not recorded")</p>
+            </div>
+            <div>
+                <h2 class="profile-detail-label"><partial name="_StaffIcon" model='"map-pin"' />Address</h2>
+                <p class="profile-detail-value">@(string.IsNullOrWhiteSpace(Model.Address) ? "Not recorded" : Model.Address)</p>
+            </div>
+        </div>
         <div>
+            <h2 class="profile-detail-label"><partial name="_StaffIcon" model='"roles"' />Staff role</h2>
             @if (ViewData["RoleEditing"] is true)
             {
                 <partial name="_StaffRoleControl" model="Model" />
             }
             else
             {
-                <h2>Staff role</h2><span class="people-role-list">@foreach (var role in account.Roles.Where(StaffRoles.Workspace.Contains)) { <span class="people-pill">@role</span> }</span>
+                <span class="people-role-list">@foreach (var role in account.Roles.Where(StaffRoles.Workspace.Contains)) { <span class="people-pill">@role</span> }</span>
             }
         </div>
         <div class="people-signin">
-            <div class="staff-field-heading"><h2>Sign-in</h2><partial name="_StaffHelp" model='("staff-pin-help", "About PIN reset", "A reset signs this person out and invalidates their current PIN. Setup instructions are emailed so they can choose a new PIN on their staff desktop.")' /></div>
+            <div class="staff-field-heading"><h2 class="profile-detail-label"><partial name="_StaffIcon" model='"login"' />Sign-in</h2><partial name="_StaffHelp" model='("staff-pin-help", "About PIN reset", "A reset signs this person out and invalidates their current PIN. Setup instructions are emailed so they can choose a new PIN on their staff desktop.")' /></div>
             <span class="people-pill">@(ViewData["UsesPin"] is true ? (ViewData["HasPin"] is true ? "PIN ready" : "PIN setup needed") : "Email and password")</span>
             @if (ViewData["UsesPin"] is true && ViewData["HasPin"] is not true)
             {

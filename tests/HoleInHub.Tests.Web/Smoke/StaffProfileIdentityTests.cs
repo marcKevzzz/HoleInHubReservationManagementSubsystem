@@ -82,6 +82,8 @@ public sealed class StaffProfileIdentityTests
             Assert.Contains($"/staff/profile/photos/{user.Id}", directory);
             var details = await client.GetStringAsync($"/staff/people/{user.Id}");
             Assert.Contains($"/staff/profile/photos/{user.Id}", details);
+            Assert.Contains("1 Jan 1990", details);
+            Assert.Contains("50 Holy Spirit Drive", details);
             Assert.Equal(png, await client.GetByteArrayAsync($"/staff/profile/photos/{user.Id}"));
         }
         finally { await context.Client.DropDatabaseAsync(database); }

@@ -19,4 +19,8 @@ public sealed class StaffRoleForm
     public string Reason { get; set; } = "";
 }
 
-public sealed record StaffRoleEditModel(AccountDirectoryEntry Account, StaffRoleForm Form, bool IsStale = false);
+public sealed record StaffRoleEditModel(AccountDirectoryEntry Account, StaffRoleForm Form, bool IsStale = false)
+{
+    public DateOnly? Birthdate { get; init; }
+    public string? Address { get; init; }
+}

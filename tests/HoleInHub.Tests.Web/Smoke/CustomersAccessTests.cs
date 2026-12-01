@@ -73,6 +73,8 @@ public sealed class CustomersAccessTests
             LastName = "Santos",
             Email = "alex@example.test",
             Phone = "09175550123",
+            ContactBirthdate = new DateOnly(1990, 1, 1),
+            ContactAddress = "50 Holy Spirit Drive",
             Status = "Confirmed",
             Service = "Regular",
             StartUtc = DateTime.UtcNow.AddDays(1),
@@ -105,6 +107,8 @@ public sealed class CustomersAccessTests
                 var html = await profile.Content.ReadAsStringAsync();
                 Assert.Contains($"/staff/profile/photos/{booking.AccountId}", html);
                 Assert.Contains("Reservation history", html);
+                Assert.Contains("1 Jan 1990", html);
+                Assert.Contains("50 Holy Spirit Drive", html);
                 Assert.Contains("customerId=" + booking.Id, html);
                 Assert.DoesNotContain("Account history", html);
                 var shortSearch = await client.GetStringAsync("/staff/customers?search=m");
