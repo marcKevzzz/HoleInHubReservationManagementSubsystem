@@ -1047,10 +1047,15 @@ a.staff-timeline-bar{cursor:pointer}a.staff-timeline-bar:hover{filter:brightness
 .customer-detail-columns .customer-booking-history {margin-top:0}
 .customer-contact-panel {padding:20px;border:0;outline:0;border-radius:0;background:transparent;box-shadow:none}
 .customer-contact-panel h2 {font:600 1rem/1.4 var(--body);letter-spacing:0;text-transform:none;margin:0}
+.customer-contact-panel > :is(h2,.customer-contact-description) {grid-column:1/-1}
 .customer-contact-description,.customer-contact-empty {font-size:.8rem;line-height:1.5;color:var(--color-muted);margin-top:8px}
 .customer-contact-method {margin-top:20px;padding-top:16px;border:0;border-top:1px solid var(--color-line)}
-.customer-contact-method h3 {display:flex;align-items:center;justify-content:space-between;gap:8px;font:500 .8rem/1.5 var(--body);letter-spacing:0;text-transform:none;margin:0}
-.customer-contact-method h3 > span {color:var(--color-muted);font-weight:400}
+.customer-contact-method h3 {display:flex;align-items:center;gap:8px;font:500 .8rem/1.5 var(--body);letter-spacing:0;text-transform:none;margin:0}
+.customer-contact-method h3 > span {margin-inline-start:auto;color:var(--color-muted);font-weight:400}
+.profile-detail-label {display:flex;align-items:center;gap:8px}
+.profile-detail-label > .staff-icon {width:16px;height:16px;flex:none;color:var(--color-muted)}
+.profile-detail-value {margin:0;font-size:.85rem;line-height:1.5;overflow-wrap:anywhere;white-space:pre-line}
+.customer-contact-method .profile-detail-value {margin-top:8px}
 .customer-contact-method ul {list-style:none;padding:0;margin:12px 0 0;display:grid;gap:16px}
 .customer-contact-method li {display:grid;justify-items:start;gap:5px;min-width:0}
 .customer-contact-method a {max-width:100%;font-size:.85rem;line-height:1.5;color:var(--color-green);overflow-wrap:anywhere;text-decoration:none}
@@ -1273,10 +1278,12 @@ html.people-create-open {overflow:hidden;scrollbar-gutter:stable}
 @media(prefers-reduced-motion:no-preference) {.staff-hover-link::after {transition:transform .35s var(--ease)}}
 @media(max-width:560px) {.people-directory-heading {gap:12px}.people-directory-heading>.button {padding-inline:12px;font-size:.8rem}}
 
-.people-person .people-summary {grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr);max-width:none}
+.people-person .people-summary {grid-template-columns:repeat(2,minmax(0,1.3fr)) repeat(2,minmax(0,1fr));max-width:none}
 .people-signin .staff-hover-link {border:0;background:transparent;padding:0 0 4px;font:inherit;cursor:pointer}
 .people-signin form {width:fit-content}
 .people-signin>.people-account-note {margin:0}
+.people-person .people-person-details {gap:12px}
+.people-person-details .profile-detail-value {margin-top:4px}
 @media(max-width:720px) {.people-person .people-summary {grid-template-columns:minmax(0,1fr)}}
 
 .staff-upgrade-consent:not([hidden]) {display:flex;align-items:center;gap:10px;margin:0 0 24px;font-size:.85rem;font-weight:400;line-height:1.5}
