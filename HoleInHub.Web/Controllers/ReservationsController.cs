@@ -26,7 +26,7 @@ public sealed class ReservationsController(ReservationService reservations, Gues
         if (!ModelState.IsValid || date == DateOnly.MinValue)
         { return BadRequest(new { message = CustomerText.T("Choose a valid date and time.") }); }
         var (type, entryId) = BookingChoice(service);
-        try { return Json(await reservations.GetAvailabilityAsync(date, startTime, durationMinutes, type, ct, entryId)); }
+        try { return Json(await reservations.GetAvailabilityAsync(date, startTime, durationMinutes, type, ct, entryId, enforceStaffReview: true)); }
         catch (ReservationValidationException error) { return BadRequest(new { message = CustomerText.Error(error.Message) }); }
     }
 
@@ -45,6 +45,9 @@ public sealed class ReservationsController(ReservationService reservations, Gues
         var parts = (value ?? "").Split(':', 2);
         return (parts[0], parts.Length == 2 ? parts[1] : null);
     }
+    [AllowAnonymous, HttpGet, ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> ReviewWindows(CancellationToken ct) => Json(await reservations.GetBookingReviewWindowsAsync(ct));
+
     [AllowAnonymous, HttpGet, ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<IActionResult> WholeShopCalendar(int year, int month, string? service, CancellationToken ct)
     {
@@ -76,13 +79,11 @@ public sealed class ReservationsController(ReservationService reservations, Gues
         catch (ReservationValidationException error) { return BadRequest(new { message = CustomerText.Error(error.Message) }); }
     }
     [Authorize, ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-    public async Task<IActionResult> Index(string? view, CancellationToken ct)
+    public async Task<IActionResult> Index(string? view, CancellationToken ct, int page = 1)
     {
-        var records = await reservations.GetOwnedAsync(User.FindFirstValue(ClaimTypes.NameIdentifier)!, ct);
-        var now = clock.GetUtcNow().UtcDateTime;
-        return View(new MyReservationsViewModel { Upcoming = records.Where(x => x.IsUpcoming(now)).OrderBy(x => x.StartUtc).ToArray(), Past = records.Where(x => !x.IsUpcoming(now)).OrderByDescending(x => x.StartUtc).ToArray(), Filter = view is "upcoming" or "pending" or "completed" or "cancelled" or "expired" ? view : "all" });
+        return View(await reservations.GetOwnedHistoryAsync(User.FindFirstValue(ClaimTypes.NameIdentifier)!, view, page, ct));
     }
-    [Authorize] public async Task<IActionResult> Details(string id, CancellationToken ct) { Response.Headers.CacheControl = "no-store"; ViewData["DemoPayments"] = DemoAllowed; await reservations.ProcessPendingAsync(ct); var booking = await reservations.GetOwnedAsync(User.FindFirstValue(ClaimTypes.NameIdentifier)!, id ?? "", ct); return booking is null ? NotFound() : View(booking); }
+    [Authorize] public async Task<IActionResult> Details(string id, CancellationToken ct) { Response.Headers.CacheControl = "no-store"; ViewData["DemoPayments"] = DemoAllowed; var booking = await reservations.GetOwnedAsync(User.FindFirstValue(ClaimTypes.NameIdentifier)!, id ?? "", ct); return booking is null ? NotFound() : View(booking); }
     [AllowAnonymous]
     public async Task<IActionResult> Create(DateOnly? date, TimeOnly? startTime, int? durationMinutes, string? service, string? resourceId, bool editDraft, bool recover, CancellationToken ct)
     {
@@ -188,7 +189,7 @@ public sealed class ReservationsController(ReservationService reservations, Gues
             ViewData["Programs"] = programs;
         }
         GuestSession();
-        ViewData["NowUtc"] = clock.GetUtcNow().ToString("O");
+        ViewData["ReviewWindows"] = await reservations.GetBookingReviewWindowsAsync(ct);
         ViewData["DemoPayments"] = DemoAllowed;
         Response.Headers.CacheControl = "no-store";
     }
@@ -392,10 +393,6 @@ public sealed class ReservationsController(ReservationService reservations, Gues
     [AllowAnonymous, HttpGet]
     public async Task<IActionResult> Status(string? id, string? token, CancellationToken ct)
     {
-        if (string.IsNullOrEmpty(token) && User.Identity?.IsAuthenticated == true)
-        {
-            await reservations.ProcessPendingAsync(ct);
-        }
         var booking = await AccessibleAsync(id, token, ct);
         ViewData["AccessToken"] = token;
         ViewData["DemoPayments"] = DemoAllowed;

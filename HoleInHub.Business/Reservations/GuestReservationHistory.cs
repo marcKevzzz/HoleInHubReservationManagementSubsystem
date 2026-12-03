@@ -6,7 +6,6 @@ public sealed partial class ReservationService
 {
     public async Task<GuestReservationHistory> GetGuestHistoryAsync(string email, bool past, int page, CancellationToken ct)
     {
-        await ProcessPendingAsync(ct);
         var result = await persistence.GuestHistoryAsync(email, past, (clock ?? TimeProvider.System).GetUtcNow().UtcDateTime, page, ct);
         return new(result.Items.Select(Map).ToArray(), result.UpcomingCount, result.PastCount, result.HasMore);
     }

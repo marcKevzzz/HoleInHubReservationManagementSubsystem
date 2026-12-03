@@ -1,6 +1,18 @@
 (() => {
     const form = document.querySelector('[data-family-booking]');
     if (!form) return;
+    const customerText = window.HoleInHubText;
+    if (form.dataset.customerFlow === 'true' && customerText?.locale === 'ko-KR') {
+        form.addEventListener('invalid', event => {
+            const input = event.target;
+            if (input.validity.customError) return;
+            const message = input.name === 'ContactAddress' && input.validity.valueMissing ? 'Enter your address.'
+                : input.name === 'PrivacyAccepted' && input.validity.valueMissing ? 'Accept the privacy policy to continue.'
+                : input.validity.valueMissing ? 'Enter a value for this field.' : 'Check the entered value.';
+            input.setCustomValidity(customerText.t(message));
+        }, true);
+        form.addEventListener('input', event => event.target.setCustomValidity?.(''));
+    }
     const learners = [...form.querySelectorAll('[data-family-learner]')];
   function isMinor(row) {
     const age = row.querySelector('[data-age]').valueAsNumber;

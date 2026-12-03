@@ -33,6 +33,10 @@
 .account-profile-avatar:hover .account-avatar-camera,.account-photo-form:focus-within .account-avatar-camera{opacity:1}
 .account-photo-form input:focus-visible+label{outline:2px solid var(--color-green);outline-offset:4px}
 @media(hover:none){.account-avatar-camera{opacity:1;inset:auto 0 0 auto;width:24px;height:24px;border-radius:50%}.account-avatar-camera svg{width:14px;height:14px}}
+@media (width < 40rem) and (hover: none) {
+    .account-profile-avatar { @apply overflow-visible; }
+    .account-avatar-content { @apply overflow-hidden rounded-full; }
+}
 @media(prefers-reduced-motion:no-preference){.account-avatar-camera{transition:opacity .2s var(--ease)}}
 .site-header .account-menu-avatar{display:block;width:100%;height:100%;border-radius:50%;object-fit:cover;clip-path:circle(50%)}
 .site-header .profile-link:is(:hover,:focus-visible) .account-menu-avatar{filter:brightness(.88)}
@@ -141,9 +145,9 @@
 .account-navigation > a { display: flex; justify-content: center; align-items: center; min-height: 52px; padding:12px; width: 100%; text-align: center; box-sizing: border-box }
 .account-navigation > a { white-space: normal; min-width: 0 }
 .account-navigation[data-hover-indicator]{position:sticky}
-@media(width > 700px){.account-navigation{--account-tab-bleed:min(20px,var(--gutter));width:calc(100% + 2 * var(--account-tab-bleed));margin-inline:calc(-1 * var(--account-tab-bleed))}}
+@media(width > 700px){.account-navigation{--account-tab-bleed:min(20px,var(--account-page-gutter,var(--gutter)));width:calc(100% + 2 * var(--account-tab-bleed));margin-inline:calc(-1 * var(--account-tab-bleed))}}
 @media(min-width:1200px){.account-navigation{--account-tab-bleed:clamp(36px,calc((100vw - 1080px) / 2 - 24px),64px)}}
-@media(max-width:700px){.page-content.account-hub{padding-top:100px}.account-navigation{width:calc(100% + 2 * var(--gutter));margin-inline:calc(-1 * var(--gutter))}}
+@media(max-width:700px){.page-content.account-hub{padding-top:100px}.account-navigation{--account-tab-bleed:var(--account-page-gutter,var(--gutter));width:calc(100% + 2 * var(--account-tab-bleed));margin-inline:calc(-1 * var(--account-tab-bleed))}}
 @media(max-width:700px){.account-navigation > a{padding-inline:4px;font-size:11px;line-height:1.4;overflow-wrap:anywhere}}
 .account-navigation .account-tab-label{display:inline-flex;align-items:center;gap:8px}
 .account-navigation .account-notification-link .account-unread-badge{position:static;inset:auto;pointer-events:none}
@@ -276,7 +280,7 @@
 .account-hub .account-booking-filters>a[aria-current=page],.account-hub .account-booking-filters>a[aria-current=page]:is(:hover,:focus-visible){background:transparent;color:var(--color-green)}
 .account-inbox-tools .account-reservation-tabs>a{display:flex;justify-content:center;align-items:center;flex:0 0 84px;min-height:48px}
 @media(max-width:700px){.account-booking-filters{grid-template-columns:repeat(3,minmax(0,1fr))}.account-booking-filters[data-hover-indicator]::after{display:none}.account-booking-filters[data-hover-indicator]>a[aria-current=page]{border-bottom-color:var(--color-green)}}
-@media(max-width:700px){.account-booking-filters{grid-auto-rows:52px;align-items:stretch}.account-booking-filters>a{height:100%;min-height:0;margin:0;padding:12px 4px;white-space:nowrap;line-height:1.25;box-sizing:border-box;align-self:stretch}.account-booking-filters>a:nth-child(-n+3){border-bottom:1px solid var(--color-line)}.account-booking-filters[data-hover-indicator]>a[aria-current=page]{border-bottom:2px solid var(--color-green)}}
+@media(max-width:700px){.account-booking-filters{align-items:stretch}.account-booking-filters>a{@apply min-h-11 min-w-0 whitespace-normal wrap-anywhere; margin:0;padding:12px 4px;line-height:1.25;align-self:stretch}.account-booking-filters>a:nth-child(-n+3){border-bottom:1px solid var(--color-line)}.account-booking-filters[data-hover-indicator]>a[aria-current=page]{border-bottom:2px solid var(--color-green)}}
 @media(prefers-reduced-motion:no-preference) {
  .account-skeleton-block::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, color-mix(in srgb,var(--color-paper) 65%,transparent), transparent); transform: translateX(-100%); animation: account-skeleton-shimmer 1.4s ease-in-out infinite }
  @keyframes account-skeleton-shimmer { to { transform: translateX(100%) } }

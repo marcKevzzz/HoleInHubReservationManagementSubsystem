@@ -134,7 +134,11 @@ test('coach navigation shows the destination skeleton during a delayed request',
         }, {times: 1});
         const link = page.getByRole('link', {name, exact: true});
         const closedSidebar = page.locator('[aria-controls="staff-rail-content"][aria-expanded="false"]');
-        if (name === 'Coaches' && await closedSidebar.isVisible()) await closedSidebar.click();
+        if (name === 'Coaches') {
+            if (await closedSidebar.isVisible()) await closedSidebar.click();
+            const staffTeam = page.locator('.staff-rail details:not([open]) > summary[aria-label="Staff team"]');
+            if (await staffTeam.isVisible()) await staffTeam.click();
+        }
         const shown = page.evaluate(expected => new Promise(resolve => {
             const overlay = document.querySelector('[data-staff-nav-loading]');
             const observer = new MutationObserver(() => {

@@ -19,6 +19,7 @@
     const undo = dialog.querySelector('[data-move-undo]');
     const submit = form.querySelector('[type=submit]');
     const consent = dialog.querySelector('[data-upgrade-consent]');
+    const agreedPrice = form.elements.agreedVipPrice;
     const heading = dialog.querySelector('h2');
     const submitLabel = submit.querySelector('[data-move-submit-label]');
     const setSubmitLabel = text => window.HoleInHubButtons ? window.HoleInHubButtons.setLabel(submit, text) : submitLabel.textContent = text;
@@ -269,12 +270,17 @@
             return row;
         }));
         summary.hidden = false;
-        consent.hidden = true;
-        form.elements.confirmVipUpgrade.checked = false;
-        form.elements.confirmVipUpgrade.required = false;
+        setUpgradeFields(false);
         submit.disabled = false;
         setSubmitLabel('Confirm batch move');
         dialog.showModal();
+    }
+    function setUpgradeFields(upgrade) {
+        consent.hidden = !upgrade;
+        agreedPrice.disabled = !upgrade;
+        agreedPrice.value = '';
+        form.elements.confirmVipUpgrade.checked = false;
+        form.elements.confirmVipUpgrade.required = upgrade;
     }
     function confirm() {
         if (move.batch) { confirmBatch(); return; }
@@ -303,9 +309,7 @@
         if (move.peers.length) description.textContent += ' The other assigned bays move to the same time.';
         heading.textContent = move.upgrade ? 'Upgrade to VIP?' : 'Move booking?';
         setSubmitLabel(move.upgrade ? 'Confirm VIP upgrade' : 'Confirm move');
-        consent.hidden = !move.upgrade;
-        form.elements.confirmVipUpgrade.checked = false;
-        form.elements.confirmVipUpgrade.required = !!move.upgrade;
+        setUpgradeFields(!!move.upgrade);
         submit.disabled = !!move.upgrade;
         if (move.upgrade) description.textContent += ' This changes the reservation from Regular to VIP. Confirm the VIP rate with the customer.';
         dialog.showModal();

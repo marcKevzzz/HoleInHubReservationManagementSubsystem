@@ -1,0 +1,18 @@
+@using HoleInHub.Business.Reservations
+@model ReservationDto
+
+<div class="booking-total-fact">
+    <dt>@T("Agreed VIP price")</dt>
+    @if (Model.AgreedVipPrice is decimal vipPrice)
+    {
+        <dd class="booking-total-amount">₱@vipPrice.ToString("N2")</dd>
+    }
+    else
+    {
+        <dd>@T("Contact the venue for the agreed VIP price.")</dd>
+    }
+</div>
+@if (Model.RentalTotal is decimal originalPrice)
+{
+    <div><dt>@T("Original Regular quote")</dt><dd>₱@originalPrice.ToString("N2")</dd></div>
+}

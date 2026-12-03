@@ -214,6 +214,7 @@
                         var time = StaffReviewQueue.Local(entry.AtUtc).ToString("d MMM yyyy, h:mm tt");
                         <li><strong>@label <small>· @actor</small></strong><time data-relative datetime="@entry.AtUtc.ToString("O")" title="@time Manila time" aria-label="@time Manila time">@time</time>
                             @if (!string.IsNullOrWhiteSpace(entry.Reason)) { <p>@entry.Reason</p> }
+                            @if (entry.AgreedVipPrice is decimal vipPrice) { <p>Agreed VIP price <strong>₱@vipPrice.ToString("N2")</strong></p> }
                             @if (entry.AttendanceBefore is { } before && entry.AttendanceAfter is { } after)
                             {
                                 <p>@before.Status → @after.Status</p>

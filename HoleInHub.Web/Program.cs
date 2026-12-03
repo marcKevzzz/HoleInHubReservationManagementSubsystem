@@ -16,6 +16,11 @@ builder.Services.AddHoleInHubBusiness(builder.Configuration);
 
 // Add services to the container.
 builder.Services.AddScoped<HoleInHub.Business.Services.IntegrationAccess>();
+builder.Services.AddOptions<IntegrationRateLimitOptions>()
+    .BindConfiguration(IntegrationRateLimitOptions.SectionName).ValidateDataAnnotations().ValidateOnStart();
+builder.Services.AddSingleton<IntegrationKeyRateLimiter>();
+builder.Services.AddRateLimiter(options =>
+    options.AddPolicy<string, IntegrationConcurrencyPolicy>(IntegrationConcurrencyPolicy.Name));
 builder.Services.AddHttpClient<HoleInHub.Business.Reservations.IPosCheckoutClient, PosCheckoutClient>(client =>
 {
     client.Timeout = TimeSpan.FromSeconds(5);
@@ -137,7 +142,7 @@ app.MapGet("/health/live", () => Results.Ok(new
     timestampUtc = DateTime.UtcNow
 }));
 
-// Readiness probe - checks MongoDB ping and baseline migrations
+// Readiness probe - checks MongoDB ping and the deployed migration registry
 app.MapGet("/health/ready", async (IHealthService healthService, CancellationToken ct) =>
 {
     var (isReady, description) = await healthService.CheckDatabaseReadinessAsync(ct);

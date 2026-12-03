@@ -49,7 +49,7 @@ test(`vertical dragging into a bay with ${name} validates the actual time`, asyn
     const submit = { querySelector: () => label };
     const notices = [];
     let requests = 0;
-    const form = node({ elements: { confirmVipUpgrade: checkbox, revision: {}, commandId: {}, startTime: {}, resourceId: {}, sourceResourceId: {} }, querySelector() { return submit; } });
+    const form = node({ elements: { confirmVipUpgrade: checkbox, agreedVipPrice: {}, revision: {}, commandId: {}, startTime: {}, resourceId: {}, sourceResourceId: {} }, querySelector() { return submit; } });
     const undo = node({}), error = {}, description = {}, dragError = {};
     const dialog = node({ open: false, showModal() { this.open = true; }, close() { this.open = false; this.handlers.close(); },
         querySelector(selector) { return { 'h2': heading, '[data-upgrade-consent]': consent, '[data-move-form]': form, '[data-move-undo]': undo, '[data-move-error]': error, '[data-move-description]': description }[selector]; } });
@@ -149,7 +149,7 @@ test('batch selection counts reservations by ID and retries the same shared offs
     const peer = bar('first', 'Bay 2', 720);
     const second = bar('second', 'Bay 3', 780);
     const bars = [first, peer, second];
-    const fields = { confirmVipUpgrade: node() };
+    const fields = { confirmVipUpgrade: node(), agreedVipPrice: {} };
     const submit = node({ querySelector: () => node() });
     const form = node({ elements: fields, dataset: { batchUrl: '/batch' }, querySelector: () => submit });
     const toggle = node(), count = node(), clear = node(), help = node();

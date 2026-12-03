@@ -79,6 +79,21 @@ body:has(.venue-chat) .site-header.header { padding-inline: var(--chat-nav-inset
 .chat-links { display: flex; flex-wrap: wrap; gap: .25rem .85rem; margin: .3rem .2rem; }
 .chat-links a { color: var(--color-green); font-weight: 500; font-size: .8rem; text-decoration: underline; text-underline-offset: .17em; }
 .chat-links a:hover, .chat-links a:focus-visible { text-underline-offset: .32em; }
+.chat-contact {
+    display: grid;
+    gap: .35rem;
+    width: fit-content;
+    max-width: min(100%, 22rem);
+    padding: .65rem .9rem;
+    overflow-wrap: anywhere;
+}
+.chat-scroll .chat-contact > p { max-width: none; padding: 0; }
+.chat-contact > p:first-child { font-weight: 600; }
+.chat-contact a { color: var(--color-green); text-decoration: underline; text-underline-offset: .17em; }
+.chat-contact-links, .chat-contact-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; }
+.chat-contact-links a { display: inline-flex; min-height: 1.75rem; align-items: center; }
+.chat-contact-actions button { color: var(--color-green); text-decoration: underline; cursor: pointer; }
+.chat-contact a:hover, .chat-contact-actions button:hover { text-underline-offset: .28em; }
 @media (prefers-reduced-motion: no-preference) {
     .chat-links a { transition: text-underline-offset .16s ease-out; }
 }
@@ -89,3 +104,90 @@ body:has(.venue-chat) .cookie-popout {
     bottom: max(.875rem, env(safe-area-inset-bottom));
     width: min(400px, calc(100% - var(--chat-nav-inset) - 5rem));
 }
+
+@media (width < 40rem) {
+    .chat-panel :is(header button, [data-compose] button) { @apply size-11 shrink-0; }
+    .chat-panel :is([data-compose] input, .chat-options button, .chat-options a, [data-slots] :is(input,select,button)) {
+        @apply min-h-11 min-w-0 max-w-full;
+    }
+    .chat-options a { @apply inline-flex items-center; }
+    .chat-panel [data-slots] label { @apply flex-wrap; }
+    .chat-contact :is(a, button) { @apply inline-flex min-h-11 items-center; }
+}
+
+.chat-media {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
+    gap: .5rem;
+    max-width: 88%;
+    margin-top: .5rem;
+}
+.chat-media a {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    overflow: hidden;
+    border-radius: .75rem;
+    border: 1px solid var(--color-control-line);
+    background: var(--color-staff-surface);
+    color: var(--color-green);
+}
+.chat-media img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+.chat-media span { display: flex; align-items: center; min-height: 2.75rem; padding: .35rem .55rem; font-size: .78rem; font-weight: 600; }
+.chat-media a:is(:hover,:focus-visible) span { text-decoration: underline; text-underline-offset: .16em; }
+.chat-media-viewer {
+    --chat-media-height: min(90dvh, calc(var(--app-viewport-height, 100dvh) - 1.5rem));
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    width: fit-content;
+    max-width: min(56rem, calc(100% - 1.5rem));
+    max-height: var(--chat-media-height);
+    border-radius: 1rem;
+    overflow: auto;
+    overscroll-behavior: contain;
+    background: var(--color-ink);
+    color: var(--color-paper);
+}
+.chat-media-viewer::backdrop { background: var(--color-auth-shade); }
+.chat-media-overlay {
+    position: absolute;
+    z-index: 1;
+    inset: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    padding: .45rem .5rem .85rem .875rem;
+    background: linear-gradient(to bottom, var(--color-auth-shade) 65%, transparent);
+    pointer-events: none;
+}
+.chat-media-overlay h2 {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    color: inherit;
+    font: 500 clamp(1rem, 3vw, 1.35rem)/1.2 var(--font-display);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.chat-media-overlay form { flex: none; }
+.chat-media-overlay button {
+    @apply grid size-11 place-items-center rounded-full;
+    background: var(--color-auth-shade);
+    color: inherit;
+    cursor: pointer;
+    pointer-events: auto;
+}
+.chat-media-overlay button:hover { background: var(--color-ink); }
+.chat-media-viewer :is(img, video) {
+    display: block;
+    width: auto;
+    margin-inline: auto;
+    max-width: 100%;
+    max-height: var(--chat-media-height);
+    object-fit: contain;
+    background: var(--color-ink);
+}
+.chat-media-viewer:has(.chat-media-error:not([hidden])) [data-chat-media-stage] { display: none; }
+.chat-media-error { margin: 0; padding: 4.25rem 1rem 1rem; }
+.chat-media-error a { text-decoration: underline; }

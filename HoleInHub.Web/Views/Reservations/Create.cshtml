@@ -23,7 +23,7 @@
         requested.BookingService == "KpgaGroup" && requestedProgram is null);
     var showForm = options.Count > 0 && !unavailable && (defaultExperience is not null || hasOpenPrograms);
     var defaultProgram = requestedProgram ?? (defaultExperience is null ? programs?.Values.SelectMany(items => items).FirstOrDefault(Open) : null);
-	ViewData["Title"] = "Make a reservation"; var resources = (IReadOnlyList<ResourceDto>)ViewData["Resources"]!; var names = new[] { "Experience", "Date & time", "Select bays", "Contact details", "Review" };
+	ViewData["Title"] = T("Make a reservation"); var resources = (IReadOnlyList<ResourceDto>)ViewData["Resources"]!; var names = new[] { "Experience", "Date & time", "Select bays", "Contact details", "Review" };
 }
 @if (!showForm)
 {
@@ -56,7 +56,7 @@ else
 	{
 		<p role="status" class="notice">@recoveryMessage</p>
 	}
-	<form method="post" id="reservation-form" data-now-utc="@ViewData["NowUtc"]" data-demo-payments="@(ViewData["DemoPayments"] is true ? "true" : "false")" data-signed-in="@(User.Identity?.IsAuthenticated == true ? "true" : "false")" data-feedback="@((ViewData["VerificationMessage"] != null || ViewData["RecoveryMessage"] != null) ? "true" : "false")" data-error-fields="@System.Text.Json.JsonSerializer.Serialize(ViewData.ModelState.Where(x => x.Value!.Errors.Count > 0).Select(x => x.Key))" data-email-verified="@(User.HasClaim("email_verified", "true") ? "true" : "false")">
+	<form method="post" id="reservation-form" data-review-windows="@System.Text.Json.JsonSerializer.Serialize(ViewData["ReviewWindows"], System.Text.Json.JsonSerializerOptions.Web)" data-demo-payments="@(ViewData["DemoPayments"] is true ? "true" : "false")" data-signed-in="@(User.Identity?.IsAuthenticated == true ? "true" : "false")" data-feedback="@((ViewData["VerificationMessage"] != null || ViewData["RecoveryMessage"] != null) ? "true" : "false")" data-error-fields="@System.Text.Json.JsonSerializer.Serialize(ViewData.ModelState.Where(x => x.Value!.Errors.Count > 0).Select(x => x.Key))" data-email-verified="@(User.HasClaim("email_verified", "true") ? "true" : "false")">
 		<input asp-for="IdempotencyKey" type="hidden" /><input asp-for="QuoteKey" type="hidden" />
 		<div class="booking-layout">
 			<div class="booking-main">
@@ -86,24 +86,24 @@ else
                                 var times = program.Dates.Length > 0 ? program.Dates : new[] { program.StartUtc };
                                 var closed = !Open(program);
                                 var register = Url.Action("Create", new { service = key, classSessionId = program.ClassSessionId });
-                                <label class="service-option" data-details="@item.Details" data-media="@System.Text.Json.JsonSerializer.Serialize(media, System.Text.Json.JsonSerializerOptions.Web)" for="service-@program.ClassSessionId">
-                                    <a href="@serviceCover" class="booking-media-link" data-booking-media aria-label="View @item.Title media"><img src="@serviceCover" alt="@item.Title" /><span aria-hidden="true">↗</span></a><span class="service-description"><strong>@T(item.Title)</strong>
-                                    <span class="service-rate" data-rate="@program.Price.ToString("N2")">@times.Length @(times.Length == 1 ? "lesson" : "lessons") · ₱@program.Price.ToString("N2") per learner</span>
-                                    <span class="service-teaser">@(program.JuniorOnly ? "Junior group coaching with a KPGA pro." : item.Summary)</span>
-                                    <small>@DashboardMetrics.Local(times[0]).ToString("d MMM, h:mm tt") · @(closed ? "Registration closed" : $"{program.RemainingSeats} seats left")</small>
+                                <label class="service-option" data-details="@T(item.Details)" data-media="@System.Text.Json.JsonSerializer.Serialize(media, System.Text.Json.JsonSerializerOptions.Web)" for="service-@program.ClassSessionId">
+                                    <a href="@serviceCover" class="booking-media-link" data-booking-media aria-label="@F("View media for {0}", T(item.Title))"><img src="@serviceCover" alt="@T(item.Title)" /><span aria-hidden="true">↗</span></a><span class="service-description"><strong>@T(item.Title)</strong>
+                                    <span class="service-rate" data-rate="@program.Price.ToString("N2")">@F(times.Length == 1 ? "{0} lesson" : "{0} lessons", times.Length) · @F("₱{0:N2} per learner", program.Price)</span>
+                                    <span class="service-teaser">@T(program.JuniorOnly ? "Junior group coaching with a KPGA pro." : item.Summary)</span>
+                                    <small>@DashboardMetrics.Local(times[0]).ToString("d MMM, h:mm tt") · @(program.RegistrationEndsUtc <= now ? T("Registration closed") : program.RemainingSeats == 0 ? T("Fully booked") : F("{0} seats left", program.RemainingSeats))</small>
                                     </span>
                                     <input type="radio" name="Service" disabled="@closed" id="service-@program.ClassSessionId" value="@key" checked="@(program == defaultProgram)" data-program="@program.ClassSessionId" data-junior="@(program.JuniorOnly ? "true" : "false")" data-price="@program.Price.ToString(System.Globalization.CultureInfo.InvariantCulture)" data-seats="@program.RemainingSeats" data-dates="@string.Join(",",times.Select(x=>DashboardMetrics.Local(x).ToString("yyyy-MM-ddTHH:mm")))" data-minutes="@((int)(program.EndUtc-program.StartUtc).TotalMinutes)" data-booking-type="KpgaGroup" data-auto-bay="true" />
                                 </label>
-                                @if (!closed) { <noscript><a href="@(register + "&plain=1")">Register for @item.Title</a></noscript> }
+                                @if (!closed) { <noscript><a href="@(register + "&plain=1")">@F("Register for {0}", T(item.Title))</a></noscript> }
                             }
                         }
                         if (programs?.TryGetValue(item.Id, out var availableOptions) == true && availableOptions.Length > 0 ) { continue; }
                         var availability = item.AvailabilityRules is null ? null : System.Text.Json.JsonSerializer.Serialize(item.AvailabilityRules, System.Text.Json.JsonSerializerOptions.Web);
-						<label class="service-option" data-details="@item.Details" data-media="@System.Text.Json.JsonSerializer.Serialize(media, System.Text.Json.JsonSerializerOptions.Web)">
-							<a href="@serviceCover" class="booking-media-link" data-booking-media aria-label="View @item.Title media"><img src="@serviceCover" alt="@item.Title" /><span aria-hidden="true">↗</span></a>
+						<label class="service-option" data-details="@T(item.Details)" data-media="@System.Text.Json.JsonSerializer.Serialize(media, System.Text.Json.JsonSerializerOptions.Web)">
+							<a href="@serviceCover" class="booking-media-link" data-booking-media aria-label="@F("View media for {0}", T(item.Title))"><img src="@serviceCover" alt="@T(item.Title)" /><span aria-hidden="true">↗</span></a>
 							<span class="service-description">
 								<strong>@T(item.Title)</strong>
-								<span class="service-rate" data-rate="@item.RateText">@item.RateText</span>
+								<span class="service-rate" data-rate="@T(item.RateText)">@T(item.RateText)</span>
 								<span class="service-teaser">@T(item.Summary)</span>
 								@if (item.AvailabilityRules is { } rules)
 								{
@@ -131,12 +131,13 @@ else
             var gallery = BookingGallery.Items(paths, clips);
 
             <label class="resource-option" data-resource="@resource.Id" data-media="@System.Text.Json.JsonSerializer.Serialize(gallery, System.Text.Json.JsonSerializerOptions.Web)">
-                <a draggable="false" class="bay-preview" data-booking-media aria-label="View media for @resource.Name" href="@cover">
+                <a draggable="false" class="bay-preview" data-booking-media aria-label="@F("View media for {0}", resource.Name)" href="@cover">
                     <img draggable="false" class="bay-photo" src="@cover" alt="@(cover == BookingGallery.Fallback ? T("Venue overview") : resource.Name)" />
                     <span aria-hidden="true">↗</span>
                 </a>
                 <input data-service="@resource.Service" data-max-players="@resource.MaxPlayers" data-max-guests="@resource.MaxTotalGuests"
                        type="checkbox" name="ResourceIds" value="@resource.Id" checked="@(Model.ResourceIds.Contains(resource.Id))" />
+                <span class="bay-option-copy">
                 <span class="bay-number">@resource.Name.Split(' ').Last()</span>
                 <strong>@resource.Name</strong>
                 @if (!string.IsNullOrWhiteSpace(resource.Location))
@@ -149,6 +150,8 @@ else
                     <small class="bay-description">@resource.Description</small>
                 }
                 <span aria-hidden="true" class="bay-select">@T("Select")</span>
+                <span aria-hidden="true" class="bay-selected hidden">@T("Selected")</span>
+                </span>
             </label>
 		}
 	</div><noscript><p>@T("If your service assigns a bay automatically, leave the bay selection empty.")</p></noscript></fieldset>
@@ -158,8 +161,8 @@ else
 			<partial name="_BookingContactFields" model="Model" />
             <div class="field"><div class="auth-input-wrap"><input asp-for="ContactBirthdate" type="date" asp-format="{0:yyyy-MM-dd}" autocomplete="bday" min="@today.AddYears(-121).AddDays(1).ToString("yyyy-MM-dd")" max="@today.AddYears(-18).ToString("yyyy-MM-dd")" required placeholder=" " aria-describedby="ContactBirthdate-feedback" /><label asp-for="ContactBirthdate">@T("Birthdate") *</label></div><span class="field-error" asp-validation-for="ContactBirthdate" id="ContactBirthdate-feedback"></span></div>
 <div class="field"><div class="auth-input-wrap"><input asp-for="Attendees" type="text" inputmode="numeric" autocomplete="off" pattern="[0-9]{1,3}" maxlength="3" min="1" max="640" placeholder=" " aria-describedby="Attendees-feedback" required /><label asp-for="Attendees">@T("Number of guests *")</label></div><span class="field-error" id="Attendees-feedback" aria-live="polite"></span></div>
-<div class="field booking-address"><div class="auth-input-wrap"><input asp-for="ContactAddress" required maxlength="250" autocomplete="street-address" placeholder=" " aria-describedby="ContactAddress-feedback" /><label asp-for="ContactAddress">Your address *</label></div><span class="field-error" asp-validation-for="ContactAddress" id="ContactAddress-feedback"></span></div>
-            <div class="field"><div class="auth-input-wrap"><input asp-for="NonPlayerGuests" type="number" min="0" placeholder=" " aria-describedby="NonPlayerGuests-feedback" /><label asp-for="NonPlayerGuests">Non-playing guests (included in total)</label></div><span class="field-error" id="NonPlayerGuests-feedback"></span></div>
+<div class="field booking-address"><div class="auth-input-wrap"><input asp-for="ContactAddress" required maxlength="250" autocomplete="street-address" placeholder=" " aria-describedby="ContactAddress-feedback" /><label asp-for="ContactAddress">@T("Your address *")</label></div><span class="field-error" asp-validation-for="ContactAddress" id="ContactAddress-feedback"></span></div>
+            <div class="field"><div class="auth-input-wrap"><input asp-for="NonPlayerGuests" type="number" min="0" placeholder=" " aria-describedby="NonPlayerGuests-feedback" /><label asp-for="NonPlayerGuests">@T("Non-playing guests (included in total)")</label></div><span class="field-error" id="NonPlayerGuests-feedback"></span></div>
             <fieldset id="program-learners" hidden disabled class="program-learners"><legend>@T("Learners")</legend>
             <input type="hidden" name="ClassSessionId" /><input type="hidden" name="ReviewedClassSessionId" /><input type="hidden" name="ReviewedLearnerCount" /><input type="hidden" name="learnerCount" />
             @{ ViewData["RosterCount"] = 8; ViewData["BookingRelationship"] = true; }<partial name="_LearnerFields" model="Model" /></fieldset>
@@ -200,9 +203,9 @@ else
 </div><aside class="reservation-summary"><a href="/media/facebook/venue-overview.webp" data-booking-media class="summary-media"><img id="selection-image" src="/media/facebook/venue-overview.webp" alt="@T("Regular simulator bays")" /><span aria-hidden="true">↗</span></a><div class="summary"><h3 id="selection-service">@T("Regular simulator bay")</h3><p id="selection-rate" class="selection-rate"></p><p id="selection-description"></p><p id="selection-details"></p><dl id="live-selection"></dl></div></aside>
 </div>
 </form>
-<dialog id="booking-media-dialog" class="booking-media-dialog" aria-label="Photos and videos">
-<button type="button" data-media-close aria-label="Close gallery" autofocus>×</button><div data-media-stage></div>
-<div class="media-thumbnails"></div><div class="booking-media-controls"><button type="button" aria-label="Previous media" data-media-prev>‹</button><p data-media-count role="status"></p><button type="button" aria-label="Next media" data-media-next>›</button></div>
+<dialog id="booking-media-dialog" class="booking-media-dialog" aria-label="@T("Photos and videos")">
+<button type="button" data-media-close aria-label="@T("Close gallery")" autofocus>×</button><div data-media-stage></div>
+<div class="media-thumbnails"></div><div class="booking-media-controls"><button type="button" aria-label="@T("Previous media")" data-media-prev>‹</button><p data-media-count role="status"></p><button type="button" aria-label="@T("Next media")" data-media-next>›</button></div>
 </dialog>
 </div>
 @if (User.Identity?.IsAuthenticated != true)

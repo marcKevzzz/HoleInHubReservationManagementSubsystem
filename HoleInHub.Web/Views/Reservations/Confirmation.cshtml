@@ -4,7 +4,7 @@
 @inject TimeProvider Clock
 @{
 	Layout = "_VerificationLayout";
-	ViewData["Title"] = "Your reservation";
+	ViewData["Title"] = T("Your reservation");
 	var now = Clock.GetUtcNow().UtcDateTime;
 	var token = ViewData["AccessToken"] as string;
 	var start = TimeZoneInfo.ConvertTimeFromUtc(Model.StartUtc, ReservationRules.Manila);
@@ -24,8 +24,8 @@
 		<div class="booking-visit">
 			<div class="account-date"><time datetime="@Model.StartUtc.ToString("O")"><span>@start.ToString("dd")</span>@start.ToString("MMM yyyy")</time></div>
 			<div>
-				<h2 id="receipt-selection">@(Model.RentalTitle ?? ReservationLabels.Service(Model.Service))</h2>
-				<p class="receipt-time"><partial name="_StaffIcon" model='"clock"' /> @start.ToString("h:mm tt")–@end.ToString("h:mm tt") · Manila time</p>
+				<h2 id="receipt-selection">@(Model.RentalTitle ?? T(ReservationLabels.Service(Model.Service)))</h2>
+				<p class="receipt-time"><partial name="_StaffIcon" model='"clock"' /> @start.ToString("h:mm tt")–@end.ToString("h:mm tt") · @T("Manila time")</p>
 			</div>
 			<p class="receipt-state" data-state="@Model.Status">@(overdue ? T("Pending · Overdue") : T(Model.Status))</p>
 		</div>
@@ -33,15 +33,19 @@
 			<div><dt><partial name="_StaffIcon" model='"customers"' /> @T(Model.ClassSessionId is null ? "Guests" : "Learner seats")</dt><dd>@Model.Attendees</dd></div>
 			@if (pending)
 			{
-				<div class="receipt-deadline"><dt><partial name="_StaffIcon" model='"clock"' /> @(wholeShop ? "Deposit deadline" : "Review deadline")</dt><dd>@TimeZoneInfo.ConvertTimeFromUtc(Model.ReviewDeadlineUtc, ReservationRules.Manila).ToString("dd MMM yyyy h:mm tt")</dd></div>
+				<div class="receipt-deadline"><dt><partial name="_StaffIcon" model='"clock"' /> @T(wholeShop ? "Deposit deadline" : "Review deadline")</dt><dd>@TimeZoneInfo.ConvertTimeFromUtc(Model.ReviewDeadlineUtc, ReservationRules.Manila).ToString("dd MMM yyyy h:mm tt")</dd></div>
 			}
-			@if (Model.RentalTotal is decimal total)
+			@if (Model.WasVipUpgrade)
+			{
+				<partial name="_VipUpgradePrice" model="Model" />
+			}
+			else if (Model.RentalTotal is decimal total)
 			{
 				<div><dt><partial name="_StaffIcon" model='"wallet"' /> @T(Model.ClassSessionId is null ? "Rental total" : "Booking total")</dt><dd>₱@total.ToString("N2")</dd></div>
 			}
 			@if (Model.DepositAmount is decimal deposit)
 			{
-				<div><dt><partial name="_StaffIcon" model='"wallet"' /> 50% deposit</dt><dd>₱@deposit.ToString("N2")</dd></div>
+				<div><dt><partial name="_StaffIcon" model='"wallet"' /> @T("50% deposit")</dt><dd>₱@deposit.ToString("N2")</dd></div>
                 @if (Model.RentalTotal is decimal rentalTotal)
                 { <div><dt><partial name="_StaffIcon" model='"wallet"' /> @T("Remaining balance")</dt><dd>₱@((rentalTotal - deposit).ToString("N2"))</dd></div> }
 			}
@@ -79,7 +83,7 @@
 
 				@if (canDeposit)
 				{
-					<p>Complete your deposit to confirm your reservation.</p>
+					<p>@T("Complete your deposit to confirm your reservation.")</p>
 					<a class="button" asp-action="Checkout" asp-route-id="@Model.Id" asp-route-token="@token">@T("Review deposit")</a>
 				}
 				else if (overdue)
@@ -88,39 +92,39 @@
                 }
 				else if (pending)
 				{
-					<p>@(wholeShop ? "Check the reservation for the latest deposit status." : "Your request is awaiting staff approval.")</p>
+					<p>@T(wholeShop ? "Check the reservation for the latest deposit status." : "Your request is awaiting staff approval.")</p>
 					<div class="booking-pending-help" data-booking-tooltip>
 						<button type="button" aria-expanded="false" aria-describedby="confirmation-pending-guidance">
 							<span class="booking-pending-help-icon" aria-hidden="true">i</span>
-							<span>@(wholeShop ? "Deposit details" : "Review timing and bay hold details")</span>
+							<span>@T(wholeShop ? "Deposit details" : "Review timing and bay hold details")</span>
 						</button>
 						<span id="confirmation-pending-guidance" class="booking-pending-tooltip" role="tooltip">
 							@if (wholeShop)
 							{
-								<text>Check this page for the latest deposit status and deadline.</text>
+								@T("Check this page for the latest deposit status and deadline.")
 							}
 							else if (Model.PackageId != null)
                             {
-                                <text>Your seats in every lesson are held for one hour while staff review your registration.</text>
+                                @T("Your seats in every lesson are held for one hour while staff review your registration.")
                             }
                             else if (Model.ReviewStartsUtc is { } begins && begins > now)
 							{
-								<text>Staff review begins @TimeZoneInfo.ConvertTimeFromUtc(begins, ReservationRules.Manila).ToString("ddd, d MMM, h:mm tt") Manila time. @(Model.ClassSessionId is null ? "Your selected bays are held until the review deadline." : "Your learner seats are held until the review deadline.")</text>
+								@F("Staff review begins {0} Manila time.", DashboardMetrics.Local(begins).ToString("ddd, d MMM, h:mm tt")) @T(Model.ClassSessionId is null ? "Your selected bays are held until the review deadline." : "Your learner seats are held until the review deadline.")
 							}
 							else
 							{
-								<text>The review clock pauses outside operating hours and resumes at the next opening. @(Model.ClassSessionId is null ? "Your selected bays are held until the review deadline." : "Your learner seats are held until the review deadline.")</text>
+								@T("The review clock pauses outside operating hours and resumes at the next opening.") @T(Model.ClassSessionId is null ? "Your selected bays are held until the review deadline." : "Your learner seats are held until the review deadline.")
 							}
 						</span>
 					</div>
 				}
 				else if (wholeShop && Model.Status == "Confirmed" && Model.PaymentStatus == "DepositReceived")
 				{
-					<p>Deposit verified.</p>
+					<p>@T("Deposit verified.")</p>
 				}
 			</div>
 			<a class="button receipt-status-link @(canDeposit ? "button-tertiary" : null)" asp-action="Status" asp-route-id="@Model.Id" asp-route-token="@token" asp-route-guest="@(ViewData["GuestAccess"] is true ? "true" : null)">
-				View reservation status
+				@T("View reservation status")
 				<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6" /></svg>
 			</a>
 		</div>

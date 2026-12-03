@@ -40,6 +40,7 @@ class Element {
     getAttribute(name){return this[name] || "Unit";}
     dispatchEvent(event){this.events[event.type]?.(event);}
     focus(){}
+    querySelectorAll(){return [];}
     append(...children){this.children.push(...children);}
     replaceChildren(...children){this.children=children;}
     setAttribute(name,value){this[name]=value;}
@@ -52,6 +53,8 @@ function setup(count, enhance=false, motion, reduced=false, layout=false, bayCho
     const deposit=new Element(), enabled=new Element(), unit=new Element(), wrap=new Element(), amount=new Element();unit.value='Peso';wrap.map={input:amount};
     const viewer=new Element(), content=new Element(), close=new Element();viewer.map={'[data-viewer-content]':content,'[data-viewer-close]':close};viewer.showModal=()=>viewer.open=true;viewer.close=()=>viewer.open=false;
     const form=new Element(),rate=new Element(),rateUnit=new Element();rateUnit.value='Peso';
+    form.parentElement = new Element();
+    form.parentElement.map = {'[data-image-viewer]': viewer};
     if(enhance){unit.options=rateUnit.options=[{value:'Peso',textContent:'₱'},{value:'Percentage',textContent:'%'}];form.querySelectorAll=()=>[unit,rateUnit];}
     form.map={'[data-deposit-type]':deposit,'[data-deposit-enabled]':enabled,'[data-deposit-unit]':unit,'[data-deposit-value]':wrap,'[name=RateAmount]':rate,'[name=RateUnit]':rateUnit,'[data-service-gallery]':gallery,'[data-image-add]':add,'[data-service-uploads]':uploads,'[data-images-error]':error};
     const bookingRules=new Element(),baySelection=new Element(),baySwitch=new Element(),wholeShopNote=new Element();
@@ -150,7 +153,8 @@ test('deposit switch sets unit and validation; invalid uploads keep the gallery'
     ui.enabled.checked=true;ui.unit.value='Percentage';ui.unit.events.change();
     assert.equal(ui.deposit.value,'Percentage');assert.equal(ui.amount.max,'100');assert.equal(ui.amount.required,true);
     ui.uploads.files=[{type:'image/svg+xml',size:10}];ui.uploads.events.change();
-    assert.match(ui.error.textContent,/JPEG/);assert.equal(ui.gallery.children.filter(x=>x.name==='Images').length,1);
+    assert.match(ui.error.textContent, /Use up to 8 files/);
+    assert.deepEqual(ui.gallery.children.filter(x => x.name === 'ImageOrder').map(x => x.value), ['/media/image0']);
 });
 for (const failed of [false,true]) {
 test(failed?'failed service reorder restores the list and shakes the affected row':'keyboard service reorder saves positions and refreshes revisions',async()=>{

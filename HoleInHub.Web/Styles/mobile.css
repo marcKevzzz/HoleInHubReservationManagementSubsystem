@@ -12,6 +12,8 @@
     [data-staff-mobile-menu] .staff-shell>main {padding-top:88px}
     [data-staff-mobile-menu] .staff-rail {position:fixed;inset:0 0 auto;width:100%;height:64px;z-index:100;padding:8px 14px;background:var(--color-paper);gap:0}
     .staff-rail-header {min-height:48px}
+    [data-staff-mobile-menu] .staff-rail-header { @apply justify-start; }
+    [data-staff-mobile-menu] .staff-rail-toggle { @apply order-first; }
     .staff-rail-toggle>.staff-icon {display:none}
     .staff-nav-mobile-icon {display:grid;place-items:center}
     [data-staff-mobile-open] .staff-nav-mobile-icon {display:none}
@@ -36,21 +38,21 @@
     .staff-workspace-heading h1 {font-size:1.75rem;line-height:1.15}
     .staff-shell :is(.staff-panel-title,.activity-event h2) {font-size:1.5rem}
     .staff-workspace :is(p,dd,td,th,small,span) {overflow-wrap:anywhere}
-    .staff-workspace .button {font-size:.75rem;min-height:34px;padding:7px 10px;gap:6px}
-    .staff-schedule-actions,.service-admin-actions,.review-header-actions {flex-wrap:wrap;gap:6px;max-width:100%}
+    .staff-workspace .button {font-size:.75rem;min-height:44px;padding:7px 10px;gap:6px}
+    .staff-schedule-actions,.service-admin-actions,.review-header-actions {@apply min-w-0 max-w-full flex-wrap gap-2;}
     .staff-schedule-actions>.button {flex:0 0 auto}
-    .staff-date-controls {--staff-control-size:32px;flex-wrap:wrap;gap:6px}
-    .staff-date-controls :is(nav a,.staff-date-picker,.staff-view-controls a) {min-height:32px;min-width:30px;font-size:.75rem;padding-inline:5px}
+    .staff-date-controls {--staff-control-size:44px;flex-wrap:wrap;gap:8px}
+    .staff-date-controls :is(nav a,.staff-date-picker,.staff-view-controls a) {@apply min-h-11 min-w-11 px-1.5 text-xs;}
     .staff-date-controls .staff-date-picker {min-width:96px}
-    .staff-date-controls .staff-today {min-height:32px;padding:6px 8px;font-size:.75rem}
-    .staff-shell .staff-workspace .app-select-trigger {min-height:36px;padding:7px 4px;font-size:.8125rem}
-    .staff-shell .staff-lookup input[type=search] {min-height:36px;padding-block:7px}
+    .staff-date-controls .staff-today {min-height:44px;padding:6px 8px;font-size:.75rem}
+    .staff-shell .staff-workspace .app-select-trigger {min-height:44px;padding:7px 4px;font-size:.8125rem}
+    .staff-shell .staff-lookup input[type=search] {min-height:44px;padding-block:7px}
     .staff-lookup input::placeholder {font-size:.8125rem}
     .activity-filters {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;margin-block:12px 8px}
     .activity-filters .people-search,.activity-filters .activity-dates {grid-column:1/-1;width:100%;max-width:none}
     .activity-filters>label.activity-filter-field {width:100%;min-width:0}
     .activity-filters .app-select-menu>button {font-size:.8125rem;padding:8px 10px}
-    .staff-shell .review-sort a,.review-filters a {min-height:32px;font-size:.75rem;padding:6px 10px}
+    .staff-shell .review-sort a,.review-filters a {min-height:44px;font-size:.75rem;padding:6px 10px}
     .staff-shell {--timeline-max-height:72dvh}
     .staff-shell .staff-timeline-scroll {max-width:100%;touch-action:pan-x pan-y}
     .staff-timeline {--bay-width:72px;--hour-width:76px}
@@ -59,10 +61,10 @@
     .review-request [data-column]::before {font-size:.6875rem;margin-bottom:2px}
     .review-request .staff-status {font-size:.6875rem;padding:3px 7px}
     .staff-shell .review-row-actions {gap:6px;flex-wrap:wrap}
-    .staff-shell :is(.staff-icon-button,.service-icon-action),.staff-shell .review-row-actions :is(a,button) {width:32px;height:32px;min-width:32px;min-height:32px;flex-shrink:0;padding:6px}
+    .staff-shell :is(.staff-icon-button,.service-icon-action),.staff-shell .review-row-actions :is(a,button) {@apply size-11 min-h-11 min-w-11 shrink-0 p-1.5;}
     .staff-shell .review-row-actions .staff-icon {width:18px;height:18px}
-    .staff-shell .resource-action {width:40px;height:40px;min-height:40px;flex-shrink:0}
-    .staff-shell :is(.resource-table,.leadership-table,.dashboard-table-wrap,.availability-table) {max-width:100%;overflow-x:auto;overscroll-behavior-inline:contain}
+    .staff-shell .resource-action {@apply size-11 min-h-11 min-w-11 shrink-0;}
+    .staff-shell :is(.resource-table,.leadership-table,.dashboard-table-wrap,.availability-table,.content-table-wrap,.activity-table,.staff-timeline-scroll) {@apply min-w-0 max-w-full overflow-x-auto; overscroll-behavior-inline:contain;}
     .resource-table table {font-size:.8125rem;min-width:320px}
     .resource-table :is(th,td) {padding:10px 6px}
     .resource-table tbody th {min-width:90px}
@@ -82,21 +84,20 @@
     .service-editor .service-admin-actions {justify-content:flex-end}
     .service-editor .service-description-grid {grid-template-columns:1fr;gap:0}
     .staff-shell .settings-section {padding:20px 16px;gap:20px}
-    .settings-layout {grid-template-columns:1fr;gap:16px}
     .settings-layout {grid-template-columns:1fr;gap:20px}
     .settings-nav {position:static;grid-template-columns:repeat(3,minmax(0,1fr));max-height:none;overflow:visible}
     .settings-nav a {min-height:44px;display:flex;align-items:center;border-left:0;border-bottom:1px solid var(--color-line);overflow-wrap:anywhere}
     .settings-days {gap:4px}
-    .settings-days label {min-width:32px}
+    .settings-days label {min-width:44px}
     .settings-days span {min-height:44px;font-size:.75rem;padding-inline:4px}
     .activity-tabs-row {gap:0}
     .activity-tabs-row .activity-categories {flex-wrap:nowrap;overflow-x:auto;width:100%}
-    .activity-categories a {flex:none;min-height:34px;display:flex;align-items:center;font-size:.75rem;padding:7px 9px}
+    .activity-categories a {flex:none;min-height:44px;display:flex;align-items:center;font-size:.75rem;padding:7px 9px}
     .activity-page-summary {padding-block:6px}
-    .activity-row {font-size:.8125rem;grid-template-columns:58px minmax(0,1fr) 40px}
+    .activity-row {font-size:.8125rem;grid-template-columns:58px minmax(0,1fr) 44px}
     .activity-row small {font-size:.75rem}
-    .staff-shell :is(.customer-pagination,.activity-pagination,.dashboard-pagination) {justify-content:space-between;gap:8px}
-    .staff-shell :is(.customer-pagination,.activity-pagination,.dashboard-pagination)>a {min-height:34px;font-size:.75rem;padding:7px 10px}
+    .staff-shell :is(.customer-pagination,.activity-pagination,.dashboard-pagination) {@apply flex-wrap justify-between gap-2;}
+    .staff-shell :is(.customer-pagination,.activity-pagination,.dashboard-pagination)>a {min-height:44px;font-size:.75rem;padding:7px 10px}
     .dashboard-summary {gap:8px}
     .dashboard-summary>div {padding:14px}
     .dashboard-summary dd {font-size:1.75rem}
@@ -128,7 +129,7 @@
     .toast-stack.is-expanded .toast-cards {max-height:calc(var(--app-viewport-height,100dvh) * .5)}
     .toast-action {width:40px;height:40px}
     .account-profile-layout,.account-name-fields,.booking-layout,.checkout-layout {min-width:0}
-    .page-content.account-hub {padding-inline:16px}
+    .page-content.account-hub {--account-page-gutter:1rem;padding-inline:var(--account-page-gutter)}
     .account-heading h1,.booking-confirmation h1 {font-size:2rem}
     .reservation-studio {padding-inline:16px}
     .reservation-studio .service-option {grid-template-columns:64px minmax(0,1fr) 18px;gap:12px}
@@ -136,12 +137,12 @@
     .reservation-studio .step-tab {min-width:0;white-space:normal}
 }
 @media(max-width:720px) {
-    .staff-shell .people-page .customer-directory-item {grid-template-columns:minmax(0,1fr) 32px;align-items:start;row-gap:5px}
+    .staff-shell .people-page .customer-directory-item {grid-template-columns:minmax(0,1fr) 44px;align-items:start;row-gap:5px}
     .staff-shell .people-page .customer-directory-item>div:nth-child(1) {grid-column:1;grid-row:1}
     .staff-shell .people-page .customer-directory-item>div:nth-child(2) {grid-column:1;grid-row:2}
     .staff-shell .people-page .customer-directory-item>div:nth-child(3) {grid-column:1;grid-row:3;display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline}
-    .staff-shell .people-page .customer-directory-item>div:last-child {grid-column:2;grid-row:1/4;align-self:center;justify-self:end;width:32px}
-    .staff-shell .people-page .customer-directory-item .customer-profile-link {width:32px;min-width:32px;height:32px}
+    .staff-shell .people-page .customer-directory-item>div:last-child {grid-column:2;grid-row:1/4;align-self:center;justify-self:end;width:44px}
+    .staff-shell .people-page .customer-directory-item .customer-profile-link {@apply size-11 min-h-11 min-w-11;}
     .customer-directory-item small {font-size:.6875rem;line-height:1.4;margin-top:2px}
     .staff-shell .people-page .people-directory:not(.role-activity-table) tbody tr:not(.people-empty-row) {grid-template-columns:minmax(0,1fr) auto;min-height:0;padding:10px 12px;gap:5px 8px;align-items:center}
     .staff-shell .people-page .people-directory:not(.role-activity-table) tbody :is(th,td) {padding:0;border:0;font-size:.8125rem;line-height:1.45}
@@ -157,17 +158,83 @@
 @media(max-width:600px) {
     .dashboard-activity table,.dashboard-activity tbody {display:block;width:100%;min-width:0}
     .dashboard-activity thead {position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%)}
-    .dashboard-activity tbody tr {display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) 24px;gap:3px 10px;padding:9px 10px;border-bottom:1px solid var(--color-staff-divider)}
-    .staff-shell .dashboard-page .dashboard-activity tbody td {padding:0;border:0;font-size:.75rem;line-height:1.4;overflow-wrap:normal}
-    .dashboard-activity td:nth-child(1) {grid-column:1;grid-row:1;white-space:nowrap}
+    .dashboard-activity tbody tr {display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) 44px;gap:3px 10px;padding:9px 10px;border-bottom:1px solid var(--color-staff-divider)}
+    .staff-shell .dashboard-page .dashboard-activity tbody td {@apply min-w-0 whitespace-normal wrap-anywhere; padding:0;border:0;font-size:.75rem;line-height:1.4}
+    .dashboard-activity td:nth-child(1) {grid-column:1;grid-row:1}
     .dashboard-activity td:nth-child(2) {grid-column:2;grid-row:1}
-    .dashboard-activity td:nth-child(3) {grid-column:1;grid-row:2;white-space:nowrap;color:var(--color-muted);font-size:.6875rem}
-    .dashboard-activity td:nth-child(4) {grid-column:2;grid-row:2;white-space:nowrap;color:var(--color-muted)}
-    .dashboard-activity td:nth-child(5) {grid-column:3;grid-row:1/3;align-self:center;width:24px}
+    .dashboard-activity td:nth-child(3) {grid-column:1;grid-row:2;color:var(--color-muted);font-size:.6875rem}
+    .dashboard-activity td:nth-child(4) {grid-column:2;grid-row:2;color:var(--color-muted)}
+    .dashboard-activity td:nth-child(5) {grid-column:3;grid-row:1/3;align-self:center}
     .dashboard-activity .dashboard-table-wrap {overflow-x:visible}
 }
-@media(max-width:1024px) and (pointer:coarse) {
-    input:not([type=checkbox],[type=radio],[type=hidden]),textarea,select {font-size:16px!important;max-width:100%;scroll-margin-block:90px 24px}
+@media (width < 40rem) {
+    .staff-shell .bay-inventory { @apply overflow-visible; }
+    .bay-inventory :is(table, tbody) { @apply block min-w-0; }
+    .bay-inventory thead { @apply sr-only; }
+    .bay-inventory tbody tr {
+        @apply mb-3 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 border border-line bg-paper p-3;
+    }
+    .bay-inventory tbody :is(th,td) { @apply min-w-0 max-w-full border-0 p-0 whitespace-normal; }
+    .bay-inventory tbody :is(th,.resource-location,.resource-limits,.resource-actions) { @apply col-span-2; }
+    .bay-inventory .resource-identity { @apply min-w-0; }
+    .bay-inventory .resource-identity a { @apply inline-flex min-h-11 items-center; }
+    .bay-inventory .resource-state { @apply col-start-2 row-start-2 justify-self-end; }
+    .bay-inventory .resource-actions { @apply flex flex-wrap justify-end gap-2; }
+    :is(.staff-workspace,.reservation-studio,.account-hub,.auth-main,.verification-shell,dialog) { @apply min-w-0 wrap-anywhere; }
+    :is(.staff-workspace,.reservation-studio,.account-hub,.auth-main,.verification-shell,dialog) .button {
+        @apply h-auto min-h-11 min-w-0 max-w-full whitespace-normal wrap-anywhere;
+    }
+    :is(.auth-main,.verification-shell,.staff-workspace,.reservation-studio,.account-hub) :is(input,textarea,select) {
+        @apply min-w-0 max-w-full;
+    }
+    .staff-shell :is(.staff-side-panel > header .staff-icon-button,.staff-search-heading .staff-icon-button,
+        .attendance-help .staff-icon-button,.staff-help .staff-icon-button,.dashboard-close),
+    :is(.logout-close,.dialog-close,[data-media-prev],[data-media-next],.service-viewer-close) { @apply min-h-11 min-w-11; }
+    :is(.dashboard-attention a,.dashboard-selection button,.reports-facts dt button,
+        .account-navigation > a,.account-pagination a,.account-inbox-options > summary,
+        .app-select-menu > button,.toast-action) { @apply min-h-11 min-w-11; }
+    .staff-shell :is(.staff-create-fields,.service-rule-grid,.coach-hours,.activity-dates) { @apply grid grid-cols-1; }
+    .staff-shell .staff-create-bays { @apply grid-cols-3 gap-2; }
+    .staff-shell .staff-create-bays label { @apply min-h-11 whitespace-normal wrap-anywhere; }
+    .staff-shell .settings-days { @apply flex-wrap gap-2; }
+    .staff-shell .service-editor .service-admin-actions { @apply justify-start; }
+    .staff-shell .service-editor .service-admin-actions > .service-switch { @apply min-h-11; }
+    .staff-shell .staff-date-controls nav { @apply flex-wrap; }
+    .staff-shell .staff-search-results[popover] { @apply overscroll-contain; }
+    .staff-shell .attendance-help .attendance-tooltip {
+        @apply fixed w-auto max-w-none wrap-anywhere;
+        inset: auto 1rem max(1rem, env(safe-area-inset-bottom));
+    }
+    .reports-page canvas { @apply max-w-full; }
+    .staff-shell dialog.content-drawer {
+        @apply m-0 w-full max-w-full;
+        inset:var(--app-viewport-top,0px) 0 auto;
+        height:var(--app-viewport-height,100dvh);
+        max-height:var(--app-viewport-height,100dvh);
+    }
+    .staff-shell .content-drawer-body { padding-bottom:max(1rem,env(safe-area-inset-bottom)); }
+    dialog:not(.staff-side-panel,.staff-detail-panel,.content-drawer,.booking-media-dialog) {
+        @apply overflow-y-auto;
+        max-height:min(90dvh,calc(var(--app-viewport-height,100dvh) - 1.5rem));
+    }
+    :is(.logout-actions,.dialog-actions) { @apply flex-wrap gap-2; }
+    .guest-access-bar button { @apply min-h-11 whitespace-normal; }
+    .account-hub .account-tab-label { @apply min-w-0 gap-1; }
+    .account-hub .account-booking-filters > a { @apply flex-wrap; }
+}
+@media (width < 40rem), (max-width:1024px) and (pointer:coarse) {
+    input:not([type=checkbox],[type=radio],[type=hidden]),textarea,select {
+        @apply max-w-full;
+        font-size:1rem!important;
+        scroll-margin-block:90px 24px;
+    }
+}
+@media (width < 40rem) {
+    .staff-shell :is(input:not([type=checkbox],[type=radio],[type=hidden],[type=file]),select:not(.app-select-native)),
+    :is(.booking-native-fields,.booking-verification-page) :is(input:not([type=checkbox],[type=radio],[type=hidden]),select:not(.app-select-native)) {
+        @apply min-h-11;
+    }
+    .staff-shell select.app-select-native { @apply min-h-0; }
 }
 @media(max-width:900px) and (prefers-reduced-motion:no-preference) {
     [data-staff-mobile-menu] .staff-rail-drawer {transition:transform .24s var(--ease),visibility .24s}

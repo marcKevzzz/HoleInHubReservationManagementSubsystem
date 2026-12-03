@@ -14,21 +14,21 @@
     }
     else
     {
-        <div class="resource-table" role="region" aria-label="Bay inventory" tabindex="0">
-            <table>
-                <thead><tr><th scope="col">Bay</th><th scope="col">Type</th><th scope="col">Location</th><th scope="col">Capacity</th><th scope="col">Status</th><th scope="col" class="resource-action-heading">Actions</th></tr></thead>
-                <tbody>
+        <div class="resource-table bay-inventory" role="region" aria-label="Bay inventory" tabindex="0">
+            <table role="table">
+                <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Bay</th><th scope="col" role="columnheader">Type</th><th scope="col" role="columnheader">Location</th><th scope="col" role="columnheader">Capacity</th><th scope="col" role="columnheader">Status</th><th scope="col" role="columnheader" class="resource-action-heading">Actions</th></tr></thead>
+                <tbody role="rowgroup">
                 @foreach (var bay in Model)
                 {
                     var hasCover = bay.BookingCoverClip is not null || bay.Images.Any(path => !BookingGallery.IsVideo(path));
                     var cover = hasCover ? BookingGallery.Cover(bay.Images, bay.BookingCoverClip) : null;
-                    <tr data-resource-name="@bay.Name">
-                        <th scope="row"><span class="resource-identity">@if (cover is not null) { <img class="resource-cover" src="@cover" alt="" loading="lazy" width="80" height="60" /> } else { <span class="resource-symbol" aria-hidden="true"><partial name="_StaffIcon" model='@(bay.Service == "VIP" ? "vip-bay" : "regular-bay")' /></span> }<span><a asp-action="BayDetails" asp-route-id="@bay.Id">@bay.Name</a><small>Resource ID @bay.Id</small></span></span></th>
-                        <td>@bay.Service</td>
-                        <td class="resource-location">@(string.IsNullOrWhiteSpace(bay.Location) ? "—" : bay.Location)</td>
-                        <td class="resource-limits"><span>@bay.MaxPlayers players · @bay.MaxTotalGuests total guests</span><small>@(bay.MaxNonPlayers is int limit ? $"Up to {limit} non-playing guests" : "Non-playing guests within total limit")</small></td>
-                        <td><span class="staff-status" data-status="@(bay.Active ? "Confirmed" : "Completed")">@(bay.Active ? "Active" : "Retired")</span></td>
-                        <td class="resource-actions">
+                    <tr role="row" data-resource-name="@bay.Name">
+                        <th scope="row" role="rowheader"><span class="resource-identity">@if (cover is not null) { <img class="resource-cover" src="@cover" alt="" loading="lazy" width="80" height="60" /> } else { <span class="resource-symbol" aria-hidden="true"><partial name="_StaffIcon" model='@(bay.Service == "VIP" ? "vip-bay" : "regular-bay")' /></span> }<span><a asp-action="BayDetails" asp-route-id="@bay.Id">@bay.Name</a><small>Resource ID @bay.Id</small></span></span></th>
+                        <td role="cell">@bay.Service</td>
+                        <td role="cell" class="resource-location"><span class="block text-xs text-muted sm:hidden">Location</span>@(string.IsNullOrWhiteSpace(bay.Location) ? "—" : bay.Location)</td>
+                        <td role="cell" class="resource-limits"><span>@bay.MaxPlayers players · @bay.MaxTotalGuests total guests</span><small>@(bay.MaxNonPlayers is int limit ? $"Up to {limit} non-playing guests" : "Non-playing guests within total limit")</small></td>
+                        <td role="cell" class="resource-state"><span class="staff-status" data-status="@(bay.Active ? "Confirmed" : "Completed")">@(bay.Active ? "Active" : "Retired")</span></td>
+                        <td role="cell" class="resource-actions">
                             <a class="resource-action" asp-action="BayDetails" asp-route-id="@bay.Id" title="Edit bay" aria-label="Edit @bay.Name"><partial name="_StaffIcon" model='"edit"' /></a>
                             <form method="post" asp-action="SetBayActive" data-resource-state data-bay-name="@bay.Name" data-bay-id="@bay.Id">
                                 <input type="hidden" name="id" value="@bay.Id" /><input type="hidden" name="active" value="@(bay.Active ? "false" : "true")" />

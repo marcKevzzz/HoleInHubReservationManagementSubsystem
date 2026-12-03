@@ -81,6 +81,7 @@ public sealed class GoogleAccountTests
         await new Migration_004_BookingProcess().UpAsync(context.Database, default);
         await new Migration_005_GoogleAccounts().UpAsync(context.Database, default);
         await new Migration_006_SchemaHardening().UpAsync(context.Database, default);
+        await new Migration_008_ServiceCatalog().UpAsync(context.Database, default);
     }
     private static async Task<HttpResponseMessage> GoogleLogin(HttpClient client, string returnUrl = "/Reservations/Create")
     {

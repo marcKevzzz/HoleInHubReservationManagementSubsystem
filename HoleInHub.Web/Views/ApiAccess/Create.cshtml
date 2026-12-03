@@ -20,7 +20,7 @@
             </div></div>
         </section>
         <section class="service-editor-section api-permissions">
-            <header><h2>Permissions</h2><p class="service-field-help">Choose individual permissions for this key. Planned permissions take effect when their endpoints launch.</p></header>
+            <header><h2>Permissions</h2><p class="service-field-help">Choose individual permissions for this key.</p></header>
             <div class="api-groups">
             @foreach (var group in IntegrationAccess.Catalog.GroupBy(scope => scope.Group))
             {
@@ -36,8 +36,6 @@
                 </fieldset>
             }
             </div>
-            <p class="service-field-help">Ordering uses its key as the OpenID Connect client secret. Customers sign in and approve access through Hole In Hub.</p>
-            <p class="service-field-help">POS uses its key to confirm final settlement. Staff complete checkout after recording departure.</p>
         </section>
     </form>
 </section>

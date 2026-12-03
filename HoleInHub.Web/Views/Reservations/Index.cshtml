@@ -1,27 +1,48 @@
 @using HoleInHub.Business.Reservations
 @using HoleInHubReservationManagementSubsystem.ViewModels
-@model MyReservationsViewModel
-@{ViewData["Title"]="My reservations";ViewData["AccountPage"]="reservations";var bookings=Model.Items;var all=Model.Upcoming.Concat(Model.Past).ToArray();
-var filters = new[] { (Key:"all",Label:"All",Count:all.Length), (Key:"upcoming",Label:"Upcoming",Count:Model.Upcoming.Count), (Key:"pending",Label:"Pending",Count:all.Count(booking => booking.Status == "Pending")), (Key:"completed",Label:"Completed",Count:all.Count(booking => booking.Status == "Completed")), (Key:"cancelled",Label:"Cancelled",Count:all.Count(booking => booking.Status == "Cancelled")), (Key:"expired",Label:"Expired",Count:all.Count(booking => booking.Status == "Expired")) };}
+@model CustomerReservationPage
+@{
+    ViewData["Title"] = T("My reservations");
+    ViewData["AccountPage"] = "reservations";
+    var allCount = Model.Counts.GetValueOrDefault("all");
+    var filters = new[] { (Key: "upcoming", Label: "Upcoming"), (Key: "past", Label: "Past"), (Key: "pending", Label: "Pending"),
+        (Key: "completed", Label: "Completed"), (Key: "cancelled", Label: "Cancelled"), (Key: "expired", Label: "Expired") };
+}
 <div class="page-content account-hub">
 <partial name="_AccountNavigation" />
 <header class="account-heading"><h1>@T("MY RESERVATIONS")</h1><p class="account-muted">@T("View your upcoming sessions and past reservations.")</p></header>
 <div class="account-reservation-tools">
-    <nav class="account-reservation-tabs" aria-label="@T("Reservation views")"><a asp-action="Index" aria-current="@(Model.Filter == "all" ? "page" : null)">@T("All")@if (all.Length > 0) { <span>@all.Length</span> }</a></nav>
+    <nav class="account-reservation-tabs" aria-label="@T("Reservation views")"><a asp-action="Index" aria-current="@(Model.Filter == "all" ? "page" : null)">@T("All")@if (allCount > 0) { <span>@allCount</span> }</a></nav>
     <details class="account-filter-menu" data-filtered="@(Model.Filter != "all" ? "true" : null)">
         <summary><partial name="_StaffIcon" model='"filter"' />@T("Filter")@if (Model.Filter != "all") { <span>· @T(filters.First(filter => filter.Key == Model.Filter).Label)</span> }<partial name="_StaffIcon" model='"chevron-down"' /></summary>
         <nav aria-label="@T("Reservation filters")">
-            @foreach (var filter in filters.Where(filter => filter.Key != "all")) { <a asp-action="Index" asp-route-view="@filter.Key" aria-current="@(Model.Filter == filter.Key ? "page" : null)">@T(filter.Label)@if (filter.Count > 0) { <span>@filter.Count</span> }</a> }
+            @foreach (var filter in filters)
+            {
+                var count = Model.Counts.GetValueOrDefault(filter.Key);
+                <a asp-action="Index" asp-route-view="@filter.Key" aria-current="@(Model.Filter == filter.Key ? "page" : null)">@T(filter.Label)@if (count > 0) { <span>@count</span> }</a>
+            }
         </nav>
     </details>
 </div>
 
-@if(bookings.Count>0){<div class="account-reservations">@foreach(var booking in bookings){<partial name="_ReservationRow" model="booking" />}</div>}
+@if (Model.Items.Count > 0)
+{
+    <div class="account-reservations">@foreach (var booking in Model.Items) { <partial name="_ReservationRow" model="booking" /> }</div>
+    @if (Model.PageCount > 1)
+    {
+        <nav class="account-inbox-pager flex-wrap items-center" aria-label="@T("Reservation pages")">
+            @if (Model.Page > 1) { <a asp-action="Index" asp-route-view="@Model.Filter" asp-route-page="@(Model.Page - 1)" rel="prev">@T("Previous")</a> }
+            <span>@F("Page {0} of {1}", Model.Page, Model.PageCount)</span>
+            @if (Model.Page < Model.PageCount) { <a asp-action="Index" asp-route-view="@Model.Filter" asp-route-page="@(Model.Page + 1)" rel="next">@T("Next")</a> }
+        </nav>
+    }
+}
 else
 {
     var (title, description) = Model.Filter switch
     {
         "upcoming" => ("No upcoming reservations.", "Your future sessions will appear here."),
+        "past" => ("No past reservations.", "Your past reservations will appear here."),
         "pending" => ("No pending reservations.", "Requests awaiting staff review will appear here."),
         "completed" => ("No completed reservations.", "Your finished sessions will appear here."),
         "cancelled" => ("No cancelled reservations.", "Bookings that have been cancelled will appear here."),

@@ -164,6 +164,88 @@ public sealed class GuestBookingFlowTests
         finally { await context.Client.DropDatabaseAsync(database); }
     }
 
+    [Fact]
+    public async Task GuestCanRegisterForAPublishedKpgaPackageAndHoldEveryLessonSeat()
+    {
+        var database = $"hih_package_{Guid.NewGuid():N}";
+        await using var baseFactory = Factory(database);
+        await using var factory = baseFactory.WithWebHostBuilder(builder => builder.ConfigureAppConfiguration((_, config) =>
+            config.AddInMemoryCollection(new Dictionary<string, string?> { ["ReservationPolicy:SharedClassesEnabled"] = "true" })));
+        using var scope = factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<IMongoDbContext>();
+        var store = scope.ServiceProvider.GetRequiredService<ReservationPersistence>();
+        try
+        {
+            await Seed(context);
+            await new Migration_025_SharedGroupClasses().UpAsync(context.Database, default);
+            await new Migration_026_ClassPackages().UpAsync(context.Database, default);
+            using var guest = Client(factory);
+            var page = await guest.GetStringAsync("/Reservations/Create?service=KpgaGroup");
+            Assert.Contains("There are no published classes with seats available.", page);
+            Assert.DoesNotContain("id=\"booking-submit\"", page);
+
+            var form = Form(await guest.GetStringAsync("/Reservations/Create"), "KpgaGroup");
+            form.Remove("ResourceIds");
+            form["ClassSessionId"] = form["ReviewedClassSessionId"] = "PKG-NOT-PUBLISHED";
+            form["learnerCount"] = form["ReviewedLearnerCount"] = form["Attendees"] = "1";
+            form["Learners[0].FirstName"] = "Guest";
+            form["Learners[0].LastName"] = "Player";
+            form["Learners[0].Age"] = "30";
+            using var unavailable = await guest.PostAsync("/Reservations/Create", new FormUrlEncodedContent(form));
+            Assert.Equal(HttpStatusCode.OK, unavailable.StatusCode);
+            Assert.Contains("There are no published classes with seats available.", await unavailable.Content.ReadAsStringAsync());
+            Assert.False(await context.Database.GetCollection<ReservationRecord>("reservations")
+                .Find(FilterDefinition<ReservationRecord>.Empty).AnyAsync());
+
+            var now = TestNow.UtcDateTime;
+            var firstLesson = now.Date.AddDays(7).AddHours(7);
+            var sessions = new List<string>();
+            for (var week = 0; week < 4; week++)
+            {
+                var start = firstLesson.AddDays(week * 7);
+                var lesson = await store.PublishClassAsync(new ClassSessionRecord
+                {
+                    StartUtc = start,
+                    EndUtc = start.AddHours(1),
+                    ResourceIds = ["bay-2"],
+                    Capacity = 4,
+                    PricePerLearner = 625,
+                    CreatedBy = "manager"
+                }, now, default);
+                sessions.Add(lesson.ClassSessionId);
+            }
+
+            var package = await store.PublishPackageAsync("KpgaGroup", sessions.ToArray(), PricingRules.Default("KpgaGroup"), now, default);
+            guest.DefaultRequestHeaders.AcceptLanguage.ParseAdd("ko-KR");
+            var korean = WebUtility.HtmlDecode(await guest.GetStringAsync($"/Reservations/Create?service=KpgaGroup&classSessionId={package.PackageId}"));
+            Assert.Contains("주소 *", korean);
+            Assert.Contains("플레이하지 않는 동반 인원(총인원에 포함)", korean);
+            Assert.Contains("잔여 4석", korean);
+            Assert.Contains("총 4회 수업", korean);
+            var invalidAddress = Form(korean);
+            invalidAddress["ContactAddress"] = "";
+            using var invalid = await guest.PostAsync("/Reservations/Create", new FormUrlEncodedContent(invalidAddress));
+            Assert.Contains("주소를 입력해 주세요.", WebUtility.HtmlDecode(await invalid.Content.ReadAsStringAsync()));
+            guest.DefaultRequestHeaders.AcceptLanguage.Clear();
+            page = await guest.GetStringAsync($"/Reservations/Create?service=KpgaGroup&classSessionId={package.PackageId}");
+            Assert.Contains($"data-program=\"{package.PackageId}\"", page);
+            form["__RequestVerificationToken"] = Csrf(page);
+            form["ClassSessionId"] = form["ReviewedClassSessionId"] = package.PackageId;
+
+            using var submitted = await Verify(guest, context, scope.ServiceProvider, form);
+            var booking = await context.Database.GetCollection<ReservationRecord>("reservations")
+                .Find(FilterDefinition<ReservationRecord>.Empty).SingleAsync();
+            Assert.Equal("Pending", booking.Status);
+            Assert.Equal(package.PackageId, booking.PackageId);
+            Assert.Equal(sessions, booking.PackageSeats!.Select(seat => seat.SessionId));
+            foreach (var session in sessions)
+            {
+                Assert.Equal(1, (await store.ClassAsync(session, default))!.HeldSeats);
+            }
+        }
+        finally { await context.Client.DropDatabaseAsync(database); }
+    }
+
     private static async Task<HttpResponseMessage> Verify(HttpClient client, IMongoDbContext context, IServiceProvider services, Dictionary<string, string> form)
     {
         var sent = await client.PostAsync("/Reservations/Create", new FormUrlEncodedContent(form));
@@ -347,7 +429,6 @@ public sealed class GuestBookingFlowTests
     [InlineData("VIP", "approve", "Confirmed")]
     [InlineData("PhilippineCoach", "approve", "Confirmed")]
     [InlineData("KpgaPro", "approve", "Confirmed")]
-    [InlineData("KpgaGroup", "approve", "Confirmed")]
     public async Task GuestSubmissionStaffDecisionAndCancellationKeepStatusCapacityAndNotificationsConsistent(string bookingService, string decision, string expected)
     {
         var database = "hih_process_acceptance_" + Guid.NewGuid().ToString("N");
@@ -374,18 +455,6 @@ public sealed class GuestBookingFlowTests
             }
             if (BookingRules.IsCoaching(bookingService))
             {
-                if (bookingService == "KpgaGroup")
-                {
-                    form.Remove("ResourceIds");
-                    form["learnerCount"] = "1";
-                    form["ReviewedLearnerCount"] = "1";
-                    form["Learners[0].FirstName"] = "Guest";
-                    var denied = await guest.PostAsync("/Reservations/Create", new FormUrlEncodedContent(form));
-                    Assert.Equal(HttpStatusCode.OK, denied.StatusCode);
-                    Assert.Contains("Choose a published class before adding learners.", await denied.Content.ReadAsStringAsync());
-                    Assert.Equal(0, await context.Database.GetCollection<ReservationRecord>("reservations").CountDocumentsAsync(FilterDefinition<ReservationRecord>.Empty));
-                    return;
-                }
                 var date = TestNow.AddDays(1);
                 while (date.DayOfWeek != DayOfWeek.Tuesday) { date = date.AddDays(1); }
                 form["Date"] = date.ToString("yyyy-MM-dd");
@@ -533,6 +602,177 @@ public sealed class GuestBookingFlowTests
         }
         finally { await context.Client.DropDatabaseAsync(database); }
     }
+    [Fact]
+    public async Task VipUpgradeKeepsTheRegularQuoteAndShowsTheAgreedPriceOnGuestPages()
+    {
+        var database = $"hih_vip_price_{Guid.NewGuid():N}";
+        using var certificate = StaffPinAccessTests.DesktopCertificate(TestNow);
+        await using var baseFactory = Factory(database);
+        await using var factory = baseFactory.WithWebHostBuilder(builder => builder
+            .ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["StaffPin:Enabled"] = "true",
+                ["StaffPin:Host"] = "localhost",
+                ["StaffPin:Pepper"] = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)),
+                ["StaffPin:DesktopFingerprints:0"] = certificate.GetCertHashString(HashAlgorithmName.SHA256)
+            }))
+            .ConfigureServices(services => services.AddSingleton<IStartupFilter>(new StaffPinAccessTests.DesktopTlsFixture(certificate))));
+        using var scope = factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<IMongoDbContext>();
+        try
+        {
+            await Seed(context);
+            await new Migration_013_ReservationAttendance().UpAsync(context.Database, default);
+            await new Migration_015_ScheduleChanges().UpAsync(context.Database, default);
+            using var guest = Client(factory);
+            using var submitted = await Verify(guest, context, scope.ServiceProvider, Form(await guest.GetStringAsync("/Reservations/Create")));
+            var link = submitted.Headers.Location!.ToString();
+            var bookings = context.Database.GetCollection<ReservationRecord>("reservations");
+            var original = await bookings.Find(FilterDefinition<ReservationRecord>.Empty).SingleAsync();
+            Assert.NotNull(original.RentalTotal);
+            await bookings.UpdateOneAsync(x => x.Id == original.Id, Builders<ReservationRecord>.Update.Set(x => x.Status, "Confirmed"));
+
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<AccountUser>>();
+            var staff = new AccountUser { Email = "vip-upgrade@example.test", EmailConfirmed = true, Roles = ["Staff"] };
+            Assert.True((await users.CreateAsync(staff, "TestingPassword123!")).Succeeded);
+            staff.Roles = ["Staff"];
+            Assert.True((await users.UpdateAsync(staff)).Succeeded);
+            using var staffClient = Client(factory);
+            await SignInStaffAsync(staffClient, staff.Email, scope.ServiceProvider);
+            var workspace = await staffClient.GetStringAsync("/staff");
+            var localStart = TimeZoneInfo.ConvertTimeFromUtc(original.StartUtc, ReservationRules.Manila);
+            var command = Guid.NewGuid().ToString("N");
+            var fields = new Dictionary<string, string>
+            {
+                ["__RequestVerificationToken"] = Csrf(workspace), ["revision"] = "0", ["commandId"] = command,
+                ["date"] = $"{localStart:yyyy-MM-dd}", ["startTime"] = $"{localStart:HH:mm}",
+                ["resourceId"] = "vip-7", ["sourceResourceId"] = "bay-2", ["confirmVipUpgrade"] = "true"
+            };
+            var moveUrl = $"/staff/reservations/{original.Id}/move";
+            using var missingPrice = await staffClient.PostAsync(moveUrl, new FormUrlEncodedContent(fields));
+            Assert.Equal(HttpStatusCode.Conflict, missingPrice.StatusCode);
+            Assert.Equal("Regular", (await bookings.Find(x => x.Id == original.Id).SingleAsync()).Service);
+            fields["agreedVipPrice"] = "1250.50";
+            using var moved = await staffClient.PostAsync(moveUrl, new FormUrlEncodedContent(fields));
+            Assert.Equal(HttpStatusCode.OK, moved.StatusCode);
+            var upgraded = await bookings.Find(x => x.Id == original.Id).SingleAsync();
+            Assert.Equal("VIP", upgraded.Service);
+            Assert.Equal(original.RentalTotal, upgraded.RentalTotal);
+            Assert.Equal(1250.50m, Assert.Single(upgraded.History, entry => entry.CommandId == command).AgreedVipPrice);
+
+            foreach (var path in new[] { link, link.Replace("/Confirmation/", "/Status/", StringComparison.Ordinal) })
+            {
+                var page = WebUtility.HtmlDecode(await guest.GetStringAsync(path));
+                Assert.Contains("Agreed VIP price", page);
+                Assert.Contains("₱1,250.50", page);
+                Assert.Contains("Original Regular quote", page);
+            }
+        }
+        finally { await context.Client.DropDatabaseAsync(database); }
+    }
+
+    [Fact]
+    public async Task AvailabilityReleasesExpiredHoldsWithoutProcessingLifecycleWrites()
+    {
+        var database = $"hih_readonly_availability_{Guid.NewGuid():N}";
+        await using var baseFactory = Factory(database);
+        await using var factory = baseFactory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+        {
+            var worker = services.Single(service => service.ImplementationType == typeof(NotificationWorker));
+            services.Remove(worker);
+        }));
+        using var scope = factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<IMongoDbContext>();
+        try
+        {
+            await Seed(context);
+            var now = TestNow.UtcDateTime;
+            var start = now.Date.AddDays(1).AddHours(7);
+            ReservationRecord Hold(string service, string bay, DateTime deadline) => new()
+            {
+                AccountId = "guest:" + bay, Reference = "HIH-" + bay, Email = "guest@example.test",
+                IdempotencyKey = bay, SubmissionHash = bay, Service = service, PolicyVersion = 2,
+                StartUtc = start, EndUtc = start.AddHours(6), Attendees = 1, ResourceIds = [bay],
+                CreatedUtc = now.AddHours(-1), ReviewDeadlineUtc = deadline
+            };
+            var regular = Hold("Regular", "bay-2", now);
+            var rental = Hold("WholeShop", "vip-7", now);
+            var active = Hold("Regular", "bay-3", now.AddMinutes(1));
+            active.StartUtc = start.AddHours(-1);
+            active.EndUtc = start;
+            var records = context.Database.GetCollection<ReservationRecord>("reservations");
+            await records.InsertManyAsync([regular, rental, active]);
+
+            using var client = Client(factory);
+            var date = start.AddHours(8);
+            using var day = JsonDocument.Parse(await client.GetStringAsync($"/Reservations/BayDay?date={date:yyyy-MM-dd}&service=Regular"));
+            var bays = day.RootElement.GetProperty("900").EnumerateArray().Select(x => x.GetString()).ToArray();
+            Assert.Contains("bay-2", bays);
+            Assert.DoesNotContain(day.RootElement.GetProperty("840").EnumerateArray(), x => x.GetString() == "bay-3");
+            foreach (var (service, bay) in new[] { ("Regular", "bay-2"), ("VIP", "vip-7") })
+            {
+                using var slot = JsonDocument.Parse(await client.GetStringAsync($"/Reservations/CheckAvailability?date={date:yyyy-MM-dd}&startTime=15:00&durationMinutes=60&service={service}"));
+                var available = Assert.Single(slot.RootElement.EnumerateArray(), x => x.GetProperty("resource").GetProperty("id").GetString() == bay);
+                Assert.True(available.GetProperty("available").GetBoolean());
+            }
+            using var calendar = JsonDocument.Parse(await client.GetStringAsync($"/Reservations/WholeShopCalendar?year={date.Year}&month={date.Month}"));
+            var dayEntry = Assert.Single(calendar.RootElement.EnumerateArray(), x => x.GetProperty("date").GetString() == $"{date:yyyy-MM-dd}");
+            Assert.True(Assert.Single(dayEntry.GetProperty("sessions").EnumerateArray(), x => x.GetProperty("startMinute").GetInt32() == 900).GetProperty("available").GetBoolean());
+            var saved = await records.Find(FilterDefinition<ReservationRecord>.Empty).ToListAsync();
+            Assert.All(saved, x => { Assert.Equal("Pending", x.Status); Assert.Empty(x.History); Assert.Equal(0, x.Revision); });
+            Assert.False(await context.Database.GetCollection<OutboxRecord>("outbox").Find(FilterDefinition<OutboxRecord>.Empty).AnyAsync());
+        }
+        finally { await context.Client.DropDatabaseAsync(database); }
+    }
+
+    [Fact]
+    public async Task CalendarAndSubmissionUseNextStaffOpeningWhenCoverageEndsBeforeVenueClosing()
+    {
+        var database = $"hih_review_calendar_{Guid.NewGuid():N}";
+        await using var baseFactory = Factory(database);
+        await using var factory = baseFactory.WithWebHostBuilder(builder => builder.ConfigureAppConfiguration((_, config) =>
+            config.AddInMemoryCollection(new Dictionary<string, string?> { ["ReservationPolicy:ReviewEnd"] = "12:00:00" })));
+        using var scope = factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<IMongoDbContext>();
+        try
+        {
+            await Seed(context);
+            using var client = Client(factory);
+            var today = DateOnly.FromDateTime(TestNow.AddHours(8).DateTime);
+            var tomorrow = today.AddDays(1);
+            var openingHour = tomorrow.DayOfWeek == DayOfWeek.Monday ? 11 : 10;
+            var earliestStart = new TimeOnly(openingHour, 30);
+            var todayPath = $"date={today:yyyy-MM-dd}&service=Regular";
+            var tomorrowPath = $"date={tomorrow:yyyy-MM-dd}&service=Regular";
+
+            using var todaySlots = JsonDocument.Parse(await client.GetStringAsync($"/Reservations/BayDay?{todayPath}"));
+            Assert.Equal(0, todaySlots.RootElement.GetProperty("840").GetArrayLength());
+            using var tomorrowSlots = JsonDocument.Parse(await client.GetStringAsync($"/Reservations/BayDay?{tomorrowPath}"));
+            Assert.Equal(0, tomorrowSlots.RootElement.GetProperty((openingHour * 60).ToString()).GetArrayLength());
+            Assert.True(tomorrowSlots.RootElement.GetProperty((openingHour * 60 + 30).ToString()).GetArrayLength() > 0);
+            using var unavailable = await client.GetAsync($"/Reservations/CheckAvailability?{todayPath}&startTime=14:00&durationMinutes=60");
+            Assert.Equal(HttpStatusCode.BadRequest, unavailable.StatusCode);
+            using var available = await client.GetAsync($"/Reservations/CheckAvailability?{tomorrowPath}&startTime={earliestStart:HH\\:mm}&durationMinutes=60");
+            Assert.Equal(HttpStatusCode.OK, available.StatusCode);
+
+            var page = await client.GetStringAsync("/Reservations/Create");
+            var windows = WebUtility.HtmlDecode(Regex.Match(page, "data-review-windows=\"([^\"]+)\"").Groups[1].Value);
+            using var deadlines = JsonDocument.Parse(windows);
+            Assert.Equal(tomorrow.ToDateTime(earliestStart, DateTimeKind.Utc).AddHours(-8), deadlines.RootElement.GetProperty("regular").GetDateTime());
+            var form = Form(page);
+            form["Date"] = $"{today:yyyy-MM-dd}";
+            using var rejected = await client.PostAsync("/Reservations/Create", new FormUrlEncodedContent(form));
+            Assert.Equal(HttpStatusCode.OK, rejected.StatusCode);
+            Assert.Contains("Choose a session after the staff review window finishes.", await rejected.Content.ReadAsStringAsync());
+
+            form["Date"] = $"{tomorrow:yyyy-MM-dd}";
+            form["StartTime"] = $"{earliestStart:HH\\:mm}";
+            using var accepted = await client.PostAsync("/Reservations/Create", new FormUrlEncodedContent(form));
+            Assert.Equal("/Reservations/Verify", accepted.Headers.Location?.ToString());
+        }
+        finally { await context.Client.DropDatabaseAsync(database); }
+    }
+
     [Fact]
     public async Task ConflictDuringVerificationKeepsDraftEditable()
     {

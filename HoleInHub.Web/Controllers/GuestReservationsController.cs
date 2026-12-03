@@ -98,7 +98,6 @@ public sealed class GuestReservationsController(EmailVerificationService codes, 
         Response.Headers["Referrer-Policy"] = "no-referrer";
         var email = session.Email(HttpContext);
         if (email is null) { return RedirectToAction(nameof(Find), new { returnUrl = Destination("/guest/reservations/details/" + id) }); }
-        await reservations.ProcessPendingAsync(ct);
         var booking = await reservations.GetGuestDetailAsync(email, id, ct);
         if (booking is null) { return NotFound(); }
         ViewData["GuestAccess"] = true;

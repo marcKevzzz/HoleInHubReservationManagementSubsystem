@@ -1,0 +1,11 @@
+@model HoleInHub.Web.ViewModels.AccountContactModel
+<div data-people-phone>
+    <div class="profile-phone-field">
+        <partial name="_PhoneCountry" />
+        <div class="auth-input-wrap">
+            <input asp-for="Phone" type="tel" inputmode="tel" autocomplete="tel" pattern="@HoleInHub.Business.Accounts.ContactRules.PhonePattern" data-profile-contact required maxlength="24" placeholder=" " aria-describedby="Phone-error" aria-invalid="@(ViewData.ModelState["Phone"]?.Errors.Count > 0 ? "true" : null)" />
+            <label asp-for="Phone">Contact number</label>
+        </div>
+    </div>
+    <span asp-validation-for="Phone" id="Phone-error" class="staff-error" aria-live="polite"></span>
+</div>

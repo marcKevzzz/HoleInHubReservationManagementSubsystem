@@ -19,7 +19,7 @@
 
 	<header class="site-header header">
 		<details id="site-menu">
-			<summary aria-label="@T("Open navigation")">
+			<summary aria-label="@T("Open navigation")" data-close-label="@T("Close navigation")">
 				<span class="menu-icon" aria-hidden="true"><span></span><span></span></span>
 				<span class="menu-word">@T("MENU")</span>
 			</summary>
@@ -30,6 +30,7 @@
 				<a href="/Home/Services">@T("Services")</a>
 				<a href="/Home/Contacts">@T("Contacts")</a>
 				<partial name="_SocialLinks" />
+				<div class="menu-language"><partial name="_LanguageSwitch" /></div>
 			</nav>
 		</details>
 
@@ -38,7 +39,7 @@
 		</a>
 
 		<div class="header-actions">
-			<partial name="_LanguageSwitch" />
+			<div class="header-language"><partial name="_LanguageSwitch" /></div>
 
 			<a class="profile-link" href="/account/sign-in" aria-label="@T("Your account")" aria-haspopup="true" aria-controls="account-menu">
 				<span class="sr-only">@T("Your account")</span>

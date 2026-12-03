@@ -123,6 +123,13 @@ html:has(.staff-side-panel[open]) {overflow:hidden;scrollbar-gutter:stable}
 .staff-shell .people-create-form .validation-summary-valid {display:none}
 .staff-shell .people-create-form>button {margin-top:8px;min-height:42px}
 .staff-shell .people-create-form .people-form-names {gap:20px}
+.staff-shell .people-create-form .profile-phone-field {margin:0;border-bottom:1px solid var(--color-control-line)}
+.staff-shell .people-create-form .profile-phone-field:focus-within {border-bottom-color:var(--color-green)}
+.staff-shell .people-create-form .profile-phone-field:has(input[aria-invalid=true]) {border-bottom-color:var(--color-error)}
+.staff-shell .people-create-form .profile-phone-field>.auth-input-wrap {flex:1;min-width:0}
+.staff-shell .people-create-form .profile-phone-field .auth-input-wrap input {border-bottom:0}
+.staff-shell .people-create-form .profile-phone-field .auth-input-wrap::after {display:none}
+.staff-shell .people-create-form .profile-phone-field .app-select-trigger:focus-visible {outline:2px solid var(--color-green);outline-offset:-2px}
 .staff-shell .people-create-form .people-access-field {padding:16px;background:var(--color-staff-surface);border-radius:4px}
 .staff-shell .people-access-field>label {display:block;margin-bottom:8px;font-size:.8rem;font-weight:500}
 .staff-shell .people-create-intro {display:flex;align-items:center;gap:14px;margin-bottom:8px}

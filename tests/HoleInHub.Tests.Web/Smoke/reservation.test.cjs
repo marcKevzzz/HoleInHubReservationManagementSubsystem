@@ -44,6 +44,14 @@ test('past times and service lead windows cannot be selected in Manila',()=>{
  assert.equal(calendar.canStart('WholeShop','2026-11-04',900,now),true);
 });
 
+test('calendar tiles honor the server deadline at the next staffed opening', () => {
+    const earliest = Date.parse('2026-11-04T02:30:00Z');
+    assert.equal(calendar.meetsReviewWindow('2026-11-03', 840, earliest), false);
+    assert.equal(calendar.meetsReviewWindow('2026-11-04', 600, earliest), false);
+    assert.equal(calendar.meetsReviewWindow('2026-11-04', 630, earliest), true);
+    assert.equal(calendar.meetsReviewWindow('2026-11-04', 630, NaN), false);
+});
+
 test('start-time choices respect selected duration and closing',()=>{
  assert.equal(calendar.startFits('Regular','2026-11-04',1380,60,'2026-11-03T08:00:00Z'),true);
  assert.equal(calendar.startFits('Regular','2026-11-04',1410,60,'2026-11-03T08:00:00Z'),false);

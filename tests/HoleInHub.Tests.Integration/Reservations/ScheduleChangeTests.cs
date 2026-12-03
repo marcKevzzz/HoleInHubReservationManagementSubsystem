@@ -140,15 +140,19 @@ public sealed class ScheduleChangeTests(MongoDbFixture fixture) : IClassFixture<
         await Assert.ThrowsAsync<ReservationValidationException>(() => service.MoveStaffBookingAsync(original.Id, 0, command,
             new(2026, 11, 4), new(12, 0), "staff", default, "vip-7", "bay-2"));
         Assert.Equal("Regular", (await store.ByIdAsync(original.Id, default))!.Service);
-        await service.MoveStaffBookingAsync(original.Id, 0, command, new(2026, 11, 4), new(12, 0), "staff", default, "vip-7", "bay-2", true);
-        await service.MoveStaffBookingAsync(original.Id, 0, command, new(2026, 11, 4), new(12, 0), "staff", default, "vip-7", "bay-2", true);
+        await service.MoveStaffBookingAsync(original.Id, 0, command, new(2026, 11, 4), new(12, 0), "staff", default, "vip-7", "bay-2", true, 1250.50m);
+        await service.MoveStaffBookingAsync(original.Id, 0, command, new(2026, 11, 4), new(12, 0), "staff", default, "vip-7", "bay-2", true, 1250.5m);
+        await Assert.ThrowsAsync<ReservationValidationException>(() => service.MoveStaffBookingAsync(original.Id, 0, command,
+            new(2026, 11, 4), new(12, 0), "staff", default, "vip-7", "bay-2", true, 1300m));
         var upgraded = (await store.ByIdAsync(original.Id, default))!;
         Assert.Equal("VIP", upgraded.Service);
         Assert.Equal(["vip-7"], upgraded.ResourceIds);
         Assert.Equal(original.StartUtc, upgraded.StartUtc);
         Assert.Equal(original.EndUtc, upgraded.EndUtc);
         Assert.Equal(1, upgraded.Revision);
-        Assert.Contains("VIP pricing", Assert.Single(upgraded.History, entry => entry.CommandId == command).Reason);
+        var upgrade = Assert.Single(upgraded.History, entry => entry.CommandId == command);
+        Assert.Contains("VIP pricing", upgrade.Reason);
+        Assert.Equal(1250.50m, upgrade.AgreedVipPrice);
         var occupied = await store.OccupiedAsync(original.StartUtc, original.EndUtc, default);
         Assert.Contains("vip-7", occupied);
         Assert.DoesNotContain("bay-2", occupied);
@@ -163,7 +167,7 @@ public sealed class ScheduleChangeTests(MongoDbFixture fixture) : IClassFixture<
         vip.Service = "VIP";
         await store.InsertAsync(vip, default);
         await Assert.ThrowsAsync<ReservationValidationException>(() => service.MoveStaffBookingAsync(original.Id, 0,
-            Guid.NewGuid().ToString("N"), new(2026, 11, 4), new(12, 0), "staff", default, "vip-7", "bay-2", true));
+            Guid.NewGuid().ToString("N"), new(2026, 11, 4), new(12, 0), "staff", default, "vip-7", "bay-2", true, 1250.50m));
         var unchanged = (await store.ByIdAsync(original.Id, default))!;
         Assert.Equal("Regular", unchanged.Service);
         Assert.Equal(original.ResourceIds, unchanged.ResourceIds);

@@ -29,7 +29,8 @@ public sealed partial class CustomerProfilePersistence
             filter &= search;
         }
         var profiles = await Profiles.Find(filter, new FindOptions { MaxTime = TimeSpan.FromSeconds(5) }).SortByDescending(x => x.UpdatedUtc).ThenBy(x => x.Id)
-            .Skip((page - 1) * 20).Limit(21).ToListAsync(ct);
+            .Skip((page - 1) * 20).Limit(21)
+            .Project<CustomerProfileRecord>(Builders<CustomerProfileRecord>.Projection.Exclude(x => x.ProfilePhoto)).ToListAsync(ct);
         var ids = profiles.Take(20).Select(x => x.RepresentativeBookingId).ToArray();
         var records = await Reservations.Find(Builders<ReservationRecord>.Filter.In(x => x.Id, ids)).ToListAsync(ct);
         var items = new List<CustomerContactRecord>();

@@ -367,6 +367,7 @@ public sealed partial class ReservationPersistence
 
             var eligible = record.Status == "Pending" && record.ReviewDeadlineUtc > now;
             var paid = outcome == "success";
+            if (paid && eligible && await HasAllocationConflictAsync(record, s, token, now)) { eligible = false; }
             var status = paid ? (eligible ? "DepositReceived" : "LatePayment") : outcome == "failure" ? "Failed" : "CheckoutCancelled";
             if (!eligible && !paid)
             {

@@ -22,7 +22,6 @@ public sealed partial class ReservationService
 
     public async Task<StaffReviewContext?> GetStaffReviewAsync(string id, CancellationToken ct)
     {
-        await ProcessPendingAsync(ct);
         var record = await persistence.ByIdAsync(id, ct);
         if (record is null)
         {

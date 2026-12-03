@@ -129,6 +129,7 @@ public sealed class ActivityService(ActivityPersistence persistence, TimeProvide
             "TeamMemberCreated" => "Team member added",
             "StaffRolesChanged" => "Team member roles changed",
             "DemoPaymentRecorded" => "Demo payment recorded",
+            "PosDepositVerified" => "POS deposit verified",
             "CoachConfirmed" => "Coach confirmed",
             _ => row.Category == "Access" ? "Team member access changed" :
                 row.Category == "Reservations" && !string.IsNullOrWhiteSpace(row.Status) ? row.Status : "Recorded activity"

@@ -36,12 +36,25 @@ All paths in this table start with `/api/v1`. Permissions are checked individual
 | `GET /reservations?date=YYYY-MM-DD&page=1` | `reservations.read` | `page`, `total`, `items`. Each item has `id`, `reference`, `service`, `status`, `startUtc`, `endUtc`. |
 | `GET /reservations/{id}` | `reservations.read` | A single reservation with the same fields as a list item |
 | `GET /reservations/{id}/bays` | `reserved-bays.read` | Reservation `id` and `bayIds` array |
+| `PUT /reservations/{id}/deposit` | `deposits.write` | Reservation `reservationId` and `status` of `confirmed` or `requires_reconciliation` |
 | `GET /bays` | `bays.read` | Bay directory with `id`, `name`, `service`, `active`, `maxPlayers`, `maxTotalGuests` |
 | `GET /coach-availability?serviceId=…&date=YYYY-MM-DD&startTime=14:00&durationMinutes=60` | `coach-availability.read` | Available coaches with `id` and `name` |
 | `POST /customers` | `customers.create` | `{ "customerId": "…" }` for the contact record |
 | `POST /customers/shared-profile` | `customer-profile.read` | Approved `accountId`, `firstName`, `lastName`, `email`, `phone`. Email and phone can be null. |
 
-`settlements.write` authorizes the POS final settlement endpoint when the checkout pilot is enabled. See the [POS confirmation contract](specs/pos-settlement-checkout.md#pos-confirmation-api). `deposits.write` is planned. Customer registration and sign-in go through the shared account flow. If you need to read a signed-in customer's contact details, use the approval flow below.
+`settlements.write` authorizes the POS final settlement endpoint when the checkout pilot is enabled. See the [POS confirmation contract](specs/pos-settlement-checkout.md#pos-confirmation-api). Customer registration and sign-in go through the shared account flow. If you need to read a signed-in customer's contact details, use the approval flow below.
+
+### Verify a whole-shop deposit
+
+After POS verifies that the saved deposit was paid in full, send `PUT /api/v1/reservations/{id}/deposit` with the public reservation ID, `X-Api-Key`, and JSON:
+
+```json
+{"paymentReference":"pos-payment-812","eventId":"pos-event-3901","amount":5000.00,"currency":"PHP","verifiedAt":"2026-12-01T06:00:00Z","status":"paid"}
+```
+
+Use the exact saved deposit amount in Philippine pesos. Use a stable, unique POS event ID and payment reference, and retry with the same evidence. A valid, pending booking with a current hold becomes confirmed. A verified payment that cannot confirm the booking is recorded for reconciliation, and the response status is `requires_reconciliation`. An exact retry returns the same outcome. A reused event or payment reference on another booking, conflicting evidence, or a mismatch with the saved amount returns `409`. A missing reservation returns `404`. Requests return `503` until migration `035_PosDeposits` is applied. POS owns collection and receipts.
+
+For rollout, apply the migration with the Migrator before enabling POS calls. In the POS sandbox, verify an exact replay, a changed amount, and a payment reported after the hold expires. Give POS an environment-specific key with `deposits.write`. Previously issued keys with that scope continue to work until expiry or revocation. The existing whole-shop booking and checkout configuration still controls how deposit holds are created.
 
 ### Read a schedule or check availability
 
@@ -59,7 +72,9 @@ For `POST /services`, `POST /customers`, and the service `PUT` routes, send `Con
 | Edit service text | `{"revision":3,"title":"Weekday simulator practice","summary":"Indoor simulator practice","details":"Bring your own clubs or ask staff about rentals."}` |
 | Edit base rate | `{"revision":3,"baseRate":800}` |
 | Publish or withdraw service | `{"revision":3,"active":true}` |
-| Create customer contact | `{"firstName":"Alex","lastName":"Reyes","phone":"+639171234567","email":"alex@example.com"}` |
+| Create customer contact | `{"firstName":"Alex","lastName":"Reyes","phone":"+639171234567","email":"alex@example.com","birthdate":"1990-01-01","address":"50 Holy Spirit Drive"}` |
+
+Customer creation also accepts an optional `profilePhoto` object with a `data` field containing standard Base64 image bytes without a data-URL prefix. The server detects PNG, JPEG, WebP, AVIF, or GIF from the bytes and accepts up to 4 MiB of decoded data. Email, birthdate, address, and profile photo may all be omitted. An existing customer photo is preserved. Supplying a different photo for the same customer returns HTTP `400`.
 
 For example, to create a draft with `services.create`, keep `$writeHeaders` and `$body` for retries of this same operation:
 
@@ -116,7 +131,10 @@ The response contains `accountId`, `firstName`, `lastName`, `email`, `phone`, `a
 | `403 Forbidden` | Check the route's permission. For shared profiles, this also occurs when the approval code is missing, expired, consumed, or paired with the wrong key. |
 | `404 Not Found` | Check the API version and path, then verify the service or reservation ID exists in that environment. |
 | `409 Conflict` | Re-read the service revision and inspect the response before submitting another edit. Some changes require staff review. |
+| `429 Too Many Requests` | The API key reached its minute quota. Wait at least the number of seconds in `Retry-After`. |
 | `5xx` | Capture the HTTP status, timestamp, route, and correlation ID. For a failed write with an uncertain outcome, follow the idempotency procedure above. For a shared-profile request with an uncertain outcome, obtain a new approval if redemption fails. |
+
+See [Handling busy responses](SUBSYSTEM-INTEGRATION.md#handling-busy-responses) for transient `503` and timeout retry guidance.
 
 Use the response's `X-Correlation-ID` to help the administrator find the request under **Administration → Request logs**. Share the key name, method, path, status, and approximate time. Keep API keys, approval codes, and personal data out of support messages. Error bodies vary by failure and can be empty, text, or validation problem details. Use HTTP status for control flow and reserve body text for diagnostics.
 

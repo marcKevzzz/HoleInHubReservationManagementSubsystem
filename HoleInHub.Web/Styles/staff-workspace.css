@@ -499,7 +499,8 @@ a.staff-timeline-bar{cursor:pointer}a.staff-timeline-bar:hover{filter:brightness
 .review-header-actions{margin-left:auto}
 .review-detail .review-header-actions .review-decision{padding:0;border:0;background:none}
 .review-header-actions .review-decision > h2{display:none}
-.review-header-actions .review-primary-actions{display:flex;align-items:start;gap:8px;margin:0;flex-wrap:wrap}
+.review-header-actions .review-decision > .staff-error{text-align:end}
+.review-header-actions .review-primary-actions{display:flex;align-items:start;justify-content:flex-end;gap:8px;margin:0;flex-wrap:wrap}
 .review-header-actions .review-action{position:relative}
 .review-header-action[open] > form{position:absolute;right:0;z-index:8;width:min(340px,calc(100vw - 32px));border:1px solid var(--color-line)}
 .review-header-actions .review-action summary{min-width:140px}
@@ -636,6 +637,9 @@ a.staff-timeline-bar{cursor:pointer}a.staff-timeline-bar:hover{filter:brightness
 @media(max-width:600px){
   .review-booking-summary{grid-template-columns:minmax(0,1fr);gap:16px}
   .review-header-actions{margin-left:0;width:100%}
+  .review-header-actions .review-primary-actions{position:relative}
+  .review-header-actions .review-action{position:static}
+  .review-header-actions .review-header-action[open] > form{top:100%;width:min(340px,100%)}
   .review-detail .review-section{padding:16px}
   .review-detail .review-disclosure{padding:0}
 }

@@ -1,7 +1,7 @@
 @using HoleInHub.Business.Reservations
 @model ReservationDto
 @{
-    ViewData["Title"]="Deposit checkout";
+    ViewData["Title"] = T("DEPOSIT CHECKOUT");
     var token=ViewData["AccessToken"] as string;
     var start=TimeZoneInfo.ConvertTimeFromUtc(Model.StartUtc,ReservationRules.Manila);
     var end=TimeZoneInfo.ConvertTimeFromUtc(Model.EndUtc,ReservationRules.Manila);
@@ -20,7 +20,7 @@
                 <div>
                     <h2 id="checkout-experience">@(Model.RentalTitle ?? T("Whole-shop rental"))</h2>
                     <p>@start.ToString("h:mm tt")–@end.ToString("h:mm tt")</p>
-                    <p class="booking-muted">Exclusive use · @Model.Attendees guests</p>
+                    <p class="booking-muted">@F("Exclusive use · {0} guests", Model.Attendees)</p>
                 </div>
             </div>
             <dl class="checkout-pricing">

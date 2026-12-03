@@ -1,6 +1,7 @@
 const ReservationCalendar = {
   reviewDeadline(service, now) { let local = new Date(new Date(now).getTime() + 8 * 3600000); let remaining = (service === 'Regular' ? 30 : 60) * 60000; if (service === 'WholeShop') return new Date(now).getTime() + remaining; while (true) { const midnight = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()), opening = midnight + (local.getUTCDay() === 1 ? 11 : 10) * 3600000, closing = midnight + 86400000; let current = Math.max(local.getTime(), opening); if (remaining <= closing - current) return current + remaining - 8 * 3600000; remaining -= closing - current; local = new Date(closing); } },
-  canStart(service, date, minute, now) { const stamp = Date.parse(date + 'T' + String(Math.floor(minute / 60)).padStart(2, '0') + ':' + String(minute % 60).padStart(2, '0') + ':00+08:00'); return Number.isFinite(stamp) && stamp >= this.reviewDeadline(service, now); },
+  canStart(service, date, minute, now) { return this.meetsReviewWindow(date, minute, this.reviewDeadline(service, now)); },
+  meetsReviewWindow(date, minute, earliestStart) { const stamp = Date.parse(date + 'T' + String(Math.floor(minute / 60)).padStart(2, '0') + ':' + String(minute % 60).padStart(2, '0') + ':00+08:00'); return Number.isFinite(stamp) && Number.isFinite(earliestStart) && stamp >= earliestStart; },
   startFits(service, date, minute, duration, now) { return duration >= 30 && minute + duration <= 1440 && this.canStart(service, date, minute, now); },
   sessionRange(a, b) { const range = this.range(a, b); return { ...range, duration: range.duration }; },
   scheduleReady(date, time, duration) { return /^\d{4}-\d{2}-\d{2}$/.test(date) && /^\d{2}:\d{2}(:00)?$/.test(time) && Number(duration) >= 30; },
@@ -45,6 +46,7 @@ const ReservationCalendar = {
 if (typeof module !== 'undefined') module.exports = ReservationCalendar;
 if (typeof document !== 'undefined') (() => {
   const t = window.HoleInHubText?.t ?? (text => text), locale = window.HoleInHubText?.locale ?? 'en-PH';
+  const f = window.HoleInHubText?.f ?? ((text, ...args) => text.replace(/\{(\d+)\}/g, (_, index) => String(args[index])));
   const change = document.querySelector('[data-change-schedule]');
   if (change) {
     const calendar = document.querySelector('#booking-calendar');
@@ -312,7 +314,14 @@ if (typeof document !== 'undefined') (() => {
     const windows = serviceWindows(date);
     return windows === null || windows.some(rule => !rule.fixedSession || rule.startMinute >= venueOpening(date));
   }
-  const loadedAt = Date.now(), serverNow = Date.parse(form.dataset.nowUtc) || loadedAt, now = () => new Date(serverNow + Date.now() - loadedAt), canStart = minute => ReservationCalendar.canStart(bookingType(), field('Date').value, minute, now());
+  let reviewWindows = JSON.parse(form.dataset.reviewWindows || '{}');
+  const canStart = (date, minute) => {
+    const service = bookingType();
+    const earliest = service === 'Regular' ? reviewWindows.regular
+      : service === 'WholeShop' ? reviewWindows.wholeShop : reviewWindows.vipAndCoaching;
+    return ReservationCalendar.meetsReviewWindow(date, minute, Date.parse(earliest));
+  };
+  const startFits = (date, minute, duration) => duration >= 30 && minute + duration <= 1440 && canStart(date, minute);
   let index = 0, completed = 0, month = field('Date').value.slice(0, 7), pending, sequence = 0, availabilityReady = false, quote = null, quoteSequence = 0, quotePending = false, timePeriod = null, timeDrag = null, suppressTimeClick = false;
   let sessionProblem = '', availableCapacity = 0, autoBays = [], quoteError = '';
   const sessionStatus = document.querySelector('#session-availability');
@@ -378,9 +387,9 @@ if (typeof document !== 'undefined') (() => {
   function serviceDateAvailable(date) {
     if (date < today || !serviceDayAllowed(bookingType(), date)) return false;
     const fixed = fixedSessions(bookingType(), date);
-    if (fixed.length) return fixed.some(slot => ReservationCalendar.startFits(bookingType(), date, slot.start, slot.duration, now()));
+    if (fixed.length) return fixed.some(slot => startFits(date, slot.start, slot.duration));
     for (let minute = venueOpening(date); minute < 1440; minute += 30) {
-      if (allowsInterval(date, minute, 30) && ReservationCalendar.startFits(bookingType(), date, minute, 30, now())) return true;
+      if (allowsInterval(date, minute, 30) && startFits(date, minute, 30)) return true;
     }
     return false;
   }
@@ -390,7 +399,7 @@ if (typeof document !== 'undefined') (() => {
     const nearest = ReservationCalendar.nearestDate(previous, today, serviceDateAvailable);
     field('Date').value = nearest || '';
     const start = minuteValue(field('StartTime').value), duration = Number(field('DurationMinutes').value);
-    if (!nearest || nearest !== previous || !allowsInterval(nearest, start, duration) || !ReservationCalendar.startFits(bookingType(), nearest, start, duration, now())) field('StartTime').value = '';
+    if (!nearest || nearest !== previous || !allowsInterval(nearest, start, duration) || !startFits(nearest, start, duration)) field('StartTime').value = '';
     if (nearest) {
       month = nearest.slice(0, 7);
       if (chooseWholeShopDate) monthAvailability.delete(calendarKey());
@@ -440,7 +449,7 @@ if (typeof document !== 'undefined') (() => {
       if (input.validity.rangeOverflow) return t('You must be 18 or older to make a reservation.');
       if (!input.validity.valid) return t('Enter a valid birthdate.');
     }
-    if (input.name === 'NonPlayerGuests' && !input.disabled && (!value || !Number.isInteger(Number(input.value)) || Number(input.value) < Number(input.min) || Number(input.value) > Number(input.max))) return t('Enter the number of non-playing guests') + ' (' + input.min + '–' + input.max + ').';
+    if (input.name === 'NonPlayerGuests' && !input.disabled && (!value || !Number.isInteger(Number(input.value)) || Number(input.value) < Number(input.min) || Number(input.value) > Number(input.max))) return f('Enter the number of non-playing guests ({0}–{1}).', input.min, input.max);
     if (input.matches('[data-age]') && (!value || !input.validity.valid)) return t(input.max === '17' ? 'Junior learners must be 17 or younger.' : 'Enter a whole number from 0 to 120.');
     if (input.closest('#program-learners') && input.required && /\.(FirstName|LastName|Name|Relationship)$/.test(input.name) && !/^[\p{L}\p{M}][\p{L}\p{M} .,’'\-]*$/u.test(value)) return t('Enter a name or relationship using letters.');
     if (['FirstName', 'LastName'].includes(input.name)) {
@@ -453,7 +462,7 @@ if (typeof document !== 'undefined') (() => {
       if (!/^[0-9]+$/.test(value)) return t('Use numbers only for guest count.');
       const count = Number(value), maximum = Number(input.max) || 640;
       if (!Number.isSafeInteger(count) || count < 1 || count > maximum)
-        return t('Guest count must be between 1 and') + ' ' + maximum + '.';
+        return f('Guest count must be between 1 and {0}.', maximum);
     }
     if (input.name === 'Email' && !input.readOnly) {
       if (!value) return t('Enter your email address.');
@@ -463,7 +472,7 @@ if (typeof document !== 'undefined') (() => {
       const error = ProfilePhone.error(country.value, value, phonePattern);
       if (error) return t(error);
     }
-    if (input.validity.valueMissing) return input.name === 'PrivacyAccepted' ? t('Accept the privacy policy to continue.') : input.validationMessage;
+    if (input.validity.valueMissing) return t(input.name === 'PrivacyAccepted' ? 'Accept the privacy policy to continue.' : 'Enter a value for this field.');
     if (input.validity.tooLong) return t('This field is too long.');
     return '';
   }
@@ -477,7 +486,7 @@ if (typeof document !== 'undefined') (() => {
     const message = contactError(input);
     input.setCustomValidity(message);
     input.setAttribute('aria-invalid', String(!input.validity.valid));
-    if (feedback) feedback.textContent = input.validity.valid ? '' : message || input.validationMessage;
+    if (feedback) feedback.textContent = input.validity.valid ? '' : message || t('Check the entered value.');
   }
   contactFields.forEach(input => { let timer; input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => contactFeedback(input), 450); }); input.addEventListener('blur', () => { clearTimeout(timer); contactFeedback(input); }); input.addEventListener('invalid', () => contactFeedback(input)); });
   const guestCount = field('Attendees');
@@ -607,13 +616,13 @@ if (typeof document !== 'undefined') (() => {
     const fixed = fixedSessions(bookingType(), date);
     const open = venueOpening(date);
     const choices = fixed.length ? fixed : Array.from({ length: (1440 - open) / 30 }, (_, i) => ({ start: open + i * 30, duration: 30 }));
-    return choices.filter(x => ReservationCalendar.startFits(bookingType(), date, x.start, x.duration, now()) && allowsInterval(date, x.start, x.duration));
+    return choices.filter(x => startFits(date, x.start, x.duration) && allowsInterval(date, x.start, x.duration));
   }
   function noStarts(date) {
     if (program() || bookingType() === 'WholeShop' || date < today) return false;
     const checks = dayChecks.get(dayKey(date));
-    if (date !== today && !checks) return false;
-    return candidates(date).every(x => checks?.slots.get(x.start)?.length === 0);
+    if (!checks) return !serviceDateAvailable(date);
+    return candidates(date).every(x => checks.slots.get(x.start)?.length === 0);
   }
   async function loadDay(date) {
     if (!date || program() || bookingType() === 'WholeShop') return;
@@ -671,7 +680,7 @@ if (typeof document !== 'undefined') (() => {
     }
     return !common || common.length > 0;
   }
-  function calendar() { checkCalendar(); const title = document.querySelector('#calendar-month'), days = document.querySelector('#calendar-days'); title.textContent = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(month + '-01T00:00:00Z')); days.replaceChildren(); for (const name of [t('Sun'), t('Mon'), t('Tue'), t('Wed'), t('Thu'), t('Fri'), t('Sat')]) { const el = document.createElement('span'); el.className = 'weekday'; el.textContent = name; days.append(el); } for (const date of ReservationCalendar.monthDays(month)) { if (!date) { days.append(document.createElement('span')); continue; } const b = document.createElement('button'); b.type = 'button'; b.textContent = Number(date.slice(-2)); b.disabled = program() ? !dates().some(value => value.startsWith(date)) : date < today || noStarts(date) || !serviceDayAllowed(bookingType(), date) || (bookingType() === 'WholeShop' && !ReservationCalendar.wholeShopDayAvailable(wholeShopDay(date))); b.classList.toggle('program-date', Boolean(program()) && !b.disabled); b.classList.toggle('selected', !b.disabled && date === field('Date').value); b.setAttribute('aria-pressed', String(!b.disabled && date === field('Date').value)); b.setAttribute('aria-label', new Intl.DateTimeFormat(locale, { dateStyle: 'full', timeZone: 'UTC' }).format(new Date(date + 'T12:00:00Z'))); if (date === today) b.setAttribute('aria-current', 'date'); b.onclick = () => { if (program()) { document.querySelectorAll('#time-slots span')[dates().findIndex(value => value.startsWith(date))]?.focus(); return; } field('Date').value = date; timePeriod = null; const fixed = fixedSessions(bookingType(), date); if (fixed.length) { const choice = fixed.find(x => ReservationCalendar.canStart(bookingType(), date, x.start, now())); field('StartTime').value = choice ? timeValue(choice.start) : ''; field('DurationMinutes').value = (choice || fixed[0]).duration; } inputs.forEach(x => x.checked = false); calendar(); slots(); summary(); refresh(); }; days.append(b); } document.querySelector('#previous-month').disabled = month <= today.slice(0, 7); }
+  function calendar() { checkCalendar(); const title = document.querySelector('#calendar-month'), days = document.querySelector('#calendar-days'); title.textContent = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(month + '-01T00:00:00Z')); days.replaceChildren(); for (const name of [t('Sun'), t('Mon'), t('Tue'), t('Wed'), t('Thu'), t('Fri'), t('Sat')]) { const el = document.createElement('span'); el.className = 'weekday'; el.textContent = name; days.append(el); } for (const date of ReservationCalendar.monthDays(month)) { if (!date) { days.append(document.createElement('span')); continue; } const b = document.createElement('button'); b.type = 'button'; b.textContent = Number(date.slice(-2)); b.disabled = program() ? !dates().some(value => value.startsWith(date)) : date < today || noStarts(date) || !serviceDayAllowed(bookingType(), date) || (bookingType() === 'WholeShop' && !ReservationCalendar.wholeShopDayAvailable(wholeShopDay(date))); b.classList.toggle('program-date', Boolean(program()) && !b.disabled); b.classList.toggle('selected', !b.disabled && date === field('Date').value); b.setAttribute('aria-pressed', String(!b.disabled && date === field('Date').value)); b.setAttribute('aria-label', new Intl.DateTimeFormat(locale, { dateStyle: 'full', timeZone: 'UTC' }).format(new Date(date + 'T12:00:00Z'))); if (date === today) b.setAttribute('aria-current', 'date'); b.onclick = () => { if (program()) { document.querySelectorAll('#time-slots span')[dates().findIndex(value => value.startsWith(date))]?.focus(); return; } field('Date').value = date; timePeriod = null; const fixed = fixedSessions(bookingType(), date); if (fixed.length) { const choice = fixed.find(x => canStart(date, x.start)); field('StartTime').value = choice ? timeValue(choice.start) : ''; field('DurationMinutes').value = (choice || fixed[0]).duration; } inputs.forEach(x => x.checked = false); calendar(); slots(); summary(); refresh(); }; days.append(b); } document.querySelector('#previous-month').disabled = month <= today.slice(0, 7); }
   function slots() {
     if (program()) {
       document.querySelector('.time-selection-heading h3').textContent = t('Included lessons');
@@ -691,7 +700,7 @@ if (typeof document !== 'undefined') (() => {
     const periodTabs = !fixed.length || service === 'WholeShop';
     tabs.hidden = !periodTabs; target.classList.toggle('rental-slots', service === 'WholeShop'); target.classList.toggle('fixed-sessions', !!fixed.length);
     if (!serviceDayAllowed(service, date)) { target.textContent = t('Choose an available program date in the calendar.'); return; }
-    if (timePeriod === null) { const chosen = field('StartTime').value ? minuteValue(field('StartTime').value) : Array.from({ length: (1440 - opening) / 30 }, (_, i) => opening + i * 30).find(minute => ReservationCalendar.startFits(service, date, minute, duration, now())); timePeriod = ReservationCalendar.period(chosen ?? opening); }
+    if (timePeriod === null) { const chosen = field('StartTime').value ? minuteValue(field('StartTime').value) : Array.from({ length: (1440 - opening) / 30 }, (_, i) => opening + i * 30).find(minute => startFits(date, minute, duration)); timePeriod = ReservationCalendar.period(chosen ?? opening); }
     if (periodTabs) {
       [t('Morning'), t('Afternoon'), t('Evening')].forEach((label, i) => {
         const button = document.createElement('button'); button.type = 'button'; button.id = 'time-tab-' + i; button.textContent = t(label); button.setAttribute('role', 'tab'); button.setAttribute('aria-selected', String(timePeriod === i)); button.setAttribute('aria-controls', 'time-slots'); button.tabIndex = timePeriod === i ? 0 : -1;
@@ -705,7 +714,7 @@ if (typeof document !== 'undefined') (() => {
     const options = fixed.length ? fixed.filter(option => !periodTabs || ReservationCalendar.period(option.start) === timePeriod) : Array.from({ length: (1440 - opening) / 30 }, (_, i) => ({ start: opening + i * 30, duration: 30, label: timeLabel(opening + i * 30) })).filter(option => ReservationCalendar.period(option.start) === timePeriod);
     for (const option of options) {
       const button = document.createElement('button'); button.type = 'button'; button.className = 'time-slot'; button.textContent = t(option.label);
-      button.disabled = !ReservationCalendar.startFits(service, date, option.start, option.duration, now()) || !allowsInterval(date, option.start, option.duration) || service === 'WholeShop' && !wholeShopDay(date)?.sessions.some(session => session.available && session.startMinute === option.start && session.duration === option.duration);
+      button.disabled = !startFits(date, option.start, option.duration) || !allowsInterval(date, option.start, option.duration) || service === 'WholeShop' && !wholeShopDay(date)?.sessions.some(session => session.available && session.startMinute === option.start && session.duration === option.duration);
       if (button.disabled || !rangeAvailable(date, option.start, option.duration) || dayChecks.get(dayKey(date))?.loading) continue;
       const currentStart = minuteValue(field('StartTime').value), active = fixed.length ? currentStart === option.start : option.start >= currentStart && option.start < currentStart + duration;
       button.classList.toggle('selected', active && !button.disabled); button.setAttribute('aria-pressed', String(active && !button.disabled));
@@ -738,7 +747,7 @@ if (typeof document !== 'undefined') (() => {
     if (!field('StartTime').value && lostSessionKey === dayKey(field('Date').value)) {
       const duration = Number(field('DurationMinutes').value);
       if (rangeAvailable(field('Date').value, minute, duration) && allowsInterval(field('Date').value, minute, duration) &&
-          ReservationCalendar.startFits(bookingType(), field('Date').value, minute, duration, now())) {
+          startFits(field('Date').value, minute, duration)) {
         selectTimeRange({ start: minute, duration }, true);
       } else showSessionStatus(t('No bays are available for this session. Choose another date or time.'), true);
       return;
@@ -764,7 +773,7 @@ if (typeof document !== 'undefined') (() => {
   }
   function selectTimeRange(range, commit) {
     const opening = new Date(field('Date').value + 'T00:00:00Z').getUTCDay() === 1 ? 660 : 600;
-    if (!rangeAvailable(field('Date').value, range.start, range.duration) || !allowsInterval(field('Date').value, range.start, range.duration) || range.start < opening || range.duration > 840 || !ReservationCalendar.startFits(bookingType(), field('Date').value, range.start, range.duration, now())) return;
+    if (!rangeAvailable(field('Date').value, range.start, range.duration) || !allowsInterval(field('Date').value, range.start, range.duration) || range.start < opening || range.duration > 840 || !startFits(field('Date').value, range.start, range.duration)) return;
     field('StartTime').value = timeValue(range.start); field('DurationMinutes').value = range.duration;
     lostSessionKey = undefined;
     inputs.forEach(input => { input.checked = false; input.disabled = true; }); availabilityReady = false; pending?.abort(); sequence++;
@@ -863,7 +872,7 @@ if (typeof document !== 'undefined') (() => {
         showSessionStatus(t('Choose an available whole-shop date in the calendar.'), true); return false;
       }
       if (!serviceDayAllowed(bookingType(), date)) { showSessionStatus(t('Choose an available program date in the calendar.'), true); return false; }
-      if (date < today || !Number.isFinite(start) || start < venueOpening(date) || start + duration > 1440 || duration < 30 || !canStart(start) || !allowsInterval(date, start, duration)) {
+      if (date < today || !Number.isFinite(start) || start < venueOpening(date) || start + duration > 1440 || duration < 30 || !canStart(date, start) || !allowsInterval(date, start, duration)) {
         showSessionStatus(t('Choose a later start with the full review window and at least 30 minutes within opening hours.'), true); return false;
       }
       if (sessionProblem || !availabilityReady) { showSessionStatus(sessionProblem || t('Checking your selected session…'), Boolean(sessionProblem)); return false; }
@@ -913,7 +922,7 @@ if (typeof document !== 'undefined') (() => {
       selectFirstLesson();
       inputs.forEach(input => input.checked = false); calendar(); slots(); refresh(); return;
     }
-    if (event.target.name === 'Service') alignServiceDate(); if (event.target.name === 'Service' || event.target.name === 'Date') { timePeriod = null; const fixed = fixedSessions(bookingType(), field('Date').value); if (fixed.length) { const choice = fixed.find(x => canStart(x.start)); field('StartTime').value = choice ? timeValue(choice.start) : ''; field('DurationMinutes').value = (choice || fixed[0]).duration; } else if (event.target.name === 'Service' || Number(field('DurationMinutes').value) > 840) field('DurationMinutes').value = 60; } inputs.forEach(x => x.checked = false); calendar(); slots(); refresh(); } summary(); }); form.addEventListener('invalid', event => { const i = steps.indexOf(event.target.closest('.booking-step')); if (i >= 0 && i !== index) transitionTo(i); }, true); form.addEventListener('submit', event => { if (event.submitter?.name === 'intent') return; for (let i = 0; i < 4; i++)if (!validate(i)) { event.preventDefault(); transitionTo(i); return; } const submit = document.querySelector('#booking-submit'); if (submit) { submit.disabled = true; submit.setAttribute('aria-busy', 'true'); } });
+    if (event.target.name === 'Service') alignServiceDate(); if (event.target.name === 'Service' || event.target.name === 'Date') { timePeriod = null; const fixed = fixedSessions(bookingType(), field('Date').value); if (fixed.length) { const choice = fixed.find(x => canStart(field('Date').value, x.start)); field('StartTime').value = choice ? timeValue(choice.start) : ''; field('DurationMinutes').value = (choice || fixed[0]).duration; } else if (event.target.name === 'Service' || Number(field('DurationMinutes').value) > 840) field('DurationMinutes').value = 60; } inputs.forEach(x => x.checked = false); calendar(); slots(); refresh(); } summary(); }); form.addEventListener('invalid', event => { const i = steps.indexOf(event.target.closest('.booking-step')); if (i >= 0 && i !== index) transitionTo(i); }, true); form.addEventListener('submit', event => { if (event.submitter?.name === 'intent') return; for (let i = 0; i < 4; i++)if (!validate(i)) { event.preventDefault(); transitionTo(i); return; } const submit = document.querySelector('#booking-submit'); if (submit) { submit.disabled = true; submit.setAttribute('aria-busy', 'true'); } });
   const authDialog = document.querySelector('#booking-auth-dialog');
   authDialog?.addEventListener('close', () => window.ScrollSmoother?.get()?.paused(Boolean(document.querySelector('dialog:modal, #site-menu[open]'))));
   function continueAsGuest() { try { sessionStorage.setItem('holeinhub-guest-mode', 'true'); } catch { } authDialog?.close(); }
@@ -1022,5 +1031,24 @@ if (typeof document !== 'undefined') (() => {
     window.addEventListener('resize', position, { passive: true });
     window.addEventListener('scroll', position, { passive: true, capture: true });
   });
-  setInterval(() => { if (timeDrag || program()) return; slots(); if (field('StartTime').value && !canStart(minuteValue(field('StartTime').value))) { availabilityReady = false; status.textContent = t('This start time is no longer bookable. Choose a later time.'); inputs.forEach(input => { input.checked = false; input.disabled = true; }); summary(); } }, 30000);
+  setInterval(async () => {
+    if (document.hidden || timeDrag || program()) return;
+    try {
+      const response = await fetch('/Reservations/ReviewWindows', { cache: 'no-store' });
+      if (!response.ok) return;
+      const updated = await response.json();
+      const firstTile = value => Math.ceil(Date.parse(value) / 1800000) || null;
+      const changed = Object.keys(updated).some(key => firstTile(updated[key]) !== firstTile(reviewWindows[key]));
+      reviewWindows = updated;
+      if (changed) { dayChecks.clear(); calendar(); }
+      slots();
+      const date = field('Date').value;
+      if (field('StartTime').value && !canStart(date, minuteValue(field('StartTime').value))) {
+        availabilityReady = false;
+        status.textContent = t('This start time is no longer bookable. Choose a later time.');
+        inputs.forEach(input => { input.checked = false; input.disabled = true; });
+        summary();
+      }
+    } catch { /* The availability endpoint still validates the selected start. */ }
+  }, 30000);
 })();

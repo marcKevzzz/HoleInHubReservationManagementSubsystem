@@ -79,8 +79,7 @@ public sealed class AccountHubController(UserManager<AccountUser> users, Reserva
     [HttpGet("/transactions")]
     public async Task<IActionResult> Transactions(CancellationToken ct)
     {
-        var records = await reservations.GetOwnedAsync(User.FindFirstValue(ClaimTypes.NameIdentifier)!, ct);
-        return View(records.Where(x => x.Service == "WholeShop" && x.PaymentStatus != "NotRequired").OrderByDescending(x => x.CreatedUtc).ToArray());
+        return View(await reservations.GetOwnedTransactionsAsync(User.FindFirstValue(ClaimTypes.NameIdentifier)!, ct));
     }
 
     [HttpGet("/my-profile/share/{keyId}")]

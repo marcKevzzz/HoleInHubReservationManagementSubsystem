@@ -23,11 +23,11 @@
         const guide = document.querySelector('#key-guide').content;
         const baseUrl = guide.querySelector('[data-base-url]');
         baseUrl.textContent = window.location.origin + baseUrl.dataset.baseUrl;
-        const file = new Blob([guide.textContent.trim(), '\n'], { type: 'text/markdown;charset=utf-8' });
+        const file = new Blob([guide.textContent.trim(), '\n'], { type: 'text/plain;charset=utf-8' });
         const url = URL.createObjectURL(file);
         const link = document.createElement('a');
         link.href = url;
-        link.download = 'hole-in-hub-key-and-guide.md';
+        link.download = 'hole-in-hub-key-and-guide.txt';
         link.click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
         notify('success', 'Key and guide download started');

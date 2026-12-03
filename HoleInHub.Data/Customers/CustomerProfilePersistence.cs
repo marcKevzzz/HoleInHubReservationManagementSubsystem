@@ -110,6 +110,10 @@ public sealed partial class CustomerProfilePersistence(IMongoDbContext context)
     }
     public async Task<string> CreateContactAsync(CustomerProfileRecord profile, CancellationToken ct)
     {
+        if (profile.ProfilePhoto is { } photo)
+        {
+            profile.CreationPhotoHash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(photo.Bytes));
+        }
         using var session = await context.Client.StartSessionAsync(cancellationToken: ct);
         return await session.WithTransactionAsync(async (s, token) =>
         {
@@ -118,7 +122,8 @@ public sealed partial class CustomerProfilePersistence(IMongoDbContext context)
             if (prior is not null)
             {
                 if (prior.FirstName != profile.FirstName || prior.LastName != profile.LastName || prior.Phone != profile.Phone || prior.Email != profile.Email
-                    || prior.Birthdate != profile.Birthdate || prior.Address != profile.Address)
+                    || prior.Birthdate != profile.Birthdate || prior.Address != profile.Address
+                    || prior.CreationPhotoHash != profile.CreationPhotoHash)
                 {
                     throw new CustomerProfileConflictException("This form already added different contact details. Open Add customer again.");
                 }
@@ -130,9 +135,15 @@ public sealed partial class CustomerProfilePersistence(IMongoDbContext context)
                 var contact = new CustomerContactVariant(profile.FirstName, profile.LastName, profile.Email, profile.Phone, "", profile.CreatedUtc)
                 { Birthdate = profile.Birthdate, Address = profile.Address };
                 var variants = Variants(existing.Variants.Append(contact));
-                if (variants.Length != existing.Variants.Length)
+                if (profile.ProfilePhoto is not null && existing.ProfilePhoto is not null && !SamePhoto(existing.ProfilePhoto, profile.ProfilePhoto))
+                {
+                    throw new CustomerProfileConflictException("A different profile photo is already saved for this customer.");
+                }
+                var addPhoto = existing.ProfilePhoto is null && profile.ProfilePhoto is not null;
+                if (variants.Length != existing.Variants.Length || addPhoto)
                 {
                     existing.Variants = variants;
+                    existing.ProfilePhoto ??= profile.ProfilePhoto;
                     existing.ContactRevision++;
                     existing.UpdatedUtc = profile.CreatedUtc;
                     existing.LastChangeOperationId = "contact:" + profile.Id;
@@ -150,6 +161,10 @@ public sealed partial class CustomerProfilePersistence(IMongoDbContext context)
             return profile.Id;
         }, new TransactionOptions(ReadConcern.Snapshot, writeConcern: WriteConcern.WMajority), ct);
     }
+
+    private static bool SamePhoto(CustomerProfilePhoto? first, CustomerProfilePhoto? second) =>
+        first is null ? second is null
+        : second is not null && first.ContentType == second.ContentType && first.Bytes.AsSpan().SequenceEqual(second.Bytes);
 
     private static ReservationRecord ContactWithoutBooking(CustomerProfileRecord profile) => new()
     {

@@ -352,6 +352,24 @@ public sealed class BookingProcessTests(MongoDbFixture fixture) : IClassFixture<
         var saved = (await store.ByIdAsync(request.Id, default))!; Assert.Equal("Expired", saved.Status); Assert.Equal("LatePayment", saved.PaymentStatus);
     }
     [Fact]
+    public async Task DepositCannotConfirmOverAReplacementBookedBeforeTheWorkerExpiresTheHold()
+    {
+        var (store, _, _) = await Setup();
+        var rental = await store.InsertAsync(Request("WholeShop"), default);
+        var replacement = Request();
+        replacement.CreatedUtc = rental.ReviewDeadlineUtc;
+        replacement.ReviewDeadlineUtc = replacement.CreatedUtc.AddMinutes(30);
+        await store.InsertAsync(replacement, default);
+        Assert.Equal("Pending", (await store.ByIdAsync(rental.Id, default))!.Status);
+
+        Assert.False(await store.ApplyDemoPaymentAsync(rental.Id, "success", "delayed", rental.ReviewDeadlineUtc.AddSeconds(-1), default));
+        var saved = (await store.ByIdAsync(rental.Id, default))!;
+        Assert.Equal("LatePayment", saved.PaymentStatus);
+        Assert.Equal("Expired", saved.Status);
+        Assert.Equal(["bay-2"], await store.OccupiedAsync(replacement.StartUtc, replacement.EndUtc, default, replacement.CreatedUtc));
+    }
+
+    [Fact]
     public async Task ExpiryAndApprovalHaveOneFinalOutcome()
     {
         var (store, _, _) = await Setup(); var request = Request(); await store.InsertAsync(request, default);

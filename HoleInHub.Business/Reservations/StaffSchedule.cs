@@ -19,7 +19,6 @@ public sealed partial class ReservationService
             throw new ReservationValidationException("Choose a start date on or before the end date, between 2000 and 2100.");
         }
         if (page < 1 || page - 1 > int.MaxValue / 20) { throw new ReservationValidationException("Choose a valid page."); }
-        await ProcessPendingAsync(ct);
         var (rows, total) = await persistence.ReadScheduleListAsync(DashboardMetrics.Utc(from), DashboardMetrics.Utc(to.AddDays(1)), page, ct);
         return (rows.Select(ToScheduleBooking).ToArray(), total);
     }

@@ -54,7 +54,8 @@ public sealed partial class ReservationPersistence
     public async Task<(string Reference, DateTime StartUtc, DateTime EndUtc)> DecideScheduleChangeAsync(string id, string proposalId, long revision, bool approve,
         string[] resources, string actor, string reason, DateTime now, CancellationToken ct, ScheduleChangeRecord? directMove = null,
         bool vipUpgrade = false, Action<ReservationRecord, IReadOnlyList<ResourceRecord>>? validateCapacity = null,
-        Action<ReservationRecord, HoleInHub.Data.Services.ServiceCatalogRecord?>? validateSession = null, bool requireCoach = false)
+        Action<ReservationRecord, HoleInHub.Data.Services.ServiceCatalogRecord?>? validateSession = null, bool requireCoach = false,
+        decimal? agreedVipPrice = null)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(15));
@@ -167,6 +168,7 @@ public sealed partial class ReservationPersistence
                     Actor = actor,
                     Reason = reason,
                     ScheduleChange = proposal,
+                    AgreedVipPrice = vipUpgrade ? agreedVipPrice : null,
                     CommandId = directMove?.Id,
                     CommandHash = directMove?.PayloadHash
                 });

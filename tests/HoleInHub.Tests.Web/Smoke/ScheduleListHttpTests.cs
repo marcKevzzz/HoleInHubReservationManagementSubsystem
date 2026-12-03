@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.RegularExpressions;
+using HoleInHub.Business.Reservations;
 using HoleInHub.Data.Context;
 using HoleInHub.Data.Reservations;
 using Microsoft.Extensions.DependencyInjection;
@@ -78,6 +79,7 @@ public sealed partial class StaffBlockHttpTests
             await new HoleInHub.Data.Accounts.AccountPersistence(context).SaveProfilePhotoAsync(
                 "schedule-customer", "image/png", Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a93sAAAAASUVORK5CYII="), default);
             await context.Database.GetCollection<ReservationRecord>("reservations").InsertManyAsync(rows);
+            await scope.ServiceProvider.GetRequiredService<ReservationService>().ProcessPendingAsync(default);
 
             var first = WebUtility.HtmlDecode(await client.GetStringAsync(range));
             Assert.Contains("21 reservations", first);

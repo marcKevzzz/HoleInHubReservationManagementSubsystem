@@ -1,35 +1,44 @@
 # Current implementation
 
-Reviewed against the working tree on 2026-11-04, including uncommitted feature work. This is a source inventory, not evidence of deployment, applied migrations, passing tests or production readiness. Requirements remain in [PROJECT.md](PROJECT.md); persistence is described in [DATABASE.md](DATABASE.md). The schema-hardening release requires migration 006 and adds no admin workflows. The shared checkout also registers the separate guest-recovery migration 007.
+This inventory describes the current source. Venue deployment and rollout depend on the target environment. See [business requirements](PROJECT.md), [database schema](DATABASE.md), and [deployment prerequisites](ONBOARDING.md#configuration-scope-and-secrets). The migration registry includes the schema through 034 and the account history indexes in 035.
 
 ## Feature status
 
 | Area | Present in source | Remaining boundary |
 | --- | --- | --- |
-| Public pages | Home, about, gallery, contacts, services and availability | Published content does not establish approved pricing/coaching policy |
+| Public pages | Home, about, gallery, contacts, services and availability inside the booking wizard | Venue staff control published services and prices |
 | Accounts | Email/password registration, six-digit verification, sign-in/out, password reset, lockout and optional Google authentication | Google requires credentials; matching email never silently links identities |
-| Customer account | My Reservations, profile/contact editing and transactions navigation | Transactions show owned whole-shop demo payment state/history, not a financial ledger or receipts |
+| Customer account | My Reservations shows owner-scoped pages of 20 summaries with Upcoming, Past and status filters. Details loads the full audit history. Profile and contact editing are available. | Transactions display whole-shop deposit activity |
 | Guest booking | Protected draft, email code, availability recheck, atomic Pending submission and secure status link | Drafts hold no capacity; references alone grant no access |
 | Account booking | Verified accounts submit directly; profile contact defaults with legacy reservation fallback | Booking contact edits do not update the saved profile |
 | Allocation | Multi-bay and whole-shop booking, schedule blocks, persisted guards and idempotency | Allocations are stored with the booking |
 | Coach scheduling | Staff manage named coaches, individual weekly hours and date exceptions in Manila time. When scheduling is enabled, Philippine Coach and KPGA Pro bookings require an eligible coach and a bay for the full session. | Verified locally with different shifts and a day off. Venue activation awaits the actual roster, availability, future booking assignments and confirmation of the scheduling setting. |
 | Staff review | Queue decisions, attendance, manual and automatic no-show, attendance corrections and guarded Regular/VIP extensions | Extensions exclude coaching/whole-shop and do not process additional payments |
 | Notifications | Durable SMTP outbox, verification, booking events, Pending alerts and expiry, 15-minute reminders for eligible confirmed bookings, admin delivery tracking and retry | Delivery status records SMTP acceptance. Retrying after an interrupted send can duplicate email. |
-| Whole-shop checkout | Explicitly enabled Development/Demo simulation and 50% demonstration deposit | No real collection, authenticated live POS exchange or production payment confirmation |
+| Whole-shop checkout | Explicitly enabled Development/Demo simulation and 50% demonstration deposit for rentals | Live deposits and refunds await the POS contract |
+| POS settlement | Gated departure, bay release and final settlement workflow | Venue approval and sandbox acceptance are pending |
+| Group classes | Published fixed-date packages, per-learner seat holds, attendance, absence requests and lesson reminders | Enrollment depends on the shared classes flag and published dates |
+| Customer language | English and Korean labels, availability, validation and booking status copy | Venue-authored content and outbound email retain their source text |
 | Reports/inquiries | Staff operational dashboard at `/staff/dashboard`, management reports with CSV and Excel exports at `/manager/reports`, and public contact information | Public inquiries use the published contact channels. |
 
 ## Booking rules currently enforced
 
 - Five regular bays and two VIP bays. Migration 004 retires `bay-1`; stored `bay-2`–`bay-6` display as Bay 1–5 and `vip-7`/`vip-8` as VIP 1/2. Preserve IDs/history.
 - Asia/Manila venue time: Monday 11:00–midnight, other days 10:00–midnight. Store UTC instants; conflicts use half-open `[start, end)` intervals.
-- Ordinary sessions: 30-minute start/duration increments, minimum 30 minutes, maximum 840 minutes within opening hours. Whole-shop: 15:00–21:00 or opening–midnight.
+- Ordinary sessions use 30-minute increments within opening hours, with a 30-minute minimum and a 14-hour maximum. Seasonal whole-shop, Regular-bay and two-VIP-bay rentals use eight-hour windows. The legacy Whole Shop entry is inactive after migration 028.
 - Regular review/lead time: 30 minutes; other services: 60. Submission must fit opening hours, configured approved review coverage and booking start. No maximum advance-booking horizon is enforced.
 - Verified submission creates Pending and holds capacity until the saved review deadline. Regular alerts occur at 15/25 minutes and longer windows use 30/50. A missed review deadline releases ordinary online capacity and flags the request as overdue. Staff can approve it before the session starts if the bays are available, or send a link to choose another time if the slot conflicts. The request expires at session start if undecided.
 - Total capacity: eight per regular bay, ten per VIP bay; group coaching capped at eight. The current form records total guests including non-players. Legacy participant splits remain readable; staff must check the six-player limit when splits are absent.
-- Service identifiers: `Regular`, `VIP`, `PhilippineCoach`, `KpgaPro`, `KpgaGroup`, `WholeShop`. KPGA Pro is Tuesday/Thursday/Saturday; group coaching is Tuesday 15:00–16:00. These application assumptions do not establish client-approved coaching terms.
+- The catalog uses `Regular`, `VIP`, `PhilippineCoach`, `KpgaPro`, `KpgaGroup`, and `WholeShop` booking rules. Service availability can be configured by offering. Group enrollment uses published lesson packages and their registration cutoff.
 - Staff approve Regular/VIP; coaching also requires the coach-confirmed flag. Whole-shop demonstration deposit success confirms through the demo flow.
 - Customers may cancel ordinary Pending or Confirmed bookings at least one hour before start. The update releases any remaining bay hold immediately. Staff review Whole-shop and previously queued cancellation requests.
-- Capacity queries protect unexpired Pending holds, `Confirmed` and legacy `Checked-In`. Current actions also produce `Rejected`, `Cancelled` and `Expired`. Proposed `CheckedIn`/`NoShow` identifiers are not the implemented lifecycle contract.
+- Capacity queries honor saved deadlines during read-only availability and protect `Confirmed` and `Checked-In` reservations. The worker records expiry, overdue reviews, review alerts and reminders in batches of up to 50 reservations per category. Lifecycle states also include `Rejected`, `Cancelled`, `Expired`, `Completed`, `No-show` and gated `Awaiting settlement`.
+
+## Public availability and rollout
+
+Customers browse times without signing in at `/appointment` or `/Reservations/Create`. The wizard calls `/Reservations/BayDay`, `/Reservations/CheckAvailability`, `/Reservations/WholeShopCalendar`, and `/Reservations/ReviewWindows`; the server recalculates availability and eligibility at submission. `/availability` and `/Reservations/Availability` intentionally return 404 because the standalone page and navigation were retired when browsing moved into the wizard.
+
+The base configuration disables `ReservationPolicy__SharedClassesEnabled`, `ReservationPolicy__RequirePosSettlement`, and `Authentication__Google__Enabled`. Development enables shared classes and demo deposits. `ReservationPolicy__PhilippineCoachSchedulesEnabled`, `OrderingIdentity__Enabled`, and `StaffPin__Enabled` require explicit configuration. Venue settings control whether online booking is approved and which hours count toward staff review. See [environment setup](ONBOARDING.md#configuration-scope-and-secrets) and [operational settings](OPERATIONAL-SETTINGS.md).
 
 ## Current booking flow
 
@@ -57,7 +66,7 @@ flowchart TD
 
 ## Existing-feature schema hardening
 
-Migration 006 adds typed collection validators, interval-order validation, optional CustomerAccountId links for account-owned bookings and the owner/creation-time history index. New email challenges have explicit purposes and new history writes separate EventType from ReservationStatus while preserving the old display description. Legacy BSON field names/collections remain mapped for compatibility; old history and unknown legacy challenge purposes are not invented. Readiness requires 001–007. Deployment requires the coordinated backup/stop/migrate/start procedure in MIGRATIONS.md; live/shared database migration is not implied by this source change.
+Migration 006 added typed validators, interval-order checks, optional `CustomerAccountId` links and the owner/creation-time index. Migration 035 adds the account list indexes. `/health/ready` checks every migration in the deployed build regardless of feature flags. The [Migrator CLI](MIGRATIONS.md) applies pending migrations before the matching Web build takes traffic.
 
 ## Operating-hours review clock — 7 November 2026
 
@@ -73,7 +82,7 @@ Customers use the existing account ownership, secure link or verified guest sess
 
 Migration 015 adds optional proposal and audit snapshots. The guarded transaction takes the catalog guard and sorted old/new resource-date guards, rechecks allocations, and commits the schedule, resource names, history and outbox together. Current/proposed resource IDs and intervals remain in history. Existing records remain readable. Apply the migration explicitly.
 
-This slice handles proposed changes before arrival. Whole-shop/coaching changes and direct staff moves without a customer proposal remain outside this slice. The 15 November slice below adds attendance corrections and Regular/VIP extensions during a session.
+Staff can also move eligible upcoming bookings on the timeline. A confirmed single-bay Regular booking can move to VIP after staff enter the agreed price and acknowledge customer consent. The change history records the VIP amount, and the customer can still see the original Regular quote.
 
 ## Attendance and extensions — 15 November 2026
 
@@ -87,4 +96,4 @@ The Staff/Admin workspace now links to a reservation-derived customer directory 
 
 Account ownership, legacy account scopes and verified guest email scopes define linked histories. Account customers and guests with the same email remain separate. Staff-assisted and unverified legacy contacts remain individual booking contacts. Profile contacts use the newest linked reservation; historical contact spellings remain preserved.
 
-This page covers contacts with reservations. It adds read-only queries and requires no additional database migration. Queries return 25 contacts or bookings per page, project only contact/session fields, and have a five-second server budget. Name search and directory grouping currently scan matching reservations; index/search changes should follow measured volume.
+Migration 018 adds stable staff-facing profiles, booking memberships, audited merge and undo. Staff profile consolidation preserves account ownership and guest access. Name search and directory grouping use a bounded query budget.

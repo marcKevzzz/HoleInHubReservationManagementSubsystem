@@ -56,13 +56,14 @@ public sealed class NotificationWorker(IServiceScopeFactory scopes, ILogger<Noti
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        ReservationNotificationProgress? progress = null;
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
                 using var scope = scopes.CreateScope();
                 var reservations = scope.ServiceProvider.GetRequiredService<ReservationService>();
-                await reservations.ProcessPendingAsync(stoppingToken);
+                progress = await reservations.ProcessPendingAsync(stoppingToken, progress);
                 await reservations.ProcessAutomaticNoShowsAsync(stoppingToken);
                 var queue = scope.ServiceProvider.GetRequiredService<NotificationService>();
                 for (var count = 0; count < 50; count++)

@@ -76,7 +76,7 @@ Follow [Developer Onboarding](ONBOARDING.md#configuration-scope-and-secrets) whe
 
 ## Current migration inventory
 
-As of 2026-11-04 the CLI registers 001_InitialFoundation, 002_Reservations, 003_Accounts, 004_BookingProcess, 005_GoogleAccounts, 006_SchemaHardening, 007_GuestReservationAccess and 008_ServiceCatalog. `/health/ready` requires all eight IDs even when Google is disabled. See [DATABASE.md](DATABASE.md) for collections, indexes and the typed validators installed by 006 and the historical proposed schema.
+The [migration registry](../HoleInHub.Data/Migrations/MongoMigrationRegistry.cs) contains 001–034 and 035 for account history. The CLI and Web readiness use the same registry. `/health/ready` requires every registered migration regardless of feature flags. See [DATABASE.md](DATABASE.md) for collections, validators and indexes.
 
 Migration 004 adds verification cleanup/access indexes and revises the active catalog while preserving resource IDs/history. It refuses catalog changes when future active original Bay 1 or whole-shop allocations would make the change unsafe. Resolve those bookings through an authorized operational process before retrying; do not delete history or edit an applied migration. New total-count bookings do not invent per-bay player/non-player splits for legacy records.
 
@@ -102,11 +102,11 @@ Published JSON files under [schemas](schemas/) are checked against the actual in
 
 ## Separate 007_GuestReservationAccess extension
 
-The shared checkout also registers a guest-recovery migration after 006. It adds GuestRecovery as an email-challenge purpose, a case-insensitive email/history index and guest_recovery_quotas with TTL cleanup. This is separate feature work. Current readiness requires 001–008, and the normal CLI applies all pending registered migrations. See DATABASE.md for the current versus 006-baseline schema references. Keep the coordinated rollout and never re-execute older UpAsync implementations manually after newer migrations.
+The guest-recovery migration adds GuestRecovery as an email-challenge purpose, a case-insensitive email/history index and guest_recovery_quotas with TTL cleanup. The CLI applies all pending registered migrations. See DATABASE.md for the current versus 006-baseline schema references. Keep the coordinated rollout and never re-execute older UpAsync implementations manually after newer migrations.
 
 ## 008_ServiceCatalog: public service offerings
 
-Creates the typed `service_catalog` collection, its active/order/ID index and six offerings copied from the existing booking wizard's indicative rates and schedule descriptions. Seeds use setOnInsert: reruns never overwrite edited offerings. Whole-shop action remains contact-only. This migration leaves bays, allocation guards, account/reservation contact values and earlier migrations unchanged. Execute through the CLI under the normal distributed lease; readiness requires all eight registered migrations. For interrupted or permission-failed runs, resolve the cause and rerun the unchanged CLI.
+Creates the typed `service_catalog` collection, its active/order/ID index and six offerings copied from the existing booking wizard's indicative rates and schedule descriptions. Seeds use setOnInsert: reruns never overwrite edited offerings. Whole-shop action remains contact-only. This migration leaves bays, allocation guards, account/reservation contact values and earlier migrations unchanged. Execute through the CLI under the normal distributed lease. For interrupted or permission-failed runs, resolve the cause and rerun the unchanged CLI.
 
 
 ## 009_RecoveryQuotaValidation
@@ -115,7 +115,7 @@ Installs the existing recovery-quota schema on collections that predate 007. Mig
 
 ## 017_StaffRoleAdministration
 
-Creates `staff_role_audit` and seeds the singleton guard in `staff_role_guards`. Apply it through the leased CLI before using the Admin role editor. Migration reruns preserve the guard counter, audit entries, and existing accounts. The role editor reports an unavailable feature when the guard is absent. The baseline readiness endpoint still checks migrations 001–008, so confirm 017 in `__migrations` during deployment.
+Creates `staff_role_audit` and seeds the singleton guard in `staff_role_guards`. Apply it through the leased CLI before using the Admin role editor. Migration reruns preserve the guard counter, audit entries, and existing accounts. The role editor reports an unavailable feature when the guard is absent. Readiness checks 017 alongside every other migration registered in the deployed build.
 
 
 ### 018 — Staff customer profiles and consolidation
@@ -125,3 +125,12 @@ Creates `staff_role_audit` and seeds the singleton guard in `staff_role_guards`.
 Before applying to a shared environment, take and verify the existing deployment backup. Configure Migrator with the intended database and its separate migration credential, then run `dotnet run --project HoleInHub.Migrator -- migrate` explicitly. Deploy/restart all updated Web writers together and check `/health/ready`; inspect a known account, verified guest and walk-in record plus original booking ownership. No Web startup migration is permitted.
 
 Migration 018 was applied and rerun on isolated local MongoDB during implementation. On 11 November 2026, the owner explicitly authorized applying it to the configured development database using its current connection. A full backup restored 223 documents successfully into isolated local MongoDB; the CLI then applied only migration 018. Original accounts/reservations fingerprints and the 23-booking count remained unchanged. The merge action and picker were verified on port 5275; no customer consolidation was performed. Keep profile collections on rollback. Stop writes and use the tested backup/forward recovery procedure rather than dropping memberships or rewriting reservation ownership. A manually mistaken consolidation uses the audited Undo merge action when eligible.
+
+
+## 035_AccountReservationHistory
+
+Adds owner/start/ID, owner/status/start/ID and owner/status/end indexes to `reservations` for the account list and filters. It does not rewrite reservation records. Apply it with the Migrator CLI before serving the matching Web build.
+
+## 035_PosDeposits
+
+Adds POS deposit evidence and its audit event to the reservation validator. Unique indexes prevent reuse of a POS event ID or payment reference across reservations. The Migrator tracks this migration and `035_AccountReservationHistory` by their distinct full IDs. Preserve both IDs and checksums because either migration may already be applied.

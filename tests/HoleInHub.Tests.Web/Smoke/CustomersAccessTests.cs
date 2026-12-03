@@ -250,7 +250,7 @@ public sealed class CustomersAccessTests
             Assert.NotEmpty(contacts);
             Assert.Equal(2, Regex.Matches(contacts, "href=\"mailto:").Count);
             Assert.Single(Regex.Matches(contacts, "href=\"tel:").Cast<Match>());
-            Assert.Single(await new ReservationPersistence(context).OwnedAsync("account-a", default));
+            Assert.Single((await new ReservationPersistence(context).OwnedHistoryAsync("account-a", null, 1, DateTime.UtcNow, default)).Items);
             var root = (await new HoleInHub.Data.Customers.CustomerProfilePersistence(context).ReadAsync(a.Id, default))!.Profile.Id;
             var history = await client.GetStringAsync($"/staff/customers/{root}/merge-history");
             var undo = FormFields(history, "undo-" + fields["Form.OperationId"]);
@@ -299,6 +299,34 @@ public sealed class CustomersAccessTests
             var result = await created.Content.ReadFromJsonAsync<JsonElement>();
             Assert.StartsWith("cp_", result.GetProperty("customerId").GetString());
             Assert.Equal(result.GetRawText(), (await retry.Content.ReadFromJsonAsync<JsonElement>()).GetRawText());
+
+            var photo = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a93sAAAAASUVORK5CYII=");
+            var enriched = new
+            {
+                contact.firstName, contact.lastName, contact.phone,
+                email = "ordering@example.test",
+                birthdate = "1990-01-01",
+                address = "50 Holy Spirit Drive",
+                profilePhoto = new { data = photo }
+            };
+            client.DefaultRequestHeaders.Remove("Idempotency-Key");
+            client.DefaultRequestHeaders.Add("Idempotency-Key", Guid.NewGuid().ToString());
+            var invalid = await client.PostAsJsonAsync(route, enriched with { profilePhoto = new { data = new byte[] { 1, 2, 3 } } });
+            Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+            var enrichedResponse = await client.PostAsJsonAsync(route, enriched);
+            enrichedResponse.EnsureSuccessStatusCode();
+            var enrichedResult = await enrichedResponse.Content.ReadFromJsonAsync<JsonElement>();
+            var id = enrichedResult.GetProperty("customerId").GetString()!;
+            var saved = (await new HoleInHub.Data.Customers.CustomerProfilePersistence(context).ReadAsync(id, default))!.Profile;
+            Assert.Equal(new DateOnly(1990, 1, 1), saved.Birthdate);
+            Assert.Equal(enriched.address, saved.Address);
+            Assert.NotNull(saved.ProfilePhoto);
+            Assert.Equal("image/png", saved.ProfilePhoto.ContentType);
+            Assert.Equal(photo, saved.ProfilePhoto.Bytes);
+            var enrichedRetry = await client.PostAsJsonAsync(route, enriched);
+            enrichedRetry.EnsureSuccessStatusCode();
+            Assert.Equal(id, (await enrichedRetry.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("customerId").GetString());
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(route, enriched with { profilePhoto = null! })).StatusCode);
         }
         finally { await context.Client.DropDatabaseAsync(database); }
     }

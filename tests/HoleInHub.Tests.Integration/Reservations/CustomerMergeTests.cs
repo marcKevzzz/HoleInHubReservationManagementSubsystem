@@ -68,7 +68,7 @@ public sealed class CustomerMergeTests(MongoDbFixture fixture) : IClassFixture<M
         Assert.Equal(target.Profile.Id, (await store.ReadAsync(second.Id, default))!.Profile.Id);
         Assert.Equal("Alexander", (await reservations.Find(x => x.Id == second.Id).SingleAsync()).FirstName);
         Assert.Equal("staff:employee", (await reservations.Find(x => x.Id == second.Id).SingleAsync()).AccountId);
-        Assert.Single(await new ReservationPersistence(context).OwnedAsync("account-one", default));
+        Assert.Single((await new ReservationPersistence(context).OwnedHistoryAsync("account-one", null, 1, DateTime.UtcNow, default)).Items);
         await new Migration_018_CustomerProfiles().UpAsync(context.Database, default);
         Assert.Equal(2, (await store.ReadAsync(first.Id, default))!.ReservationIds.Length);
         var undoId = Guid.NewGuid().ToString("N");

@@ -22,7 +22,7 @@
 }
 .staff-language:has(.staff-language-trigger:not([hidden])) {padding-inline:0}
 html[lang=ko] :is(h1,h2,h3,legend,.button) {word-break:keep-all;overflow-wrap:anywhere}
-@media(max-width:480px) {
-  .header-actions .customer-language button {padding-inline:4px;font-size:.6875rem}
-  .site-header.header .header-actions:has(.customer-language) {gap:4px}
+@media(width < 40rem) {
+  .customer-language button { @apply min-h-11 min-w-11; }
+  .staff-rail-footer .staff-language .customer-language button { @apply min-h-11; }
 }
