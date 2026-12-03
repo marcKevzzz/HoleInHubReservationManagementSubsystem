@@ -6,7 +6,11 @@ using HoleInHub.Data.Reservations;
 namespace HoleInHub.Business.Reservations;
 
 public sealed record RequestScheduleChange(string BookingId, long ExpectedRevision, string CommandId, DateOnly Date,
-    TimeOnly StartTime, int DurationMinutes, string Reason);
+    TimeOnly StartTime, int DurationMinutes, string Reason)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string[]? ResourceIds { get; init; }
+}
 public sealed record ScheduleChangeDto(string Id, string Status, DateTime RequestedUtc, DateTime? DecidedUtc,
     DateTime StartUtc, DateTime EndUtc, string Reason, string[] ResourceIds, Dictionary<string, string> ResourceNames);
 
@@ -93,6 +97,27 @@ public sealed partial class ReservationService
         return await GetServiceBaysAsync(booking.Service, offering, ct);
     }
 
+    public async Task<IReadOnlyList<AvailabilityDto>> GetScheduleChangeAvailabilityAsync(
+        ReservationDto booking, DateOnly date, TimeOnly time, int duration, CancellationToken ct)
+    {
+        var offering = await ResolveBookingServiceAsync(booking.Service, booking.ServiceEntryId, ct, existingBooking: true);
+        var (start, end) = PreviewServiceInterval(offering, date, time, duration, booking.Service);
+        var now = (clock ?? TimeProvider.System).GetUtcNow();
+        await LoadOperationalPolicyAsync(ct);
+        effectivePolicy.ValidateCoverage(now);
+        GetReviewDeadline(booking.Service, start, now);
+        var occupied = await persistence.OccupiedAsync(start, end, ct, now.UtcDateTime, booking.Id);
+        var coachAvailable = true;
+        if (RequiresCoach(booking.Service) || booking.CoachId is not null)
+        {
+            var coaches = await persistence.AvailableCoachesAsync(start, end, now.UtcDateTime, ct,
+                booking.Id, booking.ServiceEntryId ?? booking.Service, assigningExisting: false);
+            coachAvailable = coaches.Any(coach => booking.CoachId is null || booking.CoachId == coach.Id);
+        }
+        return (await GetServiceBaysAsync(booking.Service, offering, ct))
+            .Select(bay => new AvailabilityDto(bay, coachAvailable && !occupied.Contains(bay.Id))).ToArray();
+    }
+
     private static string? StaffMoveRestriction(ReservationDto booking, DateTime now)
     {
         if (booking.StartUtc <= now) { return "This reservation has already started and cannot be moved."; }
@@ -109,7 +134,8 @@ public sealed partial class ReservationService
         {
             throw new ReservationValidationException("Enter a reason of up to 500 characters and reload if this form is out of date.");
         }
-        var hash = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(command)));
+        var requested = command.ResourceIds?.Order(StringComparer.Ordinal).ToArray();
+        var hash = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(command with { ResourceIds = requested })));
         var saved = await persistence.ByIdAsync(command.BookingId, ct)
             ?? throw new ReservationValidationException("This booking is no longer available.");
         var prior = saved.History.FirstOrDefault(entry => entry.CommandId == command.CommandId);
@@ -124,9 +150,21 @@ public sealed partial class ReservationService
         var (start, end) = booking.ClassSessionId is not null
             ? ReservationRules.Interval(command.Date, command.StartTime, command.DurationMinutes)
             : await PreviewBookingIntervalAsync(command.Date, command.StartTime, command.DurationMinutes, booking.Service, ct, booking.ServiceEntryId, existingBooking: true);
-        if (start == booking.StartUtc && end == booking.EndUtc)
+        Dictionary<string, string> requestedNames = [];
+        if (requested is not null)
         {
-            throw new ReservationValidationException("Choose a different start time or duration.", nameof(command.StartTime));
+            var options = booking.ClassSessionId is null ? await GetScheduleChangeBaysAsync(booking, ct) : [];
+            requestedNames = options.Where(bay => requested.Contains(bay.Id)).ToDictionary(bay => bay.Id, bay => bay.Name);
+            if (requested.Length == 0 || requested.Length != booking.ResourceIds.Length || requested.Length != requestedNames.Count)
+            {
+                throw new ReservationValidationException("Choose the same number of active bays for this service.", nameof(command.ResourceIds));
+            }
+        }
+        if (start == booking.StartUtc && end == booking.EndUtc &&
+            (requested is null || requested.SequenceEqual(booking.ResourceIds.Order(StringComparer.Ordinal))))
+        {
+            throw new ReservationValidationException("Choose a different time, duration or bay.",
+                booking.ClassSessionId is null ? nameof(command.ResourceIds) : nameof(command.StartTime));
         }
         var now = (clock ?? TimeProvider.System).GetUtcNow();
         await LoadOperationalPolicyAsync(ct);
@@ -138,6 +176,8 @@ public sealed partial class ReservationService
             PayloadHash = hash,
             StartUtc = start,
             EndUtc = end,
+            ResourceIds = requested ?? [],
+            ResourceNames = requestedNames,
             Reason = string.IsNullOrWhiteSpace(command.Reason) ? "No reason provided." : command.Reason.Trim(),
             RequestedUtc = now.UtcDateTime
         };

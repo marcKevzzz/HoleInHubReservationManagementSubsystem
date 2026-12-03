@@ -1075,6 +1075,26 @@ Assigned coach|담당 코치
 Next class reminder|다음 수업 알림
 Reason for cancelling (optional)|취소 사유(선택)
 Reason for rescheduling (optional)|일정 변경 사유(선택)
+Schedule change|일정 변경
+Requested schedule|변경 요청 일정
+Original schedule|기존 일정
+New schedule|변경된 일정
+Reason|사유
+No reason provided.|변경 사유가 입력되지 않았습니다.
+Coach to be assigned|코치 배정 예정
+Coach confirmation|코치 확인 상태
+Current coach|현재 담당 코치
+Bay guest breakdown|베이별 이용 인원
+Staff will check availability again before approving.|직원이 승인 전에 이용 가능 여부를 다시 확인합니다.
+Checking bay availability…|베이 이용 가능 여부를 확인하고 있습니다…
+Availability could not be loaded. Try again.|이용 가능 여부를 불러오지 못했습니다. 다시 시도해 주세요.
+There are too few available bays. Choose a different date or time.|이용 가능한 베이가 부족합니다. 다른 날짜나 시간을 선택해 주세요.
+Check bay availability before continuing.|계속하려면 베이 이용 가능 여부를 확인해 주세요.
+Choose one bay for this booking.|이 예약에 사용할 베이 한 개를 선택해 주세요.
+Choose {0} bays for this booking.|이 예약에 사용할 베이 {0}개를 선택해 주세요.
+Choose available bays for this time.|이 시간에 이용 가능한 베이를 선택해 주세요.
+Choose a different time, duration or bay.|다른 시간, 이용 시간 또는 베이를 선택해 주세요.
+Choose a different date, time or duration.|다른 날짜, 시작 시간 또는 이용 시간을 선택해 주세요.
 Keep editing|계속 수정
 Submit change request?|변경 요청을 제출하시겠습니까?
 Your current booking stays reserved until staff approves the change.|직원이 변경을 승인할 때까지 기존 예약은 유지됩니다.

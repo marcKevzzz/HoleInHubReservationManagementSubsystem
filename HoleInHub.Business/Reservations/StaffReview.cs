@@ -31,7 +31,7 @@ public sealed partial class ReservationService
         var conflict = record.Status is ("Pending" or "Confirmed") && await persistence.HasReviewConflictAsync(record, ct, now: now);
         var customer = await persistence.ReadCustomerContextAsync(record, now, ct);
         var attendanceOperations = await persistence.AttendanceOperationsInstalledAsync(ct);
-        return new(Map(record), conflict, !string.IsNullOrWhiteSpace(record.Email), customer?.Past, customer?.Cancellations,
+        return new(await MapWithClassCoachAsync(record, ct), conflict, !string.IsNullOrWhiteSpace(record.Email), customer?.Past, customer?.Cancellations,
             !conflict && AttendanceRules.CanCheckIn(record, now),
             AttendanceRules.CanCheckOut(record, now),
             record.Status == "Confirmed" && now >= AttendanceRules.FollowUpDue(record.StartUtc, record.EndUtc))

@@ -56,20 +56,41 @@ if (typeof document !== 'undefined') (() => {
     const tabs = enhanced.querySelector('#time-period-tabs');
     const slots = enhanced.querySelector('#time-slots');
     const error = change.querySelector('[data-change-error]');
-    const dialog = document.querySelector('[data-change-confirm]');
-    const service = change.dataset.service;
+    const steps = [...change.querySelectorAll('[data-change-step]')];
+    const nav = change.querySelector('[data-change-tabs]');
+    const stepTabs = [...nav.querySelectorAll('button')];
+    const back = change.querySelector('[data-change-back]');
+    const nextStep = change.querySelector('[data-change-next]');
+    const submit = change.querySelector('[data-change-submit]');
+    const bayInputs = [...change.querySelectorAll('[name=ResourceIds]')];
+    const bayStatus = change.querySelector('[data-change-bay-status]');
+    const availabilityUrl = change.dataset.changeAvailability;
+    const originalBays = JSON.parse(change.dataset.originalBays);
+    const selected = () => bayInputs.filter(input => input.checked);
     const minuteValue = value => value ? Number(value.slice(0, 2)) * 60 + Number(value.slice(3, 5)) : NaN;
     const timeValue = minute => String(Math.floor(minute / 60)).padStart(2, '0') + ':' + String(minute % 60).padStart(2, '0');
     const clockLabel = new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' });
     const timeLabel = minute => clockLabel.format(new Date(minute * 60000));
     let period = ReservationCalendar.period(minuteValue(time.value) || 600);
-    let anchor = null, dragged = false, confirmed = false;
-    const fits = (start, length) => length <= 840 && ReservationCalendar.startFits(service, date.value, start, length, Date.now());
+    let anchor = null, dragged = false;
+    let active = 0, completed = 0, available = null, checkedSchedule = '', request;
+    const opensAt = () => new Date(date.value + 'T00:00:00Z').getUTCDay() === 1 ? 660 : 600;
+    const fits = (start, length) => Number.isFinite(start) && date.value >= today
+      && start >= opensAt() && length >= 30 && length <= 840 && start + length <= 1440;
+    function invalidateSchedule() {
+      request?.abort();
+      request = null;
+      available = null;
+      checkedSchedule = '';
+      completed = 0;
+      stepTabs.forEach((tab, index) => { tab.disabled = index > completed; });
+      error.hidden = true;
+    }
     function select(start, length, focus = start) {
       if (!fits(start, length)) return;
       time.value = timeValue(start);
       duration.value = length;
-      error.hidden = true;
+      invalidateSchedule();
       renderTimes(focus);
     }
     function renderTimes(focus) {
@@ -97,9 +118,8 @@ if (typeof document !== 'undefined') (() => {
         tabs.append(tab);
       });
       slots.setAttribute('aria-labelledby', 'change-time-tab-' + period);
-      const opens = new Date(date.value + 'T00:00:00Z').getUTCDay() === 1 ? 660 : 600;
-      const fixed = service === 'WholeShop' ? ReservationCalendar.fixedSessions(service, date.value) : [];
-      const options = fixed.length ? fixed : Array.from({ length: (1440 - opens) / 30 }, (_, index) => ({ start: opens + index * 30, duration: 30 }));
+      const opens = opensAt();
+      const options = Array.from({ length: (1440 - opens) / 30 }, (_, index) => ({ start: opens + index * 30, duration: 30 }));
       for (const option of options) {
         const minute = option.start;
         if (ReservationCalendar.period(minute) !== period || !fits(minute, option.duration)) continue;
@@ -112,29 +132,26 @@ if (typeof document !== 'undefined') (() => {
         slot.setAttribute('aria-pressed', String(selected));
         slot.onclick = event => {
           if (dragged && event.detail) { dragged = false; return; }
-          if (fixed.length) { select(minute, option.duration); return; }
           const next = ReservationCalendar.extend(start, Number.isFinite(start) ? length : 0, minute);
           if (next.duration) select(next.start, fits(next.start, next.duration) ? next.duration : 30, minute);
-          else { time.value = ''; renderTimes(minute); }
+          else { time.value = ''; invalidateSchedule(); renderTimes(minute); }
         };
-        if (!fixed.length) {
-          slot.onpointerdown = event => { if (event.button === 0 && event.pointerType === 'mouse') { anchor = minute; dragged = false; } };
-          slot.onpointerenter = event => {
-            if (anchor === null || !(event.buttons & 1) || minute === anchor) return;
-            dragged = true;
-            const next = ReservationCalendar.sessionRange(anchor, minute);
-            select(next.start, next.duration, null);
-          };
-          slot.onkeydown = event => {
-            const offset = { ArrowLeft: -30, ArrowRight: 30, ArrowUp: -90, ArrowDown: 90 }[event.key];
-            if (!event.shiftKey || offset === undefined || !Number.isFinite(start)) return;
-            event.preventDefault();
-            const edge = start + length - 30 + offset;
-            if (edge < opens) return;
-            const next = ReservationCalendar.sessionRange(start, edge);
-            select(next.start, next.duration, edge);
-          };
-        }
+        slot.onpointerdown = event => { if (event.button === 0 && event.pointerType === 'mouse') { anchor = minute; dragged = false; } };
+        slot.onpointerenter = event => {
+          if (anchor === null || !(event.buttons & 1) || minute === anchor) return;
+          dragged = true;
+          const next = ReservationCalendar.sessionRange(anchor, minute);
+          select(next.start, next.duration, null);
+        };
+        slot.onkeydown = event => {
+          const offset = { ArrowLeft: -30, ArrowRight: 30, ArrowUp: -90, ArrowDown: 90 }[event.key];
+          if (!event.shiftKey || offset === undefined || !Number.isFinite(start)) return;
+          event.preventDefault();
+          const edge = start + length - 30 + offset;
+          if (edge < opens) return;
+          const next = ReservationCalendar.sessionRange(start, edge);
+          select(next.start, next.duration, edge);
+        };
         slots.append(slot);
       }
       if (!slots.children.length) slots.textContent = t('No times in this period. Choose another date or time of day.');
@@ -172,7 +189,7 @@ if (typeof document !== 'undefined') (() => {
             if (date.value !== day) {
               date.value = day;
               time.value = '';
-              error.hidden = true;
+              invalidateSchedule();
             }
             render();
             renderTimes();
@@ -185,31 +202,125 @@ if (typeof document !== 'undefined') (() => {
     }
     previous.addEventListener('click', () => { month = ReservationCalendar.shiftMonth(month, -1); render(); });
     next.addEventListener('click', () => { month = ReservationCalendar.shiftMonth(month, 1); render(); });
-    date.addEventListener('change', () => { month = (date.value || today).slice(0, 7); render(); });
     date.min = today;
+    function applyAvailability() {
+      for (const input of bayInputs) {
+        const unavailable = available !== null && !available.has(input.value);
+        input.disabled = unavailable && !input.checked;
+        input.closest('label').querySelector('[data-bay-unavailable]').hidden = !unavailable;
+      }
+    }
+    async function loadBays() {
+      const key = [date.value, time.value, duration.value].join('/');
+      if (checkedSchedule === key && (available !== null || request)) return;
+      request?.abort();
+      const controller = request = new AbortController();
+      const url = new URL(availabilityUrl, location.href);
+      url.searchParams.set('date', date.value);
+      url.searchParams.set('startTime', time.value);
+      url.searchParams.set('durationMinutes', duration.value);
+      checkedSchedule = key;
+      available = null;
+      applyAvailability();
+      bayStatus.textContent = t('Checking bay availability…');
+      try {
+        const response = await fetch(url, { signal: controller.signal, cache: 'no-store' });
+        if (!response.ok) {
+          const failure = await response.json().catch(() => null);
+          throw new Error(failure?.message || t('Availability could not be loaded. Try again.'));
+        }
+        const bays = await response.json();
+        if (controller.signal.aborted) return;
+        available = new Set(bays.filter(bay => bay.available).map(bay => bay.resource.id));
+        applyAvailability();
+        bayStatus.textContent = available.size < originalBays.length
+          ? t('There are too few available bays. Choose a different date or time.') : '';
+      } catch (failure) {
+        if (controller.signal.aborted) return;
+        bayStatus.textContent = failure instanceof TypeError ? t('Availability could not be loaded. Try again.') : failure.message;
+        const retry = document.createElement('button');
+        retry.type = 'button';
+        retry.className = 'account-text-link';
+        retry.textContent = t('Retry availability');
+        retry.addEventListener('click', loadBays);
+        bayStatus.append(' ', retry);
+      } finally {
+        if (request === controller) request = null;
+      }
+    }
+    function showStep(index, focus = true) {
+      active = index;
+      completed = Math.max(completed, index);
+      error.hidden = true;
+      const kind = steps[index].dataset.changeStep;
+      steps.forEach((step, i) => { step.hidden = i !== index; });
+      stepTabs.forEach((tab, i) => {
+        tab.disabled = i > completed;
+        tab.classList.toggle('current', i === index);
+        tab.classList.toggle('complete', i < index);
+        if (i === index) tab.setAttribute('aria-current', 'step');
+        else tab.removeAttribute('aria-current');
+      });
+      back.hidden = index === 0;
+      nextStep.hidden = kind === 'review';
+      submit.hidden = kind !== 'review';
+      if (kind === 'bays' && fits(minuteValue(time.value), Number(duration.value))) void loadBays();
+      if (kind === 'review' && fits(minuteValue(time.value), Number(duration.value))) {
+        const day = new Intl.DateTimeFormat(locale, { dateStyle: 'full', timeZone: 'UTC' }).format(new Date(date.value + 'T00:00:00Z'));
+        const start = minuteValue(time.value);
+        change.querySelector('[data-change-review-time]').textContent = day + ' · ' + timeLabel(start) + '–' + timeLabel(start + Number(duration.value));
+        change.querySelector('[data-change-review-bays]').textContent = selected().map(input => input.closest('label').querySelector('[data-bay-name]').textContent).join(', ');
+        change.querySelector('[data-change-proposal]').hidden = false;
+      }
+      if (focus) {
+        const heading = steps[index].querySelector('legend');
+        heading.tabIndex = -1;
+        heading.focus();
+      }
+    }
+    function validateStep(index) {
+      const kind = steps[index].dataset.changeStep;
+      if (kind === 'schedule' && !fits(minuteValue(time.value), Number(duration.value))) return t('Choose a date and time.');
+      if (kind === 'bays') {
+        if (available === null) return t('Check bay availability before continuing.');
+        const selectedBays = selected();
+        if (selectedBays.length !== originalBays.length) return originalBays.length === 1
+          ? t('Choose one bay for this booking.') : f('Choose {0} bays for this booking.', originalBays.length);
+        if (selectedBays.some(input => !available.has(input.value))) return t('Choose available bays for this time.');
+      }
+      return '';
+    }
+    function showError(message) {
+      error.textContent = message;
+      error.hidden = false;
+      error.focus();
+    }
+    function advance(index) {
+      for (let step = active; step < index; step++) {
+        const message = validateStep(step);
+        if (message) { showStep(step, false); showError(message); return; }
+      }
+      showStep(index);
+    }
+    back.addEventListener('click', () => showStep(active - 1));
+    nextStep.addEventListener('click', () => advance(active + 1));
+    stepTabs.forEach((tab, index) => tab.addEventListener('click', () => advance(index)));
+    bayInputs.forEach(input => input.addEventListener('change', () => { applyAvailability(); error.hidden = true; }));
     change.addEventListener('submit', event => {
-      if (confirmed) return;
-      event.preventDefault();
-      const original = change.dataset;
-      const unchanged = date.value === original.originalDate && time.value.slice(0, 5) === original.originalTime && Number(duration.value) === Number(original.originalDuration);
-      const message = !fits(minuteValue(time.value), Number(duration.value)) ? t('Choose a date and time that allows staff review.')
-        : unchanged ? t('Choose a different date, time or duration.') : '';
-      if (message) {
-        error.textContent = message;
-        error.hidden = false;
-        error.focus();
+      if (active !== steps.length - 1) { event.preventDefault(); return; }
+      for (let step = 0; step < active; step++) {
+        const message = validateStep(step);
+        if (message) { event.preventDefault(); showStep(step, false); showError(message); return; }
+      }
+      const { originalDate, originalTime, originalDuration } = change.dataset;
+      if (date.value === originalDate && time.value.slice(0, 5) === originalTime && duration.value === originalDuration &&
+          (!availabilityUrl || selected().every(input => originalBays.includes(input.value)))) {
+        event.preventDefault();
+        showError(t(availabilityUrl ? 'Choose a different time, duration or bay.' : 'Choose a different date, time or duration.'));
         return;
       }
-      dialog.querySelector('[data-change-confirm-time]').textContent = new Intl.DateTimeFormat(locale, { dateStyle: 'full', timeZone: 'UTC' })
-        .format(new Date(date.value + 'T00:00:00Z')) + ' · ' + range.textContent;
-      dialog.returnValue = '';
-      dialog.showModal();
-      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) window.HoleInHubMotion?.enter(dialog, { y: 12, opacity: .5, duration: .4 });
-    });
-    dialog.addEventListener('close', () => {
-      if (dialog.returnValue !== 'submit') return;
-      confirmed = true;
-      change.requestSubmit();
+      submit.disabled = true;
+      submit.setAttribute('aria-busy', 'true');
     });
     change.noValidate = true;
     change.querySelector('[data-change-native]').hidden = true;
@@ -217,6 +328,11 @@ if (typeof document !== 'undefined') (() => {
     renderTimes();
     calendar.hidden = false;
     enhanced.hidden = false;
+    nav.hidden = false;
+    const errors = JSON.parse(change.dataset.changeErrors);
+    const errorStep = errors.some(key => ['Date', 'StartTime', 'DurationMinutes'].includes(key)) ? 'schedule'
+      : errors.some(key => key.startsWith('ResourceIds')) ? 'bays' : errors.includes('Reason') ? 'contact' : errors.length ? 'review' : 'schedule';
+    showStep(Math.max(0, steps.findIndex(step => step.dataset.changeStep === errorStep)), false);
     return;
   }
   const form = document.querySelector('#reservation-form'); if (!form) return;

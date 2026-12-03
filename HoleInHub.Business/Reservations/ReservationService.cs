@@ -325,7 +325,11 @@ public sealed partial class ReservationService(ReservationPersistence persistenc
 
     public async Task<IReadOnlyList<ReservationDto>> GetOwnedTransactionsAsync(string accountId, CancellationToken ct) =>
         (await persistence.OwnedTransactionsAsync(accountId, ct)).Select(Map).ToArray();
-    public async Task<ReservationDto?> GetOwnedAsync(string accountId, string id, CancellationToken ct) { var record = await persistence.OwnedAsync(accountId, id, ct); return record == null ? null : Map(record); }
+    public async Task<ReservationDto?> GetOwnedAsync(string accountId, string id, CancellationToken ct)
+    {
+        var record = await persistence.OwnedAsync(accountId, id, ct);
+        return record is null ? null : await MapWithClassCoachAsync(record, ct);
+    }
     public async Task<ReservationNotificationProgress> ProcessPendingAsync(CancellationToken ct, ReservationNotificationProgress? progress = null)
     {
         await LoadOperationalPolicyAsync(ct);
@@ -395,7 +399,7 @@ public sealed partial class ReservationService(ReservationPersistence persistenc
     public async Task<ReservationDto?> GetAccessAsync(string id, string hash, CancellationToken ct)
     {
         var record = await persistence.ByAccessAsync(id, hash, ct);
-        return record == null ? null : Map(record);
+        return record is null ? null : await MapWithClassCoachAsync(record, ct);
     }
     public async Task<IReadOnlyList<ReservationDto>> GetReviewQueueAsync(CancellationToken ct,
         string filter = "all", DateOnly? day = null, bool bySession = false, int page = 0)
@@ -454,6 +458,14 @@ public sealed partial class ReservationService(ReservationPersistence persistenc
     }
     private static AttendanceSnapshotDto? MapAttendance(HoleInHub.Data.Reservations.ReservationAttendanceSnapshot? state) => state is null ? null
         : new(state.Status, state.StartUtc, state.EndUtc, state.CheckedInUtc, state.CheckedOutUtc);
+    private async Task<ReservationDto> MapWithClassCoachAsync(ReservationRecord record, CancellationToken ct)
+    {
+        var booking = Map(record);
+        if (booking.ClassSessionId is not { } classId) { return booking; }
+        var lesson = await persistence.ClassAsync(classId, ct);
+        return lesson is null ? booking : booking with { CoachId = lesson.CoachId, CoachName = lesson.CoachName };
+    }
+
     private static ReservationDto Map(ReservationRecord x) => new(x.Id, x.Reference, x.Service, x.Status, x.StartUtc, x.EndUtc, x.ReviewDeadlineUtc, x.ResourceIds, x.FirstName, x.LastName, x.Phone, x.Attendees, x.History.Select(h => new ReservationHistoryDto(h.Status, h.AtUtc, h.Actor, h.Reason)
     { AttendanceBefore = MapAttendance(h.AttendanceBefore), AttendanceAfter = MapAttendance(h.AttendanceAfter), AgreedVipPrice = h.AgreedVipPrice }).ToArray(), x.Notes)
     {
@@ -485,6 +497,7 @@ public sealed partial class ReservationService(ReservationPersistence persistenc
         DepositAmount = x.DepositAmount,
         CoachId = x.CoachId,
         ContactBirthdate = x.ContactBirthdate,
+        ContactEmail = x.Email,
         ContactAge = x.ContactAge,
         ContactAddress = x.ContactAddress,
         CoachName = x.CoachName,

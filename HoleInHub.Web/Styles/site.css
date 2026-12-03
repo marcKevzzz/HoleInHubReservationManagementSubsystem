@@ -31,6 +31,11 @@
   --color-staff-surface:color-mix(in srgb,var(--color-green) 10%,var(--color-paper));
   --color-staff-now:#25665e;
   --color-staff-arrived:#dfefec;
+  --color-booking-pending:#f6ead1;
+  --color-booking-pending-ink:#392a10;
+  --color-booking-pending-edge:#89651f;
+  --color-booking-confirmed:#d1e5d5;
+  --color-booking-confirmed-ink:#223e2b;
 }
 
 @theme static {

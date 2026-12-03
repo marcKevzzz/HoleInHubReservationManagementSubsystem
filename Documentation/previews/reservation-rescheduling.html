@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reservation rescheduling design preview</title>
+<style>
+@font-face{font-family:Inter;src:url("../../HoleInHub.Web/wwwroot/media/inter.ttf") format("truetype")}
+@font-face{font-family:Oswald;src:url("../../HoleInHub.Web/wwwroot/media/oswald.ttf") format("truetype")}
+:root{--ink:#10110f;--paper:#fff;--muted:#60645d;--line:#d5d7d1;--green:#354f3b;--error:#9b3027;--canvas:#f7f7f6;--amber:#89651f;--pending:#f6ead1;--pending-ink:#392a10;--confirmed:#d1e5d5;--confirmed-ink:#223e2b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--canvas);color:var(--ink);font:14px/1.5 Inter,Arial,sans-serif}
+main{max-width:1250px;margin:auto;padding:30px 28px 34px}
+h1,h2,h3,p{margin:0}
+h1{font:400 clamp(2rem,5vw,2.75rem)/1.2 Oswald,Inter,sans-serif}
+h2{font-size:1.18rem;margin-bottom:5px}
+h3{font-size:.95rem}
+.lede{margin-top:8px;color:var(--muted)}
+.hero{margin-bottom:24px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 344px;gap:22px;align-items:start}
+.surface{background:var(--paper);border:1px solid var(--line)}
+.surface-head{padding:16px 18px 13px}
+.surface-head p,.hint{color:var(--muted);font-size:.8rem}
+.scroller{overflow:auto}
+.timeline{min-width:575px;--label:120px;--hours:8}
+.timeline-row,.axis{display:grid;grid-template-columns:var(--label) minmax(0,1fr)}
+.axis{color:var(--muted);font-size:.69rem}
+.axis>span,.bay-label{padding-inline:12px}
+.hours{display:grid;grid-template-columns:repeat(var(--hours),1fr)}
+.hours span{padding-left:6px}
+.axis>*,.hours span{padding-block:4px}
+.timeline-row{border-top:1px solid var(--line)}
+.bay-label{display:grid;align-content:center;font-size:.78rem;line-height:1.2}
+.track{height:57px;position:relative;background-image:linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:calc(100% / var(--hours)) 100%}
+.timeline-row:nth-child(odd) .track{background-color:var(--canvas)}
+.bar,.coverage{position:absolute;inset-block:0;left:calc(var(--start) / var(--hours) * 100%);width:calc(var(--length) / var(--hours) * 100%)}
+.bar{display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:center;align-items:center;gap:1px 5px;padding:3px 8px;overflow:hidden;font-size:.71rem;line-height:1.2;container:booking / inline-size}
+.bar strong{font-size:.9rem}
+.bar :is(strong,span,small){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.bar :is(span,small){grid-column:1/-1}
+.bar small{font-size:.66rem}
+.pending,.badge.pending{background:var(--pending);color:var(--pending-ink)}
+:is(.confirmed,.class,.buyout,.change),.badge.approved{background:var(--confirmed);color:var(--confirmed-ink)}
+.change{box-shadow:inset 4px 0 var(--amber);padding-left:10px}
+.change svg{color:var(--pending-ink)}
+.change small{font-weight:700;color:var(--pending-ink)}
+.arrived{background:#dfefec;color:#25665e}
+.completed{background:var(--canvas);color:var(--muted)}
+.noshow{background:#ebedeb;color:var(--ink)}
+:is(.blocked,.related){background:var(--line);color:var(--ink)}
+.related{outline:2px solid var(--green);outline-offset:-2px}
+.coverage{background:repeating-linear-gradient(135deg,transparent 0 5px,#354f3b29 5px 6px)}
+@container booking (width < 145px){.bar small{display:none}}
+@container booking (width < 80px){.bar :is(strong,span){display:none}.bar svg{grid-column:1/-1;justify-self:center}}
+.drawer{padding:18px}
+.schedule-facts{display:grid;grid-template-columns:auto minmax(0,1fr);gap:9px 12px;margin:14px 0;font-size:.82rem}
+.schedule-facts dt{color:var(--muted)}
+.schedule-facts dd{margin:0}
+fieldset{border:0;padding:0;margin:14px 0 8px;min-width:0}
+legend{padding:0;margin-bottom:7px;font-size:.82rem;font-weight:700}
+.tiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+.tiles label{display:grid;place-items:center;position:relative;min-height:36px;border-radius:3px;background:#ebedeb;font-size:.69rem;cursor:pointer}
+.tiles label:has(input:checked){background:var(--green);color:var(--paper)}
+.tiles input{position:absolute;width:1px;height:1px;opacity:0}
+.tiles label:has(input:focus-visible),button:focus-visible,summary:focus-visible,textarea:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+.decision-label{display:block;margin-top:15px;font-size:.79rem}
+textarea{display:block;width:100%;min-height:54px;resize:vertical;border:1px solid #83877f;border-radius:3px;margin:5px 0 12px;padding:6px;font:inherit}
+.actions{display:grid;gap:8px}
+.actions :is(button,summary){display:grid;place-items:center;width:100%;min-height:35px;border:0;border-radius:2px;background:var(--ink);color:var(--paper);font:inherit;font-size:.8rem;cursor:pointer}
+.actions button.decline{background:var(--error)}
+.actions details p{font-size:.76rem;margin-block:7px}
+.customer{margin-top:19px;padding:15px 18px}
+.customer p{font-size:.82rem;margin-top:5px}
+.statuses{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.badge{display:inline-block;padding:4px 9px;border-radius:3px;font-size:.83rem;font-weight:700}
+.badge.declined{background:#f6e6e4;color:var(--error)}
+@media(max-width:910px){.layout{grid-template-columns:minmax(0,1fr)}.drawer{max-width:460px}main{padding:22px 16px}}
+</style>
+</head>
+<body>
+<main>
+<header class="hero"><h1>Reservation rescheduling</h1><p class="lede">Staff timeline, schedule review and customer details</p></header>
+<div class="layout">
+<section class="surface" aria-labelledby="timeline-title">
+<header class="surface-head"><h2 id="timeline-title">Staff timeline</h2><p>The amber edge marks a pending change on the original reservation.</p></header>
+<div class="scroller" tabindex="0" aria-label="Scroll timeline horizontally">
+<div class="timeline">
+<div class="axis"><span>Bay or activity</span><div class="hours"><span>10 AM</span><span>11 AM</span><span>12 PM</span><span>1 PM</span><span>2 PM</span><span>3 PM</span><span>4 PM</span><span>5 PM</span></div></div>
+<div class="timeline-row"><div class="bay-label">Schedule change</div><div class="track"><div class="bar change" style="--start:5;--length:.5" aria-label="Change requested, short booking" title="Change requested, short booking"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h15m-4-4 4 4-4 4m5 4H5m4-4-4 4 4 4"/></svg></div><div class="bar change" style="--start:1;--length:3"><strong>Ari Santos</strong><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h15m-4-4 4 4-4 4m5 4H5m4-4-4 4 4 4"/></svg><span>2 pax · 11 AM–2 PM</span><small>Change requested</small></div></div></div>
+<div class="timeline-row"><div class="bay-label">Pending</div><div class="track"><div class="bar pending" style="--start:0;--length:3"><strong>Mika Reyes</strong><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v5l3 2m6-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"/></svg><span>3 pax · 10 AM–1 PM</span><small>HIH-1043</small></div></div></div>
+<div class="timeline-row"><div class="bay-label">Confirmed</div><div class="track"><div class="bar confirmed" style="--start:2;--length:3"><strong>Sam Dela Cruz</strong><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2v4m8-4v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm3 11 3 3 5-5"/></svg><span>4 pax · 12–3 PM</span><small>HIH-1045</small></div></div></div>
+<div class="timeline-row"><div class="bay-label">Checked in</div><div class="track"><div class="bar arrived" style="--start:1;--length:3"><strong>Jules Tan</strong><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 4h6v16h-6m-9-8h11m-4-4 4 4-4 4"/></svg><span>2 pax · 11 AM–2 PM</span><small>HIH-1031</small></div></div></div>
+<div class="timeline-row"><div class="bay-label">Completed</div><div class="track"><div class="bar completed" style="--start:0;--length:3"><strong>Jo Lim</strong><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 12 3 3 5-6m5 3a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"/></svg><span>2 pax · 10 AM–1 PM</span><small>Checked out at 1 PM</small></div></div></div>
+<div class="timeline-row"><div class="bay-label">No-show</div><div class="track"><div class="bar noshow" style="--start:0;--length:3"><strong>Pat Aquino</strong><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 21H3v-2a4 4 0 0 1 4-4h3m3-8a4 4 0 1 1-8 0 4 4 0 0 1 8 0Zm3 9 6 6m0-6-6 6"/></svg><span>2 pax · 10 AM–1 PM</span><small>HIH-1029</small></div></div></div>
+<div class="timeline-row"><div class="bay-label">Blocked</div><div class="track"><div class="bar blocked" style="--start:1;--length:3"><strong>Blocked</strong><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12m3-6a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"/></svg><span>Maintenance</span><small>Block ID BLK-024</small></div></div></div>
+<div class="timeline-row"><div class="bay-label">Activity-linked block</div><div class="track"><div class="bar related" style="--start:2;--length:3"><strong>Blocked</strong><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12m3-6a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"/></svg><span>Event setup</span><small>Block ID BLK-025</small></div></div></div>
+<div class="timeline-row"><div class="bay-label">Junior class</div><div class="track"><div class="bar class" style="--start:4;--length:3"><strong>Junior Golf Program</strong><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2v4m8-4v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm3 11 3 3 5-5"/></svg><span>2–5 PM</span></div></div></div>
+<div class="timeline-row"><div class="bay-label">Venue buyout</div><div class="track"><div class="bar buyout" style="--start:5;--length:3"><strong>Venue buyout</strong><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2v4m8-4v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm3 11 3 3 5-5"/></svg><span>Private event · 3–6 PM</span><small>HIH-1048</small></div></div></div>
+<div class="timeline-row"><div class="bay-label">Buyout coverage</div><div class="track"><div class="coverage" style="--start:5;--length:3" role="img" aria-label="Bay covered by venue buyout from 3 to 6 PM"></div></div></div>
+</div>
+</div>
+</section>
+<div>
+<section class="surface drawer" aria-labelledby="drawer-title">
+<h2 id="drawer-title">Requested schedule change</h2>
+<dl class="schedule-facts">
+<dt>Current</dt><dd>18 Dec, 11 AM–2 PM · Bay 2</dd>
+<dt>Requested</dt><dd><strong>19 Dec, 10 AM–1 PM · Bay 3</strong></dd>
+<dt>Assigned coach</dt><dd>Jordan Reyes <span class="hint">· Confirmed</span></dd>
+<dt>Reason</dt><dd>Our group can make it on Saturday.</dd>
+</dl>
+<form>
+<fieldset><legend>Assign 1 bay</legend><div class="tiles"><label><input type="radio" name="bay" value="1">Bay 1</label><label><input type="radio" name="bay" value="2">Bay 2</label><label><input type="radio" name="bay" value="3" checked>Bay 3</label><label><input type="radio" name="bay" value="4">Bay 4</label><label><input type="radio" name="bay" value="5">Bay 5</label></div></fieldset>
+<p class="hint">Availability is checked when you approve.</p>
+<label class="decision-label" for="decision-note">Decision notes (required to decline)</label>
+<textarea id="decision-note" maxlength="500"></textarea>
+<div class="actions">
+<details><summary>Approve change</summary><p>This replaces the original schedule.</p><button type="button">Confirm schedule change</button></details>
+<button class="decline" type="button">Decline change</button>
+</div>
+</form>
+</section>
+<section class="surface customer" aria-labelledby="customer-title">
+<h2 id="customer-title">Customer reservation details</h2>
+<h3>Schedule change</h3>
+<div class="statuses" aria-label="Possible schedule change statuses"><span class="badge pending">Pending</span><span class="badge approved">Approved</span><span class="badge declined">Declined</span></div>
+<p>Requested for 19 Dec, 10 AM–1 PM · Bay 3</p>
+<p><strong>Assigned coach</strong> Jordan Reyes <span class="hint">· Confirmed</span></p>
+<p class="hint">While pending, your original booking stays reserved until staff approves.</p>
+</section>
+</div>
+</div>
+</main>
+</body>
+</html>

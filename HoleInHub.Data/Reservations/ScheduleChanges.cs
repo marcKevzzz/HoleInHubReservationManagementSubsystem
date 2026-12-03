@@ -31,8 +31,11 @@ public sealed partial class ReservationPersistence
             proposal.OriginalStartUtc = booking.StartUtc;
             proposal.OriginalEndUtc = booking.EndUtc;
             proposal.OriginalResourceIds = booking.ResourceIds;
-            proposal.ResourceIds = booking.ResourceIds;
-            proposal.ResourceNames = booking.ResourceNames;
+            if (proposal.ResourceIds.Length == 0)
+            {
+                proposal.ResourceIds = booking.ResourceIds;
+                proposal.ResourceNames = booking.ResourceNames;
+            }
             var update = Builders<ReservationRecord>.Update.Set(x => x.ScheduleChange, proposal).Inc(x => x.Revision, 1)
                 .Push(x => x.History, new HistoryRecord
                 {
@@ -123,6 +126,11 @@ public sealed partial class ReservationPersistence
                 {
                     throw new AllocationConflictException("Choose the same number of active bays for this service.");
                 }
+                if (directMove is null && proposal.StartUtc == booking.StartUtc && proposal.EndUtc == booking.EndUtc
+                    && resources.All(booking.ResourceIds.Contains))
+                {
+                    throw new AllocationConflictException("Choose a different bay or decline this request.");
+                }
                 var oldDay = TimeZoneInfo.ConvertTimeFromUtc(booking.StartUtc, TimeZoneInfo.FindSystemTimeZoneById("Asia/Manila")).ToString("yyyy-MM-dd");
                 var newDay = TimeZoneInfo.ConvertTimeFromUtc(proposal.StartUtc, TimeZoneInfo.FindSystemTimeZoneById("Asia/Manila")).ToString("yyyy-MM-dd");
                 var keys = booking.ResourceIds.Select(resource => $"{resource}:{oldDay}")
@@ -136,6 +144,11 @@ public sealed partial class ReservationPersistence
                 booking.EndUtc = proposal.EndUtc;
                 validateSession?.Invoke(booking, service);
                 if (booking.Service is "PhilippineCoach" or "KpgaPro") { await ClaimCoachAsync(s, booking, booking.CoachId, now, token); }
+                if (directMove is null)
+                {
+                    var replacements = new Queue<string>(resources.Except(proposal.OriginalResourceIds).Order(StringComparer.Ordinal));
+                    resources = proposal.OriginalResourceIds.Select(id => resources.Contains(id) ? id : replacements.Dequeue()).ToArray();
+                }
                 booking.ResourceIds = resources;
                 var selected = catalog.Where(bay => resources.Contains(bay.Id)).ToArray();
                 booking.ResourceNames = selected.ToDictionary(bay => bay.Id, bay => bay.Name);

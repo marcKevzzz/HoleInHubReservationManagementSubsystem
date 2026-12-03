@@ -13,6 +13,6 @@ public sealed partial class ReservationService
     public async Task<ReservationDto?> GetGuestDetailAsync(string email, string id, CancellationToken ct)
     {
         var record = await persistence.GuestDetailAsync(email, id, ct);
-        return record is null ? null : Map(record);
+        return record is null ? null : await MapWithClassCoachAsync(record, ct);
     }
 }

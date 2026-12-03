@@ -27,9 +27,12 @@ public sealed partial class ReservationPersistence(IMongoDbContext context)
             (filter.Eq(x => x.Status, "Pending") & (liveHold | legacyRental));
     }
 
-    public async Task<string[]> OccupiedAsync(DateTime start, DateTime end, CancellationToken ct, DateTime? now = null)
+    public async Task<string[]> OccupiedAsync(DateTime start, DateTime end, CancellationToken ct, DateTime? now = null,
+        string? exceptReservationId = null)
     {
-        var records = await Reservations.Find(HoldingCapacity(now ?? DateTime.UtcNow) & Builders<ReservationRecord>.Filter.Where(x => x.ClassSessionId == null && x.StartUtc < end && x.EndUtc > start)).Project(x => x.ResourceIds).ToListAsync(ct);
+        var filter = HoldingCapacity(now ?? DateTime.UtcNow) & Builders<ReservationRecord>.Filter.Where(x => x.ClassSessionId == null && x.StartUtc < end && x.EndUtc > start);
+        if (exceptReservationId is not null) { filter &= Builders<ReservationRecord>.Filter.Ne(x => x.Id, exceptReservationId); }
+        var records = await Reservations.Find(filter).Project(x => x.ResourceIds).ToListAsync(ct);
         var blocks = await Blocks.Find(x => x.ReleasedUtc == null && x.StartUtc < end && x.EndUtc > start).ToListAsync(ct);
         var classes = await Classes.Find(ClassAllocations(start, end)).Project(x => x.ResourceIds).ToListAsync(ct);
         var catalog = await CatalogAsync(ct);

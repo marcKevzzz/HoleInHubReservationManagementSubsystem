@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.RegularExpressions;
 using HoleInHub.Business.Reservations;
 using HoleInHub.Data.Context;
@@ -70,10 +71,23 @@ public sealed class ScheduleChangeAccessTests
             var path = "/Reservations/Change?id=" + booking.Id;
             Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(path)).StatusCode);
             Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(path + "&token=" + new string('b', 64))).StatusCode);
-            var page = await client.GetAsync(path + "&token=" + token);
+            var create = "/Reservations/Create?rescheduleId=" + booking.Id;
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(create)).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/Reservations/CheckAvailability?rescheduleId=" + booking.Id)).StatusCode);
+            var entry = await client.GetAsync(path + "&token=" + token);
+            Assert.Equal(HttpStatusCode.Redirect, entry.StatusCode);
+            Assert.Contains("/Reservations/Create", entry.Headers.Location!.OriginalString);
+            var page = await client.GetAsync(entry.Headers.Location);
             Assert.Equal(HttpStatusCode.OK, page.StatusCode);
             var html = await page.Content.ReadAsStringAsync();
-            Assert.Contains("Your current booking stays reserved", html);
+            Assert.Contains("Your original booking stays reserved", html);
+            Assert.Contains("Reason for rescheduling", html);
+            Assert.Matches("name=\"ResourceIds\"[^>]*value=\"bay-2\"[^>]*checked", html);
+            var preview = WebUtility.HtmlDecode(Regex.Match(html, "data-change-availability=\"([^\"]+)\"").Groups[1].Value);
+            Assert.StartsWith("/Reservations/CheckAvailability?", preview);
+            var originalDate = TimeZoneInfo.ConvertTimeFromUtc(booking.StartUtc, ReservationRules.Manila).ToString("yyyy-MM-dd");
+            var available = await client.GetFromJsonAsync<AvailabilityDto[]>(preview + $"&date={originalDate}&startTime=12:00&durationMinutes=60");
+            Assert.True(available!.Single(bay => bay.Resource.Id == "bay-2").Available);
             Assert.Contains("ExpectedRevision", html);
             Assert.NotEmpty(Regex.Match(html, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value);
             Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync(path + "&token=" + token, new FormUrlEncodedContent([]))).StatusCode);
@@ -87,11 +101,13 @@ public sealed class ScheduleChangeAccessTests
                 ["Date"] = proposedDate,
                 ["StartTime"] = "14:00",
                 ["DurationMinutes"] = "90",
+                ["ResourceIds"] = "bay-3",
                 ["Reason"] = "Please move our visit."
             }));
             Assert.Equal(HttpStatusCode.Redirect, changed.StatusCode);
             var stored = await context.Database.GetCollection<ReservationRecord>("reservations").Find(x => x.Id == booking.Id).SingleAsync();
             Assert.Equal("Pending", stored.ScheduleChange!.Status);
+            Assert.Equal(["bay-3"], stored.ScheduleChange.ResourceIds);
             Assert.Equal(booking.StartUtc, stored.StartUtc);
             var staff = await client.PostAsync("/BookingReview/DecideChange", new FormUrlEncodedContent([]));
             Assert.True(staff.StatusCode is HttpStatusCode.Redirect or HttpStatusCode.Unauthorized);
