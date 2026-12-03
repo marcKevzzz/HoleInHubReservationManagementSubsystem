@@ -364,6 +364,7 @@ Choose a valid session within venue opening hours.|영업시간 내의 유효한
 The rental quote could not be loaded. Please choose a valid rental session.|대관 견적을 불러오지 못했습니다. 유효한 대관 시간을 선택해 주세요.
 Available for your session|선택한 시간에 이용 가능
 Unavailable|이용 불가
+Selected|선택됨
 All active bays are available together.|모든 운영 베이를 함께 이용할 수 있습니다.
 Whole-shop rental is unavailable for this session. Choose another time.|이 시간에는 전체 매장 대관이 불가능합니다. 다른 시간을 선택해 주세요.
 Available bays for your complete session.|선택한 전체 시간에 이용 가능한 베이입니다.
@@ -1172,3 +1173,82 @@ Reservation pages|예약 목록 페이지
 Page {0} of {1}|{0}/{1} 페이지
 No past reservations.|지난 예약이 없습니다.
 Your past reservations will appear here.|지난 예약을 여기에서 확인할 수 있습니다.
+Ask the Hub|홀인허브에 문의하기
+Venue assistant|매장 안내 도우미
+Close venue chat|채팅 닫기
+Assistant|도우미
+You|나
+Welcome to Hole In Hub. What would you like to know?|홀인허브에 오신 것을 환영합니다. 무엇이 궁금하신가요?
+Conversation|대화
+Assistant is typing|도우미가 답변을 작성 중입니다
+Use this date|이 날짜 선택
+Suggested replies|추천 질문
+Your question|질문
+Type a message…|메시지를 입력하세요…
+Send message|메시지 보내기
+Explore services and rates|서비스 및 요금 보기
+This media couldn’t load.|사진이나 영상을 불러올 수 없습니다.
+More topics|더 많은 주제
+Choose a topic.|궁금한 주제를 선택해 주세요.
+I can’t confirm that. Would you like to check a venue topic or contact staff?|해당 내용을 확인하기 어렵습니다. 다른 주제를 선택하거나 직원에게 문의해 주세요.
+How does the simulator work?|시뮬레이터는 어떻게 작동하나요?
+Check dates|예약 가능 날짜 확인
+Rates|요금
+First visit|첫 방문
+Compare Regular and VIP|일반 베이와 VIP 베이 비교
+Venue photos and videos|매장 사진 및 영상
+Clubs and equipment|골프채 및 장비
+Coaching and classes|개인 및 그룹 레슨
+The lounge|라운지
+Private events|단체 행사 및 대관
+Booking basics|예약 방법
+Packages|패키지
+Promos|프로모션
+Popular bays|인기 베이
+Popular services|인기 서비스
+Ratings|이용 후기
+About the venue|매장 소개
+Directions|오시는 길
+Hours|영업시간
+Cancel a booking|예약 취소
+Reschedule a booking|예약 일정 변경
+Pending bookings|승인 대기 중인 예약
+Choose a bay|베이 선택
+Lost booking link|예약 링크 찾기
+Running late|예약 시간에 늦을 때
+Regular availability|일반 베이 예약 가능 시간
+VIP availability|VIP 베이 예약 가능 시간
+Coaching rates|레슨 요금
+See the simulator bays|시뮬레이터 베이 사진 보기
+Indoor golf simulator bays at Hole In Hub|홀인허브의 실내 골프 시뮬레이터 베이
+See a coaching session|레슨 사진 보기
+A coach helping a player with their setup|코치가 골퍼의 자세를 잡아 주는 모습
+See the lounge seating|라운지 좌석 사진 보기
+Lounge seating beside the simulators|시뮬레이터 옆 라운지 좌석
+Tour a Regular bay|일반 베이 영상 보기
+Tour a VIP bay|VIP 베이 영상 보기
+See group play at Hole In Hub|홀인허브 단체 이용 사진 보기
+A group playing indoor golf together|여러 사람이 함께 실내 골프를 즐기는 모습
+Ask about equipment|장비 문의
+Browse coaching services|레슨 서비스 보기
+Browse the gallery|갤러리 보기
+Ask about a private event|단체 행사 문의
+Start a booking|예약 시작
+Hit a real golf ball from the mat toward the screen. The simulator tracks the shot and shows where it lands on a virtual course. You can practice individual shots or take turns playing a round with friends.|매트 위에서 실제 골프공을 스크린을 향해 칩니다. 시뮬레이터가 공을 추적해 가상 코스에서 공이 떨어진 위치를 보여 줍니다. 샷을 연습하거나 친구들과 번갈아 라운드를 즐길 수 있습니다.
+You can start with a few practice shots or take a lesson to learn grip and setup. Hole In Hub offers individual coaching and small-group lessons. If you need clubs, ask the venue what equipment is available before you visit.|연습 샷으로 시작하거나 레슨을 통해 그립과 기본 자세를 배울 수 있습니다. 홀인허브에서는 개인 및 소그룹 레슨을 제공합니다. 골프채가 필요하면 방문 전에 이용 가능한 장비를 문의해 주세요.
+Ask staff before booking if you need clubs or have questions about bringing your own gear. Let them know whether you need left-handed or junior clubs so they can check what is available for your session.|골프채가 필요하거나 개인 장비를 가져와도 되는지 궁금하다면 예약 전에 직원에게 문의해 주세요. 왼손잡이용 또는 주니어용 골프채가 필요하다면 함께 알려 주시면 이용 가능 여부를 확인해 드립니다.
+A Regular bay fits up to eight guests total. A VIP bay fits up to ten. Both allow up to six players per bay. Count everyone coming, including guests who will only watch, and request multiple bays if your group needs more room.|일반 베이는 총 8명, VIP 베이는 총 10명까지 이용할 수 있습니다. 두 종류 모두 베이당 플레이어는 최대 6명입니다. 관람객을 포함해 전체 인원을 계산하고 공간이 더 필요하면 베이를 여러 개 예약해 주세요.
+Individual coaching can help you get started or work on a specific part of your game. KPGA group classes run on published dates. Browse the current services for individual, junior and group coaching options.|개인 레슨에서 골프를 처음 배우거나 개선하고 싶은 부분을 연습할 수 있습니다. KPGA 그룹 레슨은 공지된 날짜에 진행합니다. 서비스 페이지에서 개인, 주니어 및 그룹 레슨을 확인해 주세요.
+The lounge is on the same floor as the simulators. You can take a seat while friends play or stay together after the round. Include spectators in your guest count when you book a bay.|라운지는 시뮬레이터와 같은 층에 있습니다. 친구들이 플레이하는 동안 앉아서 관람하거나 라운드가 끝난 뒤 함께 쉴 수 있습니다. 베이 예약 시 관람객도 총인원에 포함해 주세요.
+For a group outing, you can request several bays together. A whole-shop booking reserves the venue’s full bay set. Ask staff about current private event options and any deposit requirements for your date.|단체 모임에는 여러 베이를 함께 예약할 수 있습니다. 전체 대관 시 매장의 모든 베이를 단독으로 이용할 수 있습니다. 희망 날짜의 행사 옵션과 예약금 조건은 직원에게 문의해 주세요.
+Take a look at the simulator bays and the lounge before you visit. Open any preview for a closer look.|방문하기 전에 시뮬레이터 베이와 라운지를 둘러보세요. 미리보기를 선택하면 크게 볼 수 있습니다.
+Choose a service, date and time, then select your bay and enter your guest count. Ordinary simulator sessions start at 30 minutes and can be booked in half-hour increments. You can request a booking as a guest or sign in to manage it from My reservations. Wait for confirmation before counting on your session.|서비스와 날짜, 시간을 선택한 뒤 베이를 고르고 인원을 입력해 주세요. 일반 시뮬레이터 이용은 최소 30분이며 30분 단위로 예약할 수 있습니다. 비회원으로 예약을 요청하거나 로그인해 내 예약에서 관리할 수 있습니다. 예약 확정 후 방문해 주세요.
+Location & hours|위치 및 영업시간
+Contact Hole In Hub|홀인허브 연락처
+I couldn’t load the current venue details.|매장 정보를 불러올 수 없습니다.
+Open the contact page|문의 페이지 열기
+Draft email with chat|대화 내용으로 이메일 작성
+Save conversation|대화 저장
+Save the conversation and attach the file to your email.|대화를 저장한 뒤 이메일에 파일을 첨부해 주세요.
+Open staff email|직원에게 이메일 보내기
+Review email draft|이메일 초안 확인

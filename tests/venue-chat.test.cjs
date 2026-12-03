@@ -12,8 +12,19 @@ test('customer phrasing routes to grounded answers or fallback', () => {
         ['can I move my booking to Friday?', 'Reschedule a booking'], ['reschedule a booking', 'Reschedule a booking'],
         ['what is Hole In Hub?', 'About the venue'], ['what is simulated golf?', 'Simulator'],
         ['what is your phone number?', 'Contacts'], ['Instagram?', 'Contacts'],
-        ['where are you located?', 'Directions'], ['are you open tomorrow?', 'Hours'],
-        ['any open VIP bays tomorrow?', 'Check dates'], ['talk to a human', 'Staff'], ['can you refund my card?', 'Unknown']
+        ['where are you located?', 'Directions'], ['whats their locations', 'Directions'], ['Location & hours', 'Directions'],
+        ['whats ther fb', 'Contacts'], ['where can i find your FB link?', 'Contacts'], ['whats your ig', 'Contacts'],
+        ['what is their Tik Tok?', 'Contacts'], ['do you have a Grab link?', 'Contacts'], ['grab a bay tomorrow', 'Check dates'],
+        ['what is the email address?', 'Contacts'], ['인스타 알려주세요', 'Contacts'], ['are you open tomorrow?', 'Hours'],
+        ['any open VIP bays tomorrow?', 'Check dates'], ['talk to a human', 'Staff'], ['can you refund my card?', 'Unknown'],
+        ['How does the simulator work? Show me a video.', 'Simulator'], ['Paano gumagana ang simulator?', 'Simulator'],
+        ['시뮬레이터는 어떻게 작동하나요?', 'Simulator'], ['I have never played golf', 'First visit'],
+        ['Can I borrow left-handed clubs?', 'Clubs and equipment'], ['What is the difference between regular and VIP?', 'Compare Regular and VIP'],
+        ['What does a VIP bay look like?', 'Compare Regular and VIP'], ['Do you have group lessons?', 'Coaching and classes'],
+        ['What are your junior coaching rates?', 'Rates'], ['Can we see the lounge seating?', 'The lounge'],
+        ['Can we book a private event for a group?', 'Private events'], ['Show me some photos of the venue', 'Venue photos and videos'],
+        ['How do I book a simulator?', 'Booking basics'], ['How many people can play in a simulator?', 'Choose a bay'],
+        ['Hours', 'Hours'], ['simulator rates', 'Rates'], ['regular simulator availability', 'Check dates']
     ]) assert.equal(venueTopic(question), expected, question);
 });
 test('bay questions resolve in Manila across midnight and year boundaries', () => {

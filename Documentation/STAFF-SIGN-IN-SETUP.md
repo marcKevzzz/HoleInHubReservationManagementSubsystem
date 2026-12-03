@@ -33,7 +33,7 @@ Set these deployment settings for `https://holeinhub.runasp.net`, then restart t
 
 | Key | Value |
 | --- | --- |
-| `StaffPin__Enabled` | `true` |
+  | `StaffPin__Enabled` | `true` |
 | `StaffPin__Host` | `holeinhub.runasp.net` |
 | `StaffPin__RequireDesktopCertificate` | `false` |
 

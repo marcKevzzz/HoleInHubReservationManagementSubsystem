@@ -26,7 +26,7 @@
 <section class="lesson-register">
 @if(TempData["ClassMessage"] is string message){<p role="status">@message</p>}
 @if(Model.Item2.Length==0){<p>No family reservations for this class.</p>}else{
-<div class="dashboard-table-wrap"><table><thead><tr><th>Learner</th><th>Reservation ID</th><th>Booking status</th><th>Enrollment</th><th>Attendance</th><th>Action</th></tr></thead><tbody>
+<div class="dashboard-table-wrap min-w-0 max-w-full overflow-x-auto" role="region" aria-label="Class roster" tabindex="0"><table><thead><tr><th>Learner</th><th>Reservation ID</th><th>Booking status</th><th>Enrollment</th><th>Attendance</th><th>Action</th></tr></thead><tbody>
 @foreach(var booking in Model.Item2){foreach(var learner in booking.Learners){var seat = booking.PackageSeats.FirstOrDefault(x => x.SessionId == session.Id && x.LearnerId == learner.Id);<tr><th>@learner.Name</th><td><a asp-controller="BookingReview" asp-action="Details" asp-route-id="@booking.Id">@booking.Reference</a></td><td>@booking.Status</td><td>@(seat?.State ?? learner.State)
 @if(seat?.State == "Requested"){<form asp-action="Absence" asp-route-id="@session.Id" method="post"><input type="hidden" name="reservationId" value="@booking.Id"/><input type="hidden" name="learnerId" value="@learner.Id"/><button class="button" name="decision" value="Approve">Approve absence</button><button class="button button-secondary" name="decision" value="Decline">Decline</button></form>}
 </td><td>@((seat?.State ?? learner.State) == "Cancelled" ? "Not applicable" : (seat?.Attendance ?? learner.Attendance) == "Unmarked" ? "Not marked yet" : seat?.Attendance ?? learner.Attendance)

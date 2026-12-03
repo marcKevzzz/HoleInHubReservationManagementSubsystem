@@ -23,7 +23,7 @@
         }
         else
         {
-            <div class="dashboard-table-wrap">
+            <div class="dashboard-table-wrap min-w-0 max-w-full overflow-x-auto" role="region" aria-label="Lesson schedule" tabindex="0">
                 <table>
                     <thead><tr><th scope="col">Class</th><th scope="col">Bays</th><th scope="col">Seats remaining</th><th scope="col">Enrollment</th><th scope="col">Action</th></tr></thead>
                     @foreach (var program in Model.GroupBy(item => item.Offering))

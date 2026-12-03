@@ -1740,7 +1740,7 @@ button.flow-back{border:0;background:transparent;cursor:pointer}
 .issued-key-value {display:block;white-space:normal;overflow-wrap:anywhere;padding:12px;border:1px solid var(--color-line);user-select:all}
 .api-key-dialog .issued-key-actions {grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);margin:20px 0}
 .staff-shell #issued-key {width:min(540px,calc(100vw - 32px))}
-.site-footer.venue-footer { display:block; border:0; padding:clamp(2rem,6vw,6rem) var(--gutter) 0; background:radial-gradient(ellipse 78% 100% at 50% 0%,var(--color-green) 20%,var(--color-black,black) 100%); color:var(--color-paper); overflow:hidden; text-align:left; }
+.site-footer.venue-footer { display:block; border:0; padding:clamp(2.25rem,6vw,5rem) var(--gutter) max(2rem, env(safe-area-inset-bottom)); background:radial-gradient(ellipse 78% 100% at 50% 0%,var(--color-green) 20%,var(--color-black,black) 100%); color:var(--color-paper); overflow:hidden; text-align:left; }
 .venue-footer-grid { display:grid; grid-template-columns:2.5fr repeat(3, minmax(0, 1fr)); gap:2rem; align-items:start; }
 .venue-footer .footer-phrase { margin:0; font:500 clamp(1.8rem,3.4vw,3.8rem)/1.1 var(--font-display); }
 .venue-footer details { border:0; margin:0; padding:0; }
@@ -1749,21 +1749,32 @@ button.flow-back{border:0;background:transparent;cursor:pointer}
 .venue-footer nav { display:grid; justify-items:start; gap:.25rem; margin-top:.65rem; }
 .venue-footer nav .prototype-link { min-height:28px; padding:.2rem 0; font:400 .88rem/1.45 var(--font-body); color:inherit; }
 .venue-footer .prototype-link::after { bottom:2px; }
-.footer-meta { display:flex; align-items:center; flex-wrap:wrap; gap:.4rem; margin:.5rem 0 0; }
-.venue-footer .footer-signature { position:relative; overflow:hidden; aspect-ratio:1200 / 230; }
-.footer-signature img { display:block; width:100%; height:auto; position:absolute; top:-25%; }
+.venue-footer .footer-meta {
+    display:grid; justify-items:center; gap:.5rem; text-align:center;
+    margin-top:clamp(1.5rem,4vw,3rem); padding-top:clamp(.75rem,3vw,1.5rem);
+}
+.venue-footer .footer-signature { position:relative; width:min(82%,25rem); }
+.footer-signature img { display:block; width:100%; height:auto; }
 .venue-footer :focus-visible { outline:2px solid currentColor; outline-offset:3px; }
 @media(max-width:700px) {
     .venue-footer-grid { grid-template-columns:1fr; gap:0; }
-    .venue-footer .footer-phrase { margin-bottom:2rem; }
-    .venue-footer summary { padding:1rem 0; cursor:pointer; }
+    .venue-footer .footer-phrase { margin-bottom:1.5rem; }
+    .venue-footer summary { min-height:2.75rem; padding:.75rem 0; cursor:pointer; }
     .venue-footer summary::after { content:"+"; }
     .venue-footer details[open] summary::after { content:"−"; }
     .venue-footer nav { margin:0 0 .75rem; }
-    .footer-meta { margin-right:3.5rem; }
 }
 
-.footer-signature::after { content:''; position:absolute; top:-25%; width:100%; aspect-ratio:3; left:0; background:white; mask:url('/media/brand/wordmark-hq.webp') center/contain no-repeat; clip-path:polygon(35% 46%, 59.2% 46%, 59.2% 50%, 70% 50%, 70% 46%, 100% 46%, 100% 78%, 35% 78%); pointer-events:none; }
+.footer-signature::after { content:''; position:absolute; inset:0; background:var(--color-paper); mask:url('/media/brand/wordmark-hq.webp') center/contain no-repeat; clip-path:polygon(35% 46%, 59.2% 46%, 59.2% 50%, 70% 50%, 70% 46%, 100% 46%, 100% 78%, 35% 78%); pointer-events:none; }
+
+@media (width > 700px) {
+    .site-footer.venue-footer { padding-bottom:0; }
+    .venue-footer .footer-meta { justify-items:start; gap:0; padding-top:0; text-align:left; }
+    .venue-footer .footer-meta small { grid-row:1; }
+    .venue-footer .footer-signature { width:100%; aspect-ratio:1200 / 230; overflow:hidden; }
+    .footer-signature img, .footer-signature::after { position:absolute; inset:-25% 0 auto; }
+    .footer-signature::after { aspect-ratio:3; }
+}
 
 @media (prefers-reduced-motion: no-preference) {
     .booking-auth-dialog {
@@ -1807,3 +1818,38 @@ button.flow-back{border:0;background:transparent;cursor:pointer}
 .menu-panel .social-links a[aria-label="Grab"] svg { width:34px; }
 .menu-panel .menu-top { padding-block:clamp(10px,2vh,22px); }
 .site-header .menu-panel .menu-links { gap:clamp(3px,.8vh,9px); }
+.site-header .menu-language { display:none; }
+@media (max-width: 700px) {
+  .site-header .menu-language { display:block; align-self:flex-start; }
+  .site-header .header-language, .site-header .menu-panel .menu-bottom { display:none; }
+  .site-header .menu-navigation { gap:.75rem; }
+  .menu-language .customer-language { position:relative; isolation:isolate; gap:0; padding:0; background:none; }
+  .menu-language .customer-language::before {
+    content:""; position:absolute; inset:.375rem .25rem; z-index:-1;
+    border-radius:999px; background:var(--color-staff-surface);
+  }
+  .menu-language .customer-language button {
+    @apply min-h-11 min-w-11;
+    border:.375rem solid transparent; background-clip:padding-box; font-size:.75rem;
+  }
+}
+@media (width < 40rem) {
+  .site-header.header { @apply flex justify-start gap-1 px-3; }
+  body:has(.venue-chat) .site-header.header {
+    padding-inline: max(.75rem, env(safe-area-inset-left)) max(.75rem, env(safe-area-inset-right));
+  }
+  .site-header.header > .brand { @apply m-0 min-w-0 max-w-full; }
+  .site-header.header > .header-actions { @apply ms-auto shrink-0; }
+  .site-header.header > #site-menu { @apply shrink-0; }
+  .site-header.header #site-menu summary { @apply min-h-11 min-w-11; }
+  .site-header.header .header-actions .header-action { @apply min-h-11 whitespace-normal leading-tight; }
+  .site-header details[open] :is(nav,.menu-panel) {
+    @apply min-h-0 max-h-dvh justify-start overflow-y-auto overscroll-contain;
+    max-height: var(--app-viewport-height, 100dvh);
+    padding-bottom: max(1.5rem, env(safe-area-inset-bottom));
+  }
+  .site-header details[open] nav a { @apply min-h-11 max-w-full wrap-anywhere; }
+  .site-header .menu-panel .menu-links > a { @apply inline-flex items-center; }
+  body:has(#site-menu[open]) .cookie-popout { @apply hidden; }
+  .venue-footer nav :is(a,button).prototype-link { @apply inline-flex min-h-11 max-w-full items-center gap-2 whitespace-normal text-start wrap-anywhere; }
+}

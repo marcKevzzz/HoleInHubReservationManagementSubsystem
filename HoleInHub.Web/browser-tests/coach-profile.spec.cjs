@@ -29,7 +29,7 @@ test('coach photo and service assignments persist', async ({ page }, info) => {
     await page.locator('[data-allowed-bays] summary').click();
     const bay = page.getByRole('group', { name: 'Bookable bays' }).getByRole('checkbox', { name: 'Bay 1', exact: true });
     await expect(bay).toBeChecked();
-    const excludedBay = page.getByRole('group', { name: 'Bookable bays' }).locator('label').filter({ hasText: /^Bay 2\s*$/ });
+    const excludedBay = page.getByRole('group', { name: 'Bookable bays' }).locator('label').filter({ hasText: /^\s*Bay 2\s*$/ });
     if (await excludedBay.locator('input').isChecked()) await excludedBay.click();
     await page.getByRole('button', { name: 'Save service', exact: true }).click();
     await expect(page).toHaveURL(/\/admin\/services$/);

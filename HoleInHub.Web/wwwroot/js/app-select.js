@@ -1,5 +1,6 @@
 (() => {
     const controls = new WeakMap(); let opened, sequence=0;
+    const viewport = window.visualViewport;
     function enhance(select) {
         if (controls.has(select) || (select.multiple && !select.hasAttribute('data-app-multiple')) || select.size>1 || select.hasAttribute('data-native-select')) return;
         const wrapper=document.createElement('div'); wrapper.className='app-select'; wrapper.dataset.open='false';
@@ -26,10 +27,22 @@
         }
         function close(focus=false) {setTimeout(()=>{if(wrapper.dataset.open==='false')menu.hidePopover?.();},window.matchMedia('(prefers-reduced-motion: reduce)').matches?0:180);wrapper.dataset.open='false';trigger.setAttribute('aria-expanded','false');if(opened?.select===select)opened=null;if(focus)trigger.focus();}
         function position() {
-            const bounds=trigger.getBoundingClientRect(),spaceBelow=innerHeight-bounds.bottom-12;
-            const height=Math.min(280,Math.max(100,spaceBelow>=160?spaceBelow:bounds.top-12));
-            menu.style.width=Math.max(bounds.width,72)+'px';menu.style.left=Math.max(8,Math.min(bounds.left,innerWidth-Math.max(bounds.width,72)-8))+'px';
-            menu.style.maxHeight=height+'px';menu.style.top=(spaceBelow>=160?bounds.bottom+4:Math.max(8,bounds.top-Math.min(menu.scrollHeight,height)-4))+'px';
+            const bounds = trigger.getBoundingClientRect();
+            const left = (viewport?.offsetLeft ?? 0) + 8;
+            const top = (viewport?.offsetTop ?? 0) + 8;
+            const availableWidth = Math.max(0, (viewport?.width ?? innerWidth) - 16);
+            const width = Math.min(Math.max(bounds.width, 72), availableWidth);
+            const bottom = top + (viewport?.height ?? innerHeight) - 16;
+            const below = Math.max(top, bounds.bottom + 4);
+            const above = Math.min(bottom, bounds.top - 4);
+            const spaceBelow = Math.max(0, bottom - below);
+            const spaceAbove = Math.max(0, above - top);
+            const opensBelow = spaceBelow >= 160 || spaceBelow >= spaceAbove;
+            const height = Math.min(280, opensBelow ? spaceBelow : spaceAbove);
+            menu.style.width = width + 'px';
+            menu.style.left = Math.max(left, Math.min(bounds.left, left + availableWidth - width)) + 'px';
+            menu.style.maxHeight = height + 'px';
+            menu.style.top = (opensBelow ? below : above - Math.min(menu.scrollHeight, height)) + 'px';
         }
         function open() {if(select.disabled)return;opened?.close();sync();menu.showPopover?.();wrapper.dataset.open='true';trigger.setAttribute('aria-expanded','true');opened={select,close,position};position();menu.children[index]?.focus({preventScroll:true});}
         function choose(i) {if(!options[i] || options[i].disabled || options[i].parentElement?.disabled)return;if(select.multiple) options[i].selected=!options[i].selected;else select.selectedIndex=i;select.dispatchEvent(new Event('change',{bubbles:true}));sync();close(true);}
@@ -69,5 +82,7 @@
     document.addEventListener('pointerdown',event=>{if(opened && !event.target.closest('.app-select'))opened.close();});
     document.addEventListener('focusin',event=>{if(event.target.tagName==='SELECT' && controls.has(event.target))event.target.nextElementSibling?.querySelector('button')?.focus();});
     window.addEventListener('resize',()=>opened?.position());document.addEventListener('scroll',()=>opened?.position(),true);
+    viewport?.addEventListener('resize', () => opened?.position(), { passive: true });
+    viewport?.addEventListener('scroll', () => opened?.position(), { passive: true });
     window.HoleInHubSelects={mount};
 })();

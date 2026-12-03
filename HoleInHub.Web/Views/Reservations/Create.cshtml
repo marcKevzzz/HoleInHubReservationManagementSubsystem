@@ -137,6 +137,7 @@ else
                 </a>
                 <input data-service="@resource.Service" data-max-players="@resource.MaxPlayers" data-max-guests="@resource.MaxTotalGuests"
                        type="checkbox" name="ResourceIds" value="@resource.Id" checked="@(Model.ResourceIds.Contains(resource.Id))" />
+                <span class="bay-option-copy">
                 <span class="bay-number">@resource.Name.Split(' ').Last()</span>
                 <strong>@resource.Name</strong>
                 @if (!string.IsNullOrWhiteSpace(resource.Location))
@@ -149,6 +150,8 @@ else
                     <small class="bay-description">@resource.Description</small>
                 }
                 <span aria-hidden="true" class="bay-select">@T("Select")</span>
+                <span aria-hidden="true" class="bay-selected hidden">@T("Selected")</span>
+                </span>
             </label>
 		}
 	</div><noscript><p>@T("If your service assigns a bay automatically, leave the bay selection empty.")</p></noscript></fieldset>
