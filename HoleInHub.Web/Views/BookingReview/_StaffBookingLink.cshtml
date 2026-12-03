@@ -11,14 +11,16 @@
     var multiBay = entry.BayCount > 1 && entry.Service != "WholeShop";
     var searchMatch = Model.Css.Contains("staff-search-match");
     var bookingDay = searchMatch ? DateOnly.FromDateTime(entry.Start) : Model.Day;
+    var changePending = Model.Style is not null && entry.ScheduleChangePending;
     var canDrag = Model.Style is not null && entry.CanMove && DateOnly.FromDateTime(entry.Start) == Model.Day && entry.End <= entry.Start.Date.AddDays(1);
     var moveRestriction = Model.Style is not null && !canDrag
         ? entry.MoveRestriction ?? "Bookings that span different days cannot be dragged on the timeline."
         : null;
     var description = $"{Model.Location}, {name}, {party}, booking {entry.Reference}, {time}, {status}"
         + (multiBay ? $", {entry.BayCount} bays in the same reservation: {entry.Location}" : "")
-        + (entry.CheckedOut is DateTime departure ? $", checked out {TimeLabel(departure)}" : "");
-    var icon = entry.Status switch
+        + (entry.CheckedOut is DateTime departure ? $", checked out {TimeLabel(departure)}" : "")
+        + (changePending ? ", schedule change requested" : "");
+    var icon = changePending ? "changes" : entry.Status switch
     {
         "Pending" => "pending",
         "Confirmed" => "confirmed",
@@ -29,6 +31,7 @@
     };
 }
 <a class="@Model.Css" style="@Model.Style" data-status="@entry.Status" data-holds-capacity="@entry.HoldsCapacity.ToString().ToLowerInvariant()"
+   data-schedule-change="@(changePending ? "pending" : null)"
    title="@description" aria-label="@description" data-staff-booking data-booking-id="@entry.ReservationId" data-multi-bay="@(multiBay ? "true" : null)"
    data-actions-url="@Url.Action("Actions", new { id = entry.ReservationId, date = bookingDay.ToString("yyyy-MM-dd") })"
    data-search-day="@(searchMatch ? bookingDay.ToString("yyyy-MM-dd") : null)" data-guest="@name" data-party="@party" data-reference="@entry.Reference" data-interval="@time"
@@ -50,7 +53,7 @@
     }
     <span class="staff-booking-meta">@(searchMatch ? $"{Model.Location} · {party}" : party) @if (!searchMatch) { <span class="staff-booking-time @(Model.Wide ? "is-wide" : null)">· @time</span> }</span>
     <small>
-        @entry.Reference
+        @(changePending ? "Change requested" : entry.Reference)
         @if (searchMatch) { <span class="staff-status" data-status="@entry.Status">@status</span> }
         @if (!searchMatch && entry.Status == "Completed")
         {

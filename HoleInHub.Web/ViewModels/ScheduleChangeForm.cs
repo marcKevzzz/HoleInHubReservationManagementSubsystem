@@ -13,5 +13,8 @@ public sealed class ScheduleChangeForm
     [Required] public TimeOnly? StartTime { get; set; }
     [Range(30, 840)] public int DurationMinutes { get; set; }
     [StringLength(500)] public string? Reason { get; set; }
+    public string[] ResourceIds { get; set; } = [];
+    public bool ChooseBays { get; set; }
     [BindNever, ValidateNever] public ReservationDto Booking { get; set; } = null!;
+    [BindNever, ValidateNever] public IReadOnlyList<ResourceDto> Bays { get; set; } = [];
 }

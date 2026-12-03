@@ -323,6 +323,9 @@ public sealed class GuestBookingFlowTests
             await Seed(context); using var client = Client(factory); var html = await client.GetStringAsync("/Reservations/Create"); var form = Form(html); form["DurationMinutes"] = "30";
             var submitted = await Verify(client, context, scope.ServiceProvider, form); Assert.Equal(HttpStatusCode.Redirect, submitted.StatusCode);
             var link = submitted.Headers.Location!.ToString(); var status = await client.GetStringAsync(link); Assert.Contains("Pending", status);
+            Assert.Contains("data-toast-seed data-kind=\"success\"", status);
+            Assert.Contains("data-toast-title>Request received</strong>", status);
+            Assert.DoesNotContain("data-toast-seed", await client.GetStringAsync(link));
             var saved = await context.Database.GetCollection<ReservationRecord>("reservations").Find(FilterDefinition<ReservationRecord>.Empty).SingleAsync();
             Assert.Equal(3, saved.Attendees); Assert.Empty(saved.Participants); Assert.Equal(30, (saved.ReviewDeadlineUtc - saved.CreatedUtc).TotalMinutes);
             var retry = await client.PostAsync("/Reservations/Create", new FormUrlEncodedContent(form));

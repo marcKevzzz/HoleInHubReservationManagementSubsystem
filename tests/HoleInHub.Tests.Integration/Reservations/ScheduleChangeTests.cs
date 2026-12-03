@@ -361,6 +361,41 @@ public sealed class ScheduleChangeTests(MongoDbFixture fixture) : IClassFixture<
     }
 
     [Fact]
+    public async Task SameTimeBayChangeKeepsTheOriginalUntilApprovalAndRemapsOnlyTheReplacedBay()
+    {
+        var (service, store, _) = await Setup();
+        var candidate = Booking();
+        candidate.ResourceIds = ["bay-2", "bay-3"];
+        candidate.Attendees = 3;
+        candidate.Participants = [new() { ResourceId = "bay-2", Players = 1 }, new() { ResourceId = "bay-3", Players = 2 }];
+        var original = await store.InsertAsync(candidate, default);
+        var request = Proposal(original) with
+        {
+            Date = new(2026, 11, 4), StartTime = new(12, 0), DurationMinutes = 60, ResourceIds = ["bay-3", "bay-5"]
+        };
+        await store.InsertAsync(Booking("bay-4"), default);
+        var booking = (await service.GetOwnedAsync(original.AccountId, original.Id, default))!;
+        var availability = await service.GetScheduleChangeAvailabilityAsync(booking, request.Date, request.StartTime, request.DurationMinutes, default);
+        Assert.True(availability.Single(bay => bay.Resource.Id == "bay-2").Available);
+        Assert.False(availability.Single(bay => bay.Resource.Id == "bay-4").Available);
+        await service.RequestScheduleChangeAsync(request, "Customer", default);
+        await service.RequestScheduleChangeAsync(request, "Customer", default);
+        var pending = (await store.ByIdAsync(original.Id, default))!;
+        Assert.Equal(["bay-2", "bay-3"], pending.ResourceIds);
+        Assert.Equal(["bay-3", "bay-5"], pending.ScheduleChange!.ResourceIds);
+        Assert.Equal(1, pending.Revision);
+        Assert.Equal(["bay-2", "bay-3", "bay-4"], (await store.OccupiedAsync(original.StartUtc, original.EndUtc, default)).Order().ToArray());
+        await Assert.ThrowsAsync<ReservationValidationException>(() =>
+            service.DecideScheduleChangeAsync(original.Id, request.CommandId, pending.Revision, true, ["bay-2", "bay-3"], "staff", null, default));
+        await service.DecideScheduleChangeAsync(original.Id, request.CommandId, pending.Revision, true, ["bay-3", "bay-5"], "staff", null, default);
+        var approved = (await store.ByIdAsync(original.Id, default))!;
+        Assert.Equal(original.StartUtc, approved.StartUtc);
+        Assert.Equal(["bay-5", "bay-3"], approved.ResourceIds);
+        Assert.Equal(1, approved.Participants.Single(party => party.ResourceId == "bay-5").Players);
+        Assert.Equal(2, approved.Participants.Single(party => party.ResourceId == "bay-3").Players);
+    }
+
+    [Fact]
     public async Task ConflictingOrStaleApprovalPreservesOriginalAndDeclineReleasesNothing()
     {
         var (service, store, _) = await Setup();

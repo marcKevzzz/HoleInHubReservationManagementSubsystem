@@ -79,8 +79,10 @@ public sealed partial class ReservationPersistence
     }
 
     public Task<List<CoachRecord>> AvailableCoachesAsync(DateTime startUtc, DateTime endUtc, DateTime now,
-        CancellationToken ct, string? exceptReservationId = null, string? serviceEntryId = null, string? exceptClassId = null) =>
-        AvailableCoachesAsync(null, startUtc, endUtc, now, exceptReservationId, ct, assigningExisting: exceptReservationId != null, serviceEntryId: serviceEntryId, exceptClassId: exceptClassId);
+        CancellationToken ct, string? exceptReservationId = null, string? serviceEntryId = null, string? exceptClassId = null,
+        bool? assigningExisting = null) =>
+        AvailableCoachesAsync(null, startUtc, endUtc, now, exceptReservationId, ct,
+            assigningExisting: assigningExisting ?? (exceptReservationId != null), serviceEntryId: serviceEntryId, exceptClassId: exceptClassId);
 
     private async Task<List<CoachRecord>> AvailableCoachesAsync(IClientSessionHandle? session, DateTime start,
         DateTime end, DateTime now, string? exceptId, CancellationToken ct, bool assigningExisting = false, string? serviceEntryId = null, string? exceptClassId = null)

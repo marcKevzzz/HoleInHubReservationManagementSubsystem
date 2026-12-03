@@ -115,16 +115,22 @@
 }
 .attendance-help:is(:hover,:focus-within) .attendance-tooltip {visibility:visible;opacity:1}
 .staff-shell .schedule-change-review {padding:20px}
-.schedule-change-review .staff-create-form {gap:16px;margin-top:20px}
-.schedule-change-review .change-bay-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px}
-.staff-shell .schedule-change-review .change-bay-option {
-    display:flex;align-items:center;gap:8px;margin:0;padding:10px 12px;
-    background:var(--color-staff-canvas);cursor:pointer;font-weight:400;
+.schedule-change-review .staff-create-form {gap:12px;margin-top:12px}
+.schedule-change-review .staff-create-form fieldset {border:0;padding:0}
+.schedule-change-review .staff-create-bays {grid-template-columns:repeat(auto-fit,minmax(min(100%,3.5rem),1fr))}
+.schedule-change-review .staff-create-bays input.sr-only {width:1px;min-height:0;padding:0}
+.schedule-change-review .review-facts :is(dt,dd) {border:0;padding-block:4px}
+.staff-shell .schedule-change-review textarea {min-height:54px}
+.staff-shell .staff-side-panel .schedule-change-review {padding:16px 0 0;border:0}
+.schedule-change-actions {display:grid;gap:8px}
+.schedule-change-actions .review-action {margin:0}
+.schedule-change-actions .button {width:100%}
+.staff-shell .staff-timeline-bar[data-schedule-change=pending]::before {
+    content:"";position:absolute;inset-block:0;inset-inline-start:0;width:4px;background:var(--color-booking-pending-edge);
 }
-.schedule-change-review .change-bay-option:has(input:checked) {background:var(--color-staff-surface);color:var(--color-green)}
-.schedule-change-review .change-bay-option input {flex:none;margin:0}
-.staff-shell .schedule-change-review textarea {min-height:68px}
-.staff-shell .staff-side-panel .schedule-change-review {padding:20px 0;border-top:1px solid var(--color-staff-divider)}
+.staff-timeline-bar[data-schedule-change=pending] :is(.staff-icon,small) {color:var(--color-booking-pending-ink)}
+.staff-timeline-bar[data-schedule-change=pending] small {font-weight:700}
+.staff-shell .staff-timeline-bar[data-schedule-change=pending]:focus-visible {outline:2px solid var(--color-green);outline-offset:-2px}
 .staff-shell .customer-profile-header .customer-profile-actions {gap:20px}
 .customer-merge-page > .staff-workspace-heading {margin-block:24px}
 .customer-merge-page .merge-current {padding:20px 24px;background:var(--color-paper);border:0}

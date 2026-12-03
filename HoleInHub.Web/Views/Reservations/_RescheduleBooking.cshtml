@@ -1,0 +1,119 @@
+@using HoleInHub.Business.Reservations
+@model ScheduleChangeForm
+@{
+    var booking = Model.Booking;
+    var original = StaffReviewQueue.Local(booking.StartUtc);
+    var originalEnd = StaffReviewQueue.Local(booking.EndUtc);
+    var guest = ViewData["GuestAccess"] is true ? "true" : null;
+    var token = ViewData["AccessToken"];
+    var detailsUrl = guest is not null
+        ? Url.Action("Details", "GuestReservations", new { id = booking.Id })
+        : Url.Action("Status", new { id = booking.Id, token });
+    var steps = Model.ChooseBays ? new[] { "Date & time", "Select bays", "Contact details", "Review" }
+        : new[] { "Date & time", "Contact details", "Review" };
+    var errorFields = ViewData.ModelState.Where(x => x.Value!.Errors.Count > 0).Select(x => x.Key).ToArray();
+    var originalBays = string.Join(", ", booking.ResourceIds.Select(id => booking.ResourceNames.GetValueOrDefault(id, id)));
+}
+<div class="page-content booking-status-page schedule-change-page reservation-studio">
+    <a class="flow-back" href="@detailsUrl"><partial name="_BackArrow" /> @T("Back to reservation")</a>
+    <header class="booking-status-heading">
+        <h1>@T("Request a schedule change")</h1>
+        <p>@T(booking.RentalTitle ?? ReservationLabels.Service(booking.Service)) · @booking.Reference</p>
+    </header>
+    <form asp-action="Change" asp-route-id="@booking.Id" asp-route-guest="@guest" method="post" class="reschedule-form"
+          data-change-schedule
+          data-original-bays="@System.Text.Json.JsonSerializer.Serialize(booking.ResourceIds)"
+          data-original-date="@original.ToString("yyyy-MM-dd")" data-original-time="@original.ToString("HH:mm")"
+          data-original-duration="@((originalEnd - original).TotalMinutes)"
+          data-change-errors="@System.Text.Json.JsonSerializer.Serialize(errorFields)"
+          data-change-availability="@(Model.ChooseBays ? Url.Action("CheckAvailability", new { rescheduleId = booking.Id, token, guest }) : null)">
+        <input type="hidden" name="token" value="@token" />
+        <input asp-for="ExpectedRevision" type="hidden" /><input asp-for="CommandId" type="hidden" />
+        @if (Model.ChooseBays) { <input type="hidden" name="ChooseBays" value="true" /> }
+        <nav class="step-line" aria-label="@T("Booking steps")" data-change-tabs hidden>
+            @for (var i = 0; i < steps.Length; i++)
+            {
+                <button type="button" class="step-tab" data-step="@i" disabled>
+                    <span class="step-tab-num">@((i + 1).ToString("00"))</span><span class="step-tab-name">@T(steps[i])</span>
+                </button>
+            }
+        </nav>
+        <div asp-validation-summary="All" class="staff-error" role="alert"></div>
+        <p data-change-error class="staff-error" role="alert" tabindex="-1" hidden></p>
+        <fieldset class="booking-step booking-schedule" data-change-step="schedule">
+            <legend>@T("Date & time")</legend>
+            <div class="booking-schedule-grid">
+                <partial name="_BookingCalendar" />
+                <div class="booking-native-fields" data-change-native>
+                    <div class="field"><label asp-for="Date">@T("Date")</label><input asp-for="Date" asp-format="{0:yyyy-MM-dd}" type="date" required /></div>
+                    <div class="field"><label asp-for="StartTime">@T("Start time")</label><input asp-for="StartTime" asp-format="{0:HH:mm}" type="time" step="1800" required /></div>
+                    <div class="field"><label asp-for="DurationMinutes">@T("Duration in minutes")</label><input asp-for="DurationMinutes" type="number" min="30" max="840" step="30" required /></div>
+                </div>
+                <div id="enhanced-time" hidden>
+                    <div class="time-selection-heading"><h3>@T("Choose your times")</h3></div>
+                    <p id="selected-time-range" class="selected-time-range" role="status"></p>
+                    <div id="time-period-tabs" class="time-period-tabs" role="tablist" aria-label="@T("Time of day")"></div>
+                    <div class="calendar-slots" id="time-slots" role="tabpanel" tabindex="0"></div>
+                </div>
+            </div>
+        </fieldset>
+        @if (Model.ChooseBays)
+        {
+            <fieldset class="booking-step" data-change-step="bays">
+                <legend>@T("Select bays")</legend>
+                <p>@(booking.ResourceIds.Length == 1 ? T("Choose one bay for this booking.") : F("Choose {0} bays for this booking.", booking.ResourceIds.Length))</p>
+                <div class="reschedule-bays">
+                    @foreach (var bay in Model.Bays)
+                    {
+                        <label><input class="sr-only" type="@(booking.ResourceIds.Length == 1 ? "radio" : "checkbox")" name="ResourceIds" value="@bay.Id" checked="@Model.ResourceIds.Contains(bay.Id)" />
+                            <span data-bay-name>@bay.Name</span><small data-bay-unavailable hidden>@T("Unavailable")</small>
+                        </label>
+                    }
+                </div>
+                <p class="booking-muted" data-change-bay-status role="status"></p>
+                <p class="booking-muted">@T("Staff will check availability again before approving.")</p>
+            </fieldset>
+        }
+        <fieldset class="booking-step" data-change-step="contact">
+            <legend>@T("Contact details")</legend>
+            <dl class="booking-facts">
+                <div><dt>@T("Contact")</dt><dd>@booking.FirstName @booking.LastName</dd></div>
+                <div><dt>@T("Mobile number")</dt><dd>@booking.Phone</dd></div>
+                @if (!string.IsNullOrWhiteSpace(booking.ContactEmail)) { <div><dt>@T("Email address")</dt><dd>@booking.ContactEmail</dd></div> }
+                @if (booking.ContactBirthdate is { } birthdate) { <div><dt>@T("Birthdate")</dt><dd>@birthdate.ToString("d MMM yyyy")</dd></div> }
+                <div><dt>@T(booking.ClassSessionId is not null ? "Learner seats" : "Number of guests")</dt><dd>@booking.Attendees</dd></div>
+                @if (booking.Participants.Length > 0)
+                {
+                    <div><dt>@T("Bay guest breakdown")</dt><dd>@foreach (var party in booking.Participants)
+                    {
+                        <div>@booking.ResourceNames.GetValueOrDefault(party.ResourceId, party.ResourceId) · @F("{0} players, {1} non-players", party.Players, party.NonPlayers)</div>
+                    }</dd></div>
+                }
+            </dl>
+            <div class="auth-input-wrap change-reason">
+                <textarea asp-for="Reason" rows="3" maxlength="500" placeholder=" " aria-describedby="change-reason-error"></textarea>
+                <label asp-for="Reason">@T("Reason for rescheduling (optional)")</label>
+                <span asp-validation-for="Reason" id="change-reason-error" class="staff-error"></span>
+            </div>
+        </fieldset>
+        <fieldset class="booking-step" data-change-step="review">
+            <legend>@T("Review")</legend>
+            <dl class="booking-facts">
+                <div><dt>@T("Original schedule")</dt><dd>@original.ToString("ddd, d MMM yyyy, h:mm tt")–@originalEnd.ToString("h:mm tt")<br />@originalBays</dd></div>
+                <div data-change-proposal hidden><dt>@T("Requested schedule")</dt><dd><span data-change-review-time></span><br /><span data-change-review-bays></span></dd></div>
+                @if (BookingRules.IsCoaching(booking.Service))
+                {
+                    <div><dt>@T("Current coach")</dt><dd>@(booking.CoachName ?? T("Coach to be assigned"))
+                        @if (booking.ClassSessionId is null) { <br />@T(booking.CoachConfirmed ? "Confirmed" : "Awaiting confirmation") }
+                    </dd></div>
+                }
+            </dl>
+            <p class="change-policy">@T("Your original booking stays reserved until staff approves.")</p>
+        </fieldset>
+        <div class="actions" data-change-controls>
+            <button class="flow-back" type="button" data-change-back hidden><partial name="_BackArrow" /> @T("Back")</button>
+            <button class="button" type="button" data-change-next hidden>@T("Continue")</button>
+            <button class="button" type="submit" data-change-submit>@T("Request schedule change")</button>
+        </div>
+    </form>
+</div>

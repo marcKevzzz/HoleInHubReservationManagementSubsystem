@@ -21,12 +21,21 @@ public sealed class ReservationsController(ReservationService reservations, Gues
 {
     [AllowAnonymous] public IActionResult Availability() => NotFound();
     [AllowAnonymous, HttpGet, ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-    public async Task<IActionResult> CheckAvailability(DateOnly date, TimeOnly startTime, int durationMinutes, string service, CancellationToken ct)
+    public async Task<IActionResult> CheckAvailability(DateOnly date, TimeOnly startTime, int durationMinutes, string? service, CancellationToken ct,
+        string? rescheduleId = null, string? token = null)
     {
+        var booking = rescheduleId is null ? null : await AccessibleAsync(rescheduleId, token, ct);
+        if (rescheduleId is not null && (booking is null || booking.ClassSessionId is not null
+            || !ReservationService.CanRequestScheduleChange(booking, clock.GetUtcNow().UtcDateTime))) { return NotFound(); }
         if (!ModelState.IsValid || date == DateOnly.MinValue)
         { return BadRequest(new { message = CustomerText.T("Choose a valid date and time.") }); }
         var (type, entryId) = BookingChoice(service);
-        try { return Json(await reservations.GetAvailabilityAsync(date, startTime, durationMinutes, type, ct, entryId, enforceStaffReview: true)); }
+        try
+        {
+            return booking is null
+                ? Json(await reservations.GetAvailabilityAsync(date, startTime, durationMinutes, type, ct, entryId, enforceStaffReview: true))
+                : Json(await reservations.GetScheduleChangeAvailabilityAsync(booking, date, startTime, durationMinutes, ct));
+        }
         catch (ReservationValidationException error) { return BadRequest(new { message = CustomerText.Error(error.Message) }); }
     }
 
@@ -85,8 +94,25 @@ public sealed class ReservationsController(ReservationService reservations, Gues
     }
     [Authorize] public async Task<IActionResult> Details(string id, CancellationToken ct) { Response.Headers.CacheControl = "no-store"; ViewData["DemoPayments"] = DemoAllowed; var booking = await reservations.GetOwnedAsync(User.FindFirstValue(ClaimTypes.NameIdentifier)!, id ?? "", ct); return booking is null ? NotFound() : View(booking); }
     [AllowAnonymous]
-    public async Task<IActionResult> Create(DateOnly? date, TimeOnly? startTime, int? durationMinutes, string? service, string? resourceId, bool editDraft, bool recover, CancellationToken ct)
+    public async Task<IActionResult> Create(DateOnly? date, TimeOnly? startTime, int? durationMinutes, string? service, string? resourceId, bool editDraft, bool recover, CancellationToken ct,
+        string? rescheduleId = null, string? token = null)
     {
+        if (rescheduleId is not null)
+        {
+            var booking = await AccessibleAsync(rescheduleId, token, ct);
+            if (booking is null) { return MissingAccess(rescheduleId, token); }
+            if (!await CanOpenScheduleChangeAsync(booking, ct)) { return BadRequest("This booking is not eligible for a schedule change."); }
+            var start = StaffReviewQueue.Local(booking.StartUtc);
+            return await ScheduleChangeViewAsync(booking, token, new ScheduleChangeForm
+            {
+                ExpectedRevision = booking.Revision,
+                CommandId = Guid.NewGuid().ToString("N"),
+                Date = DateOnly.FromDateTime(start),
+                StartTime = TimeOnly.FromDateTime(start),
+                DurationMinutes = (int)(booking.EndUtc - booking.StartUtc).TotalMinutes,
+                ResourceIds = booking.ResourceIds
+            }, ct);
+        }
         var resources = await reservations.GetCatalogAsync(ct);
         var (type, entryId) = BookingChoice(service);
         var model = new SubmitReservationRequest
@@ -347,6 +373,7 @@ public sealed class ReservationsController(ReservationService reservations, Gues
             $"View your reservation ID, details and updates: {publicBase.TrimEnd('/')}{statusPath}");
         var result = await reservations.SubmitAsync(request, owner, verifiedEmail, ct,
             account ? null : GuestBookingService.Hash(session), account ? null : GuestBookingService.Hash(access), DemoAllowed, receipt);
+        new ToastNotice("success", CustomerText.T("Request received")).Store(TempData);
         return RedirectToAction(nameof(Confirmation), new { id = result.Id, token = account ? null : access });
     }
     [AllowAnonymous, HttpGet]
@@ -482,18 +509,9 @@ public sealed class ReservationsController(ReservationService reservations, Gues
     {
         var booking = await AccessibleAsync(id, token, ct);
         if (booking is null) { return MissingAccess(id, token); }
-        if (!ReservationService.CanRequestScheduleChange(booking, clock.GetUtcNow().UtcDateTime) || await reservations.IsJuniorProgramAsync(booking, ct)) { return BadRequest("This booking is not eligible for a schedule change."); }
-        ViewData["AccessToken"] = token;
-        var start = TimeZoneInfo.ConvertTimeFromUtc(booking.StartUtc, ReservationRules.Manila);
-        return View(new ScheduleChangeForm
-        {
-            Booking = booking,
-            ExpectedRevision = booking.Revision,
-            CommandId = Guid.NewGuid().ToString("N"),
-            Date = DateOnly.FromDateTime(start),
-            StartTime = TimeOnly.FromDateTime(start),
-            DurationMinutes = (int)(booking.EndUtc - booking.StartUtc).TotalMinutes
-        });
+        if (!await CanOpenScheduleChangeAsync(booking, ct)) { return BadRequest("This booking is not eligible for a schedule change."); }
+        return RedirectToRoute("default", new { controller = "Reservations", action = nameof(Create), rescheduleId = booking.Id, token,
+            guest = ViewData["GuestAccess"] is true ? "true" : null });
     }
 
     [AllowAnonymous, HttpPost, ValidateAntiForgeryToken, EnableRateLimiting("accounts")]
@@ -501,20 +519,34 @@ public sealed class ReservationsController(ReservationService reservations, Gues
     {
         var booking = await AccessibleAsync(id, token, ct);
         if (booking is null) { return MissingAccess(id, token); }
-        ViewData["AccessToken"] = token;
         if (ModelState.IsValid)
         {
             try
             {
                 await reservations.RequestScheduleChangeAsync(new(booking.Id, form.ExpectedRevision!.Value, form.CommandId,
-                    form.Date!.Value, form.StartTime!.Value, form.DurationMinutes, form.Reason?.Trim() ?? ""), "Customer", ct);
+                    form.Date!.Value, form.StartTime!.Value, form.DurationMinutes, form.Reason?.Trim() ?? "")
+                {
+                    ResourceIds = form.ChooseBays || form.ResourceIds.Length > 0 ? form.ResourceIds : null
+                }, "Customer", ct);
                 new ToastNotice("success", CustomerText.T("Change requested"), CustomerText.T("Your original booking stays reserved until staff approves.")).Store(TempData);
                 return ViewData["GuestAccess"] is true ? RedirectToAction("Details", "GuestReservations", new { id })
                     : RedirectToAction(nameof(Status), new { id, token });
             }
             catch (ReservationValidationException error) { ModelState.AddModelError(error.Field ?? "", error.Message); }
         }
+        return await ScheduleChangeViewAsync(booking, token, form, ct);
+    }
+
+    private async Task<bool> CanOpenScheduleChangeAsync(ReservationDto booking, CancellationToken ct) =>
+        ReservationService.CanRequestScheduleChange(booking, clock.GetUtcNow().UtcDateTime) && !await reservations.IsJuniorProgramAsync(booking, ct);
+
+    private async Task<IActionResult> ScheduleChangeViewAsync(ReservationDto booking, string? token, ScheduleChangeForm form, CancellationToken ct)
+    {
+        ViewData["AccessToken"] = token;
         form.Booking = booking;
-        return View(form);
+        form.ChooseBays = booking.ClassSessionId is null;
+        form.Bays = form.ChooseBays ? await reservations.GetScheduleChangeBaysAsync(booking, ct) : [];
+        ViewData["ScheduleChangeForm"] = form;
+        return View(nameof(Create));
     }
 }

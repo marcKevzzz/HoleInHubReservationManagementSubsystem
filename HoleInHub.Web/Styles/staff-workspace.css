@@ -68,8 +68,8 @@
 .staff-timeline-bar :is(strong,.staff-booking-meta,small){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .staff-timeline-bar:is(:focus-visible,:hover){z-index:3}
 a.staff-timeline-bar{cursor:pointer}a.staff-timeline-bar:hover{filter:brightness(.93)}
-.staff-timeline-bar[data-status=Pending],.staff-status[data-status=Pending]{background:#f6ead1;border-color:#89651f;color:#392a10}
-.staff-timeline-bar[data-status=Confirmed],.staff-status[data-status=Confirmed]{background:#d1e5d5;border-color:#55745d;color:#223e2b}
+.staff-timeline-bar[data-status=Pending],.staff-status[data-status=Pending]{background:var(--color-booking-pending);border-color:var(--color-booking-pending-edge);color:var(--color-booking-pending-ink)}
+.staff-timeline-bar[data-status=Confirmed],.staff-status[data-status=Confirmed]{background:var(--color-booking-confirmed);border-color:#55745d;color:var(--color-booking-confirmed-ink)}
 .staff-status[data-status="Checked-In"]{background:var(--color-green);border-color:var(--color-ink);color:var(--color-paper)}
 .staff-timeline-bar[data-status="Checked-In"]{background:var(--color-staff-arrived);color:var(--color-staff-now)}
 .staff-timeline-bar[data-status=Blocked],.staff-status[data-status=Blocked]{background:var(--color-line);color:var(--color-ink)}
@@ -277,24 +277,6 @@ a.staff-timeline-bar{cursor:pointer}a.staff-timeline-bar:hover{filter:brightness
 .staff-status[data-status="Completed"]{border-style:dashed;background:var(--color-paper);color:var(--color-muted)}
 .staff-timeline-bar[data-status="Completed"]{background:var(--color-staff-canvas);color:var(--color-muted)}
 
-.page-content.schedule-change-page{max-width:calc(1080px + 2 * var(--gutter))}
-.schedule-change-page > .account-hub{margin-bottom:32px}
-.schedule-change-page .staff-create-form > .button{justify-self:end}
-.schedule-change-page .field-validation-valid{display:none}
-.change-selection-errors{grid-column:1/-1}
-.change-selection-errors:not(:has(.field-validation-error,[data-change-error]:not([hidden]))){display:none}
-.schedule-change-page .staff-create-form input{border:1px solid var(--color-control-line);background:var(--color-paper);color:var(--color-ink);padding:10px;min-height:44px;font:inherit;width:100%}
-.schedule-change-page .booking-native-fields label{display:block;margin-bottom:6px;font-size:.85rem}
-.schedule-change-page .change-reason{margin-top:28px}
-.schedule-change-page .change-reason textarea{display:block;padding-inline:0;font-size:1rem}
-.schedule-change-page .change-reason label{font-size:1rem}
-.schedule-change-page .change-reason:focus-within label,.schedule-change-page .change-reason textarea:not(:placeholder-shown) + label{font-size:.875rem}
-.schedule-change-page .change-policy{max-width:68ch;margin:0;color:var(--color-muted)}
-.schedule-change-page .staff-create-form :is(p,.validation-summary-errors){font-size:.88rem;line-height:1.55}
-.schedule-change-page .logout-confirmation h2{font:400 1.6rem/1.2 var(--display);margin-bottom:10px}
-.schedule-change-page .validation-summary-valid{display:none}
-.staff-create-form .change-bay-option{display:flex;align-items:center;gap:8px;min-height:44px;font-size:.86rem}
-.staff-create-form .change-bay-option input{width:18px;min-height:18px;height:18px;accent-color:var(--color-green)}
 
 .staff-customers{max-width:1200px}
 .staff-customers h1{overflow-wrap:anywhere}

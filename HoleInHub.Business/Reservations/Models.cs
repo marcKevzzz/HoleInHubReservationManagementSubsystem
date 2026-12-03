@@ -78,6 +78,7 @@ public sealed record ReservationDto(string Id, string Reference, string Service,
     public DateOnly? ContactBirthdate { get; init; }
     public int? ContactAge { get; init; }
     public string? ContactAddress { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore] public string? ContactEmail { get; init; }
     public string? CoachName { get; init; }
     public bool CoachConfirmed { get; init; }
     public bool CancellationRequested { get; init; }

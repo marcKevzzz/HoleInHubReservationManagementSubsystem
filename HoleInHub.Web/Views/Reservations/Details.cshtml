@@ -60,6 +60,14 @@
                     </div>
                     <div><dt>@(Model.ClassSessionId is not null ? T("Learner seats") : Model.PolicyVersion == 0 ? T("Attendees (legacy total)") : T("Number of guests"))</dt><dd>@Model.Attendees</dd></div>
                     <div><dt>@T(Model.ClassSessionId is null ? "Contact" : "Booked by")</dt><dd>@Model.FirstName @Model.LastName · @Model.Phone</dd></div>
+                    @if (BookingRules.IsCoaching(Model.Service))
+                    {
+                        <div><dt>@T("Assigned coach")</dt><dd>@(Model.CoachName ?? T("Coach to be assigned"))</dd></div>
+                        @if (Model.ClassSessionId is null)
+                        {
+                            <div><dt>@T("Coach confirmation")</dt><dd>@T(Model.CoachConfirmed ? "Confirmed" : "Awaiting confirmation")</dd></div>
+                        }
+                    }
                     @if (!string.IsNullOrWhiteSpace(Model.Notes))
                     {
                         <div class="booking-fact-wide"><dt>@T("Notes")</dt><dd class="booking-notes">@Model.Notes</dd></div>
@@ -79,13 +87,9 @@
                     </dl>
                 </section>
             }
-            @if (BookingRules.IsCoaching(Model.Service))
+            @if (BookingRules.IsCoaching(Model.Service) && Model.ClassSessionId is null)
             {
-                <section class="booking-detail-section" aria-labelledby="booking-coaching">
-                    <h2 id="booking-coaching">@T("Coaching")</h2>
-                    @if (Model.CoachName != null) { <p>@T("Assigned coach"): @Model.CoachName</p> }
-                    <p>@F("Coach confirmation: {0}.", T(Model.CoachConfirmed ? "Recorded" : "Awaiting confirmation")) @(Model.ClassSessionId is null ? T("Remaining package sessions are arranged with the venue.") : "")</p>
-                </section>
+                <p class="booking-muted">@T("Remaining package sessions are arranged with the venue.")</p>
             }
             @if (Model.Participants.Length > 0)
             {
@@ -163,11 +167,18 @@
             }
             @if (Model.ScheduleChange is { } proposal)
             {
-                <section class="booking-cancellation">
-                    <h2>Schedule change · @proposal.Status</h2>
-                    <p>@StaffReviewQueue.Local(proposal.StartUtc).ToString("ddd, d MMM, h:mm tt")–@StaffReviewQueue.Local(proposal.EndUtc).ToString("h:mm tt")</p>
-                    <p>@proposal.Reason</p>
-                    @if (proposal.Status == "Pending") { <p>@T("Your original booking stays reserved until staff approves.")</p> }
+                <section class="booking-change-status" aria-labelledby="booking-change-heading">
+                    <h2 id="booking-change-heading">@T("Schedule change") <span data-status="@proposal.Status">@T(proposal.Status)</span></h2>
+                    <dl class="booking-facts">
+                        <div><dt>@T(proposal.Status == "Approved" ? "New schedule" : "Requested schedule")</dt>
+                            <dd>@StaffReviewQueue.Local(proposal.StartUtc).ToString("ddd, d MMM, h:mm tt")–@StaffReviewQueue.Local(proposal.EndUtc).ToString("h:mm tt")</dd></div>
+                        @if (proposal.ResourceIds.Length > 0)
+                        {
+                            <div><dt>@T("Bays")</dt><dd>@string.Join(", ", proposal.ResourceIds.Select(id => proposal.ResourceNames.GetValueOrDefault(id, id)))</dd></div>
+                        }
+                        <div class="booking-fact-wide"><dt>@T("Reason")</dt><dd>@(proposal.Reason == "No reason provided." ? T(proposal.Reason) : proposal.Reason)</dd></div>
+                    </dl>
+                    @if (proposal.Status == "Pending") { <p class="booking-muted">@T("Your original booking stays reserved until staff approves.")</p> }
                 </section>
             }
             @if (ReservationService.CanRequestScheduleChange(Model, now) && !await Reservations.IsJuniorProgramAsync(Model, Context.RequestAborted))

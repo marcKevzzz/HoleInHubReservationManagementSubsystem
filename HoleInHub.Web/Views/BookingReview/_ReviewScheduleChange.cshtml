@@ -18,7 +18,15 @@
                     @if (booking.ClassSessionId is not null) { <p>Review this request against the published lesson schedule.</p> }
                     <dl class="review-facts">
                         <dt>Current</dt><dd>@start.ToString("d MMM, h:mm tt")–@end.ToString("h:mm tt")<br />@StaffReviewQueue.Bays(booking)</dd>
-                        <dt>Proposed</dt><dd>@proposedStart.ToString("d MMM yyyy, h:mm tt")–@proposedEnd.ToString("h:mm tt")<small>Manila time</small></dd>
+                        <dt>Requested</dt><dd><strong>@proposedStart.ToString("d MMM yyyy, h:mm tt")–@proposedEnd.ToString("h:mm tt")</strong>
+                            @if (proposal.ResourceIds.Length > 0) { <br />@string.Join(", ", proposal.ResourceIds.Select(id => proposal.ResourceNames.GetValueOrDefault(id, id))) }
+                            <small>Manila time</small></dd>
+                        @if (BookingRules.IsCoaching(booking.Service))
+                        {
+                            <dt>Current coach</dt><dd>@(booking.CoachName ?? "Coach to be assigned")
+                                @if (booking.ClassSessionId is null) { <small>@(booking.CoachConfirmed ? "Confirmed" : "Awaiting confirmation")</small> }
+                            </dd>
+                        }
                         <dt>Reason</dt><dd>@proposal.Reason</dd>
                     </dl>
                     <form asp-action="DecideChange" asp-route-id="@booking.Id" asp-route-date="@date" asp-route-returnSchedule="@ViewData["ScheduleListUrl"]"
@@ -28,11 +36,15 @@
                         <input type="hidden" name="expectedRevision" value="@booking.Revision" />
                         @if (canApprove)
                         {
-                        <fieldset class="change-bays"><legend>Assign @booking.ResourceIds.Length @(booking.ResourceIds.Length == 1 ? "bay" : "bays")</legend>
-                            <div class="change-bay-grid">
+                        <fieldset><legend>Assign @booking.ResourceIds.Length @(booking.ResourceIds.Length == 1 ? "bay" : "bays")</legend>
+                            <div class="staff-create-bays">
                             @foreach (var bay in options)
                             {
-                                <label class="change-bay-option"><input type="checkbox" name="resources" value="@bay.Id" checked="@booking.ResourceIds.Contains(bay.Id)" />@bay.Name</label>
+                                <label>
+                                    <input class="sr-only" type="@(booking.ResourceIds.Length == 1 ? "radio" : "checkbox")" name="resources" value="@bay.Id"
+                                           checked="@proposal.ResourceIds.Contains(bay.Id)" />
+                                    @bay.Name
+                                </label>
                             }
                             </div>
                         </fieldset>
@@ -42,18 +54,20 @@
                             <label for="change-decision-reason">Decision notes (required to decline)</label>
                             <textarea id="change-decision-reason" name="reason" maxlength="500" rows="3"></textarea>
                         </div>
-                        @if (canApprove)
-                        {
-                            <details class="review-action"><summary class="button">Approve change</summary>
-                                <p>This replaces the original schedule. @(Model.Context.HasEmail ? "The customer will be notified by email." : "Contact the guest by phone.")</p>
-                                <button class="button" type="submit" name="decision" value="approve">Confirm schedule change</button>
-                            </details>
-                        }
-                        else
-                        {
-                            <p class="staff-error">The booking is no longer eligible for this move. Decline this request to close it.</p>
-                        }
-                        <button class="button review-danger" type="submit" name="decision" value="decline">Decline change</button>
+                        <div class="schedule-change-actions">
+                            @if (canApprove)
+                            {
+                                <details class="review-action"><summary class="button">Approve change</summary>
+                                    <p>This replaces the original schedule. @(Model.Context.HasEmail ? "The customer will be notified by email." : "Contact the guest by phone.")</p>
+                                    <button class="button" type="submit" name="decision" value="approve">Confirm schedule change</button>
+                                </details>
+                            }
+                            else
+                            {
+                                <p class="staff-error">The booking is no longer eligible for this move. Decline this request to close it.</p>
+                            }
+                            <button class="button review-danger" type="submit" name="decision" value="decline">Decline change</button>
+                        </div>
                     </form>
                 </section>
             }

@@ -8,6 +8,7 @@ public sealed record StaffScheduleEntry(DateTime Start, DateTime End, string Sta
     public bool HoldsCapacity => Status is "Pending" or "Confirmed" or "Checked-In" or "Blocked";
     public string[]? AllowedBayIds { get; init; }
     public string? ClassSessionId { get; init; }
+    public bool ScheduleChangePending { get; init; }
 }
 
 public sealed partial class ReservationService
@@ -77,6 +78,7 @@ public sealed partial class ReservationService
             CheckedOut: booking.CheckedOutUtc.HasValue ? Local(booking.CheckedOutUtc.Value) : null,
             Revision: booking.Revision, CanMove: restriction is null,
             Location: string.Join(", ", booking.ResourceIds.Select(id => booking.ResourceNames.GetValueOrDefault(id, id))),
-            BayCount: booking.ResourceIds.Length, MoveRestriction: restriction);
+            BayCount: booking.ResourceIds.Length, MoveRestriction: restriction)
+        { ScheduleChangePending = booking.ScheduleChange?.Status == "Pending" };
     }
 }
