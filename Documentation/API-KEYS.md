@@ -131,7 +131,10 @@ The response contains `accountId`, `firstName`, `lastName`, `email`, `phone`, `a
 | `403 Forbidden` | Check the route's permission. For shared profiles, this also occurs when the approval code is missing, expired, consumed, or paired with the wrong key. |
 | `404 Not Found` | Check the API version and path, then verify the service or reservation ID exists in that environment. |
 | `409 Conflict` | Re-read the service revision and inspect the response before submitting another edit. Some changes require staff review. |
+| `429 Too Many Requests` | The API key reached its minute quota. Wait at least the number of seconds in `Retry-After`. |
 | `5xx` | Capture the HTTP status, timestamp, route, and correlation ID. For a failed write with an uncertain outcome, follow the idempotency procedure above. For a shared-profile request with an uncertain outcome, obtain a new approval if redemption fails. |
+
+See [Handling busy responses](SUBSYSTEM-INTEGRATION.md#handling-busy-responses) for transient `503` and timeout retry guidance.
 
 Use the response's `X-Correlation-ID` to help the administrator find the request under **Administration → Request logs**. Share the key name, method, path, status, and approximate time. Keep API keys, approval codes, and personal data out of support messages. Error bodies vary by failure and can be empty, text, or validation problem details. Use HTTP status for control flow and reserve body text for diagnostics.
 

@@ -90,6 +90,12 @@ Use the public approval link from your subsystem’s private key export, or repl
 
 Within five minutes of approval, send the request with your subsystem key in `X-Api-Key` and the one-time code in `X-Customer-Approval`. The request has no JSON body. Ask for a fresh approval to retrieve updated details or replace an expired or used code. If Ordering uses sign-in, match the returned `accountId` to the signed-in `sub` before attaching profile details.
 
+## Handling busy responses
+
+- On `429`, wait at least the number of seconds in `Retry-After` before sending another request with that key.
+- On a capacity `503`, honor `Retry-After`. For a transient `503` without that header or a network timeout, use a growing delay with a small random offset and cap the retry attempts. A persistent `503` can require a service or database configuration fix.
+- For supported idempotent writes with an uncertain outcome, retry with the same API key, route, operation identifier, and payload. Keep the same `Idempotency-Key` for customer and service writes or the same `eventId` for POS evidence. For a shared-profile request that may have redeemed its one-time code, get a new approval if redemption fails.
+
 ## Troubleshooting
 
 - `400` · Check body fields, formats, or the required idempotency header.
@@ -97,6 +103,7 @@ Within five minutes of approval, send the request with your subsystem key in `X-
 - `403` · Check the endpoint’s permission and, where required, the customer approval code.
 - `404` · Check the public reservation ID and route.
 - `409` · Compare the payment evidence with the saved booking or prior event before retrying.
-- `503` · Ask the Hole In Hub administrator to check the relevant feature or database migration.
+- `429` · The API key reached its minute quota. Wait for `Retry-After`.
+- `503` · The API may be busy or a dependency or feature may be unavailable. Follow the retry guidance above and share the correlation ID if the issue persists.
 
 When asking for help, share the route, HTTP status, and `X-Correlation-ID` response header. Keep keys, approval codes, and customer data out of chat and logs.

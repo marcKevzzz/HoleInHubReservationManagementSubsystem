@@ -1,15 +1,19 @@
 using System.ComponentModel.DataAnnotations;
 using System.Diagnostics;
+using System.Globalization;
 using System.Security.Claims;
+using System.Threading.RateLimiting;
 using HoleInHub.Business.Accounts;
 using HoleInHub.Business.Customers;
 using HoleInHub.Business.Reservations;
 using HoleInHub.Business.Services;
 using HoleInHub.Web.Accounts;
+using HoleInHub.Web.Integrations;
 using HoleInHub.Web.ViewModels;
 using HoleInHubReservationManagementSubsystem.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Caching.Memory;
 
 namespace HoleInHubReservationManagementSubsystem.Controllers;
@@ -72,7 +76,8 @@ public sealed class ApiAccessController(IntegrationAccess access, StaffPinAccess
 }
 
 [ApiController, ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed class IntegrationRatesController(IntegrationAccess access, IServiceCatalog catalog) : ControllerBase
+[EnableRateLimiting(IntegrationConcurrencyPolicy.Name)]
+public sealed class IntegrationRatesController(IntegrationAccess access, IServiceCatalog catalog, IntegrationKeyRateLimiter rateLimiter) : ControllerBase
 {
     [HttpGet("/api/v1/service-rates")]
     public Task<IActionResult> Rates(CancellationToken ct) => ReadAsync(IntegrationAccess.ReadRates, "GET /api/v1/service-rates", ct);
@@ -343,6 +348,17 @@ public sealed class IntegrationRatesController(IntegrationAccess access, IServic
     {
         var start = Stopwatch.GetTimestamp();
         var (status, caller) = await access.CheckAsync(Request.Headers["X-Api-Key"].ToString(), permission, ct);
+        if (status == StatusCodes.Status200OK)
+        {
+            using var lease = rateLimiter.AttemptAcquire(caller!);
+            if (!lease.IsAcquired)
+            {
+                Response.Headers.RetryAfter = lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter)
+                    ? Math.Max(1, Math.Ceiling(retryAfter.TotalSeconds)).ToString(CultureInfo.InvariantCulture)
+                    : "60";
+                return StatusCode(StatusCodes.Status429TooManyRequests, new { message = "This API key reached its request limit. Try again shortly." });
+            }
+        }
         try
         {
             if (status != 200) { return StatusCode(status); }
