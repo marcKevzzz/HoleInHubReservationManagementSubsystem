@@ -30,7 +30,7 @@ const ReservationCalendar = {
   },
   errorStep(keys) {
     if (!keys.length) return 0;
-    const steps = { Service: 0, Date: 1, StartTime: 1, DurationMinutes: 1, ResourceIds: 2, Participants: 2, FirstName: 3, ContactBirthdate: 3, LastName: 3, Phone: 3, Email: 3, Attendees: 3, Notes: 3, PrivacyAccepted: 3 };
+    const steps = { Service: 0, Date: 1, StartTime: 1, DurationMinutes: 1, ResourceIds: 2, Participants: 2, FirstName: 3, ContactBirthdate: 3, LastName: 3, Phone: 3, Email: 3, Attendees: 3, Notes: 3, Reason: 3, PrivacyAccepted: 3 };
     const targets = keys.map(key => steps[key.split(/[.\[]/)[0]] ?? 4);
     return targets.includes(4) ? 4 : Math.min(...targets);
   },
@@ -47,296 +47,12 @@ if (typeof module !== 'undefined') module.exports = ReservationCalendar;
 if (typeof document !== 'undefined') (() => {
   const t = window.HoleInHubText?.t ?? (text => text), locale = window.HoleInHubText?.locale ?? 'en-PH';
   const f = window.HoleInHubText?.f ?? ((text, ...args) => text.replace(/\{(\d+)\}/g, (_, index) => String(args[index])));
-  const change = document.querySelector('[data-change-schedule]');
-  if (change) {
-    const calendar = document.querySelector('#booking-calendar');
-    const { Date: date, StartTime: time, DurationMinutes: duration } = change.elements;
-    const enhanced = change.querySelector('#enhanced-time');
-    const range = enhanced.querySelector('#selected-time-range');
-    const tabs = enhanced.querySelector('#time-period-tabs');
-    const slots = enhanced.querySelector('#time-slots');
-    const error = change.querySelector('[data-change-error]');
-    const steps = [...change.querySelectorAll('[data-change-step]')];
-    const nav = change.querySelector('[data-change-tabs]');
-    const stepTabs = [...nav.querySelectorAll('button')];
-    const back = change.querySelector('[data-change-back]');
-    const nextStep = change.querySelector('[data-change-next]');
-    const submit = change.querySelector('[data-change-submit]');
-    const bayInputs = [...change.querySelectorAll('[name=ResourceIds]')];
-    const bayStatus = change.querySelector('[data-change-bay-status]');
-    const availabilityUrl = change.dataset.changeAvailability;
-    const originalBays = JSON.parse(change.dataset.originalBays);
-    const selected = () => bayInputs.filter(input => input.checked);
-    const minuteValue = value => value ? Number(value.slice(0, 2)) * 60 + Number(value.slice(3, 5)) : NaN;
-    const timeValue = minute => String(Math.floor(minute / 60)).padStart(2, '0') + ':' + String(minute % 60).padStart(2, '0');
-    const clockLabel = new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' });
-    const timeLabel = minute => clockLabel.format(new Date(minute * 60000));
-    let period = ReservationCalendar.period(minuteValue(time.value) || 600);
-    let anchor = null, dragged = false;
-    let active = 0, completed = 0, available = null, checkedSchedule = '', request;
-    const opensAt = () => new Date(date.value + 'T00:00:00Z').getUTCDay() === 1 ? 660 : 600;
-    const fits = (start, length) => Number.isFinite(start) && date.value >= today
-      && start >= opensAt() && length >= 30 && length <= 840 && start + length <= 1440;
-    function invalidateSchedule() {
-      request?.abort();
-      request = null;
-      available = null;
-      checkedSchedule = '';
-      completed = 0;
-      stepTabs.forEach((tab, index) => { tab.disabled = index > completed; });
-      error.hidden = true;
-    }
-    function select(start, length, focus = start) {
-      if (!fits(start, length)) return;
-      time.value = timeValue(start);
-      duration.value = length;
-      invalidateSchedule();
-      renderTimes(focus);
-    }
-    function renderTimes(focus) {
-      const start = minuteValue(time.value), length = Number(duration.value);
-      const label = document.createElement('strong');
-      label.textContent = length >= 60 ? length / 60 + ' ' + t(length === 60 ? 'hour' : 'hours') : length + ' ' + t('minutes');
-      range.replaceChildren(...(Number.isFinite(start) ? [label, timeLabel(start) + '–' + timeLabel(start + length)] : [t('Choose your start time')]));
-      tabs.replaceChildren();
-      slots.replaceChildren();
-      ['Morning', 'Afternoon', 'Evening'].forEach((name, index) => {
-        const tab = document.createElement('button');
-        tab.type = 'button';
-        tab.id = 'change-time-tab-' + index;
-        tab.textContent = t(name);
-        tab.setAttribute('role', 'tab');
-        tab.setAttribute('aria-controls', slots.id);
-        tab.setAttribute('aria-selected', String(index === period));
-        tab.tabIndex = index === period ? 0 : -1;
-        const activate = next => { period = next; renderTimes(); tabs.children[next].focus(); };
-        tab.onclick = () => activate(index);
-        tab.onkeydown = event => {
-          const next = { ArrowLeft: (index + 2) % 3, ArrowRight: (index + 1) % 3, Home: 0, End: 2 }[event.key];
-          if (next !== undefined) { event.preventDefault(); activate(next); }
-        };
-        tabs.append(tab);
-      });
-      slots.setAttribute('aria-labelledby', 'change-time-tab-' + period);
-      const opens = opensAt();
-      const options = Array.from({ length: (1440 - opens) / 30 }, (_, index) => ({ start: opens + index * 30, duration: 30 }));
-      for (const option of options) {
-        const minute = option.start;
-        if (ReservationCalendar.period(minute) !== period || !fits(minute, option.duration)) continue;
-        const slot = document.createElement('button');
-        const selected = minute >= start && minute < start + length;
-        slot.type = 'button';
-        slot.className = 'time-slot' + (selected ? ' selected' : '');
-        slot.textContent = option.label ? t(option.label) : timeLabel(minute);
-        slot.dataset.minute = minute;
-        slot.setAttribute('aria-pressed', String(selected));
-        slot.onclick = event => {
-          if (dragged && event.detail) { dragged = false; return; }
-          const next = ReservationCalendar.extend(start, Number.isFinite(start) ? length : 0, minute);
-          if (next.duration) select(next.start, fits(next.start, next.duration) ? next.duration : 30, minute);
-          else { time.value = ''; invalidateSchedule(); renderTimes(minute); }
-        };
-        slot.onpointerdown = event => { if (event.button === 0 && event.pointerType === 'mouse') { anchor = minute; dragged = false; } };
-        slot.onpointerenter = event => {
-          if (anchor === null || !(event.buttons & 1) || minute === anchor) return;
-          dragged = true;
-          const next = ReservationCalendar.sessionRange(anchor, minute);
-          select(next.start, next.duration, null);
-        };
-        slot.onkeydown = event => {
-          const offset = { ArrowLeft: -30, ArrowRight: 30, ArrowUp: -90, ArrowDown: 90 }[event.key];
-          if (!event.shiftKey || offset === undefined || !Number.isFinite(start)) return;
-          event.preventDefault();
-          const edge = start + length - 30 + offset;
-          if (edge < opens) return;
-          const next = ReservationCalendar.sessionRange(start, edge);
-          select(next.start, next.duration, edge);
-        };
-        slots.append(slot);
-      }
-      if (!slots.children.length) slots.textContent = t('No times in this period. Choose another date or time of day.');
-      if (focus != null) slots.querySelector('[data-minute="' + focus + '"]')?.focus();
-    }
-    window.addEventListener('pointerup', () => { anchor = null; });
-    window.addEventListener('pointercancel', () => { anchor = null; dragged = false; });
-    const today = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
-    const title = calendar.querySelector('#calendar-month');
-    const days = calendar.querySelector('#calendar-days');
-    const previous = calendar.querySelector('#previous-month');
-    const next = calendar.querySelector('#next-month');
-    let month = (date.value || today).slice(0, 7);
-    function render() {
-      title.textContent = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' })
-        .format(new Date(month + '-01T00:00:00Z'));
-      days.replaceChildren();
-      for (const weekday of ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']) {
-        const label = document.createElement('span');
-        label.className = 'weekday';
-        label.textContent = t(weekday);
-        days.append(label);
-      }
-      for (const day of ReservationCalendar.monthDays(month)) {
-        const cell = document.createElement(day ? 'button' : 'span');
-        if (day) {
-          cell.type = 'button';
-          cell.textContent = Number(day.slice(-2));
-          cell.disabled = day < today;
-          cell.classList.toggle('selected', date.value === day);
-          cell.setAttribute('aria-pressed', String(date.value === day));
-          cell.setAttribute('aria-label', new Intl.DateTimeFormat(locale, { dateStyle: 'full', timeZone: 'UTC' })
-            .format(new Date(day + 'T00:00:00Z')));
-          cell.addEventListener('click', () => {
-            if (date.value !== day) {
-              date.value = day;
-              time.value = '';
-              invalidateSchedule();
-            }
-            render();
-            renderTimes();
-            days.querySelector('.selected')?.focus();
-          });
-        }
-        days.append(cell);
-      }
-      previous.disabled = month <= today.slice(0, 7);
-    }
-    previous.addEventListener('click', () => { month = ReservationCalendar.shiftMonth(month, -1); render(); });
-    next.addEventListener('click', () => { month = ReservationCalendar.shiftMonth(month, 1); render(); });
-    date.min = today;
-    function applyAvailability() {
-      for (const input of bayInputs) {
-        const unavailable = available !== null && !available.has(input.value);
-        input.disabled = unavailable && !input.checked;
-        input.closest('label').querySelector('[data-bay-unavailable]').hidden = !unavailable;
-      }
-    }
-    async function loadBays() {
-      const key = [date.value, time.value, duration.value].join('/');
-      if (checkedSchedule === key && (available !== null || request)) return;
-      request?.abort();
-      const controller = request = new AbortController();
-      const url = new URL(availabilityUrl, location.href);
-      url.searchParams.set('date', date.value);
-      url.searchParams.set('startTime', time.value);
-      url.searchParams.set('durationMinutes', duration.value);
-      checkedSchedule = key;
-      available = null;
-      applyAvailability();
-      bayStatus.textContent = t('Checking bay availability…');
-      try {
-        const response = await fetch(url, { signal: controller.signal, cache: 'no-store' });
-        if (!response.ok) {
-          const failure = await response.json().catch(() => null);
-          throw new Error(failure?.message || t('Availability could not be loaded. Try again.'));
-        }
-        const bays = await response.json();
-        if (controller.signal.aborted) return;
-        available = new Set(bays.filter(bay => bay.available).map(bay => bay.resource.id));
-        applyAvailability();
-        bayStatus.textContent = available.size < originalBays.length
-          ? t('There are too few available bays. Choose a different date or time.') : '';
-      } catch (failure) {
-        if (controller.signal.aborted) return;
-        bayStatus.textContent = failure instanceof TypeError ? t('Availability could not be loaded. Try again.') : failure.message;
-        const retry = document.createElement('button');
-        retry.type = 'button';
-        retry.className = 'account-text-link';
-        retry.textContent = t('Retry availability');
-        retry.addEventListener('click', loadBays);
-        bayStatus.append(' ', retry);
-      } finally {
-        if (request === controller) request = null;
-      }
-    }
-    function showStep(index, focus = true) {
-      active = index;
-      completed = Math.max(completed, index);
-      error.hidden = true;
-      const kind = steps[index].dataset.changeStep;
-      steps.forEach((step, i) => { step.hidden = i !== index; });
-      stepTabs.forEach((tab, i) => {
-        tab.disabled = i > completed;
-        tab.classList.toggle('current', i === index);
-        tab.classList.toggle('complete', i < index);
-        if (i === index) tab.setAttribute('aria-current', 'step');
-        else tab.removeAttribute('aria-current');
-      });
-      back.hidden = index === 0;
-      nextStep.hidden = kind === 'review';
-      submit.hidden = kind !== 'review';
-      if (kind === 'bays' && fits(minuteValue(time.value), Number(duration.value))) void loadBays();
-      if (kind === 'review' && fits(minuteValue(time.value), Number(duration.value))) {
-        const day = new Intl.DateTimeFormat(locale, { dateStyle: 'full', timeZone: 'UTC' }).format(new Date(date.value + 'T00:00:00Z'));
-        const start = minuteValue(time.value);
-        change.querySelector('[data-change-review-time]').textContent = day + ' · ' + timeLabel(start) + '–' + timeLabel(start + Number(duration.value));
-        change.querySelector('[data-change-review-bays]').textContent = selected().map(input => input.closest('label').querySelector('[data-bay-name]').textContent).join(', ');
-        change.querySelector('[data-change-proposal]').hidden = false;
-      }
-      if (focus) {
-        const heading = steps[index].querySelector('legend');
-        heading.tabIndex = -1;
-        heading.focus();
-      }
-    }
-    function validateStep(index) {
-      const kind = steps[index].dataset.changeStep;
-      if (kind === 'schedule' && !fits(minuteValue(time.value), Number(duration.value))) return t('Choose a date and time.');
-      if (kind === 'bays') {
-        if (available === null) return t('Check bay availability before continuing.');
-        const selectedBays = selected();
-        if (selectedBays.length !== originalBays.length) return originalBays.length === 1
-          ? t('Choose one bay for this booking.') : f('Choose {0} bays for this booking.', originalBays.length);
-        if (selectedBays.some(input => !available.has(input.value))) return t('Choose available bays for this time.');
-      }
-      return '';
-    }
-    function showError(message) {
-      error.textContent = message;
-      error.hidden = false;
-      error.focus();
-    }
-    function advance(index) {
-      for (let step = active; step < index; step++) {
-        const message = validateStep(step);
-        if (message) { showStep(step, false); showError(message); return; }
-      }
-      showStep(index);
-    }
-    back.addEventListener('click', () => showStep(active - 1));
-    nextStep.addEventListener('click', () => advance(active + 1));
-    stepTabs.forEach((tab, index) => tab.addEventListener('click', () => advance(index)));
-    bayInputs.forEach(input => input.addEventListener('change', () => { applyAvailability(); error.hidden = true; }));
-    change.addEventListener('submit', event => {
-      if (active !== steps.length - 1) { event.preventDefault(); return; }
-      for (let step = 0; step < active; step++) {
-        const message = validateStep(step);
-        if (message) { event.preventDefault(); showStep(step, false); showError(message); return; }
-      }
-      const { originalDate, originalTime, originalDuration } = change.dataset;
-      if (date.value === originalDate && time.value.slice(0, 5) === originalTime && duration.value === originalDuration &&
-          (!availabilityUrl || selected().every(input => originalBays.includes(input.value)))) {
-        event.preventDefault();
-        showError(t(availabilityUrl ? 'Choose a different time, duration or bay.' : 'Choose a different date, time or duration.'));
-        return;
-      }
-      submit.disabled = true;
-      submit.setAttribute('aria-busy', 'true');
-    });
-    change.noValidate = true;
-    change.querySelector('[data-change-native]').hidden = true;
-    render();
-    renderTimes();
-    calendar.hidden = false;
-    enhanced.hidden = false;
-    nav.hidden = false;
-    const errors = JSON.parse(change.dataset.changeErrors);
-    const errorStep = errors.some(key => ['Date', 'StartTime', 'DurationMinutes'].includes(key)) ? 'schedule'
-      : errors.some(key => key.startsWith('ResourceIds')) ? 'bays' : errors.includes('Reason') ? 'contact' : errors.length ? 'review' : 'schedule';
-    showStep(Math.max(0, steps.findIndex(step => step.dataset.changeStep === errorStep)), false);
-    return;
-  }
   const form = document.querySelector('#reservation-form'); if (!form) return;
   const steps = [...form.querySelectorAll('.booking-step')], tabs = [...form.querySelectorAll('.step-tab')], error = document.querySelector('#booking-error'), status = document.querySelector('#availability-status'), inputs = [...form.querySelectorAll('[name=ResourceIds]')], field = name => form.elements[name], today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const rescheduling = form.dataset.reschedule === 'true';
+  const changeAvailability = form.dataset.changeAvailability;
+  const requiredBays = JSON.parse(form.dataset.originalBays || '[]').length;
+  const firstStep = rescheduling ? 1 : 0;
   const experience = () => form.querySelector('[name=Service]:checked');
   const bookingType = () => experience()?.dataset.bookingType ?? experience()?.value.split(':')[0];
   const program = () => experience()?.dataset.program ? experience().dataset : null;
@@ -399,8 +115,8 @@ if (typeof document !== 'undefined') (() => {
       row.querySelector('[name$=".Relationship"]').required = minor && own;
     }
   }
-  const skipBays = () => autoBay() || bookingType() === 'WholeShop';
-  const autoBay = () => experience()?.dataset.autoBay === 'true';
+  const skipBays = () => rescheduling ? !changeAvailability : autoBay() || bookingType() === 'WholeShop';
+  const autoBay = () => !rescheduling && experience()?.dataset.autoBay === 'true';
   const venueOpening = date => new Date(date + 'T00:00:00Z').getUTCDay() === 1 ? 660 : 600;
   function serviceWindows(date) {
     const raw = experience()?.dataset.availability;
@@ -412,12 +128,14 @@ if (typeof document !== 'undefined') (() => {
     return matching.filter(rule => !rule.closed && rule.endMinute > venueOpening(date));
   }
   function allowsInterval(date, start, duration) {
+    if (rescheduling && skipBays()) return true;
     const windows = serviceWindows(date);
     return windows === null || windows.some(rule => rule.fixedSession
       ? rule.startMinute === start && rule.endMinute === start + duration
       : rule.startMinute <= start && rule.endMinute >= start + duration);
   }
   function fixedSessions(type, date) {
+    if (rescheduling && skipBays()) return [];
     const windows = serviceWindows(date);
     if (type === 'WholeShop') return (wholeShopDay(date)?.sessions || []).filter(slot => slot.available).map(slot => ({start: slot.startMinute, duration: slot.duration, label: timeLabel(slot.startMinute) + '–' + timeLabel(slot.startMinute + slot.duration)}));
     if (!experience()?.dataset.availability) return ReservationCalendar.fixedSessions(type, date);
@@ -425,6 +143,7 @@ if (typeof document !== 'undefined') (() => {
       .map(rule => ({ start: rule.startMinute, duration: rule.endMinute - rule.startMinute, label: `${timeLabel(rule.startMinute)}–${timeLabel(rule.endMinute)}` }));
   }
   function serviceDayAllowed(type, date) {
+    if (rescheduling && skipBays()) return true;
     if (!experience()?.dataset.availability) return ReservationCalendar.serviceDayAllowed(type, date);
     if (type === 'WholeShop') return fixedSessions(type, date).length > 0;
     const windows = serviceWindows(date);
@@ -432,13 +151,14 @@ if (typeof document !== 'undefined') (() => {
   }
   let reviewWindows = JSON.parse(form.dataset.reviewWindows || '{}');
   const canStart = (date, minute) => {
+    if (rescheduling) return Number.isFinite(minute) && date >= today;
     const service = bookingType();
     const earliest = service === 'Regular' ? reviewWindows.regular
       : service === 'WholeShop' ? reviewWindows.wholeShop : reviewWindows.vipAndCoaching;
     return ReservationCalendar.meetsReviewWindow(date, minute, Date.parse(earliest));
   };
   const startFits = (date, minute, duration) => duration >= 30 && minute + duration <= 1440 && canStart(date, minute);
-  let index = 0, completed = 0, month = field('Date').value.slice(0, 7), pending, sequence = 0, availabilityReady = false, quote = null, quoteSequence = 0, quotePending = false, timePeriod = null, timeDrag = null, suppressTimeClick = false;
+  let index = firstStep, completed = firstStep, month = (field('Date').value || today).slice(0, 7), pending, sequence = 0, availabilityReady = false, quote = null, quoteSequence = 0, quotePending = false, timePeriod = null, timeDrag = null, suppressTimeClick = false;
   let sessionProblem = '', availableCapacity = 0, autoBays = [], quoteError = '';
   const sessionStatus = document.querySelector('#session-availability');
   let lostSessionKey;
@@ -525,29 +245,32 @@ if (typeof document !== 'undefined') (() => {
   const contactFields = [...form.querySelectorAll('.booking-contact input:not([type=hidden]),.booking-contact textarea,#program-learners select')];
   const phone = field('Phone');
   const country = form.querySelector('#PhoneCountry');
-  const phonePattern = new RegExp('^(?:' + phone.dataset.phonePattern + ')$');
-  const savedPhone = ProfilePhone.saved(phone.value);
-  country.value = savedPhone.country;
-  phone.value = savedPhone.national;
-  country.disabled = false;
-  country.hidden = false;
-  country.dispatchEvent(new Event('change', { bubbles: true }));
-  country.addEventListener('change', () => { if (phone.value) contactFeedback(phone); });
-  function blockInvalidPhoneText(event, text) {
-    if (text && /[^0-9+ ()-]/.test(text)) event.preventDefault();
+  const phonePattern = phone && new RegExp('^(?:' + phone.dataset.phonePattern + ')$');
+  if (phone) {
+    const savedPhone = ProfilePhone.saved(phone.value);
+    country.value = savedPhone.country;
+    phone.value = savedPhone.national;
+    country.disabled = false;
+    country.hidden = false;
+    country.dispatchEvent(new Event('change', { bubbles: true }));
+    country.addEventListener('change', () => { if (phone.value) contactFeedback(phone); });
+    function blockInvalidPhoneText(event, text) {
+      if (text && /[^0-9+ ()-]/.test(text)) event.preventDefault();
+    }
+    phone.addEventListener('beforeinput', event => {
+      if (!event.isComposing) blockInvalidPhoneText(event, event.data);
+    });
+    phone.addEventListener('paste', event => blockInvalidPhoneText(event, event.clipboardData?.getData('text')));
+    function cleanPhoneInput(event) {
+      if (!event.isComposing) phone.value = phone.value.replace(/[^0-9+ ()-]/g, '');
+    }
+    phone.addEventListener('input', cleanPhoneInput);
+    phone.addEventListener('compositionend', cleanPhoneInput);
+    form.addEventListener('formdata', event => {
+      event.formData.set('Phone', ProfilePhone.full(country.value, phone.value));
+    });
+
   }
-  phone.addEventListener('beforeinput', event => {
-    if (!event.isComposing) blockInvalidPhoneText(event, event.data);
-  });
-  phone.addEventListener('paste', event => blockInvalidPhoneText(event, event.clipboardData?.getData('text')));
-  function cleanPhoneInput(event) {
-    if (!event.isComposing) phone.value = phone.value.replace(/[^0-9+ ()-]/g, '');
-  }
-  phone.addEventListener('input', cleanPhoneInput);
-  phone.addEventListener('compositionend', cleanPhoneInput);
-  form.addEventListener('formdata', event => {
-    event.formData.set('Phone', ProfilePhone.full(country.value, phone.value));
-  });
 
   const reviewCard = form.querySelector('.review-card');
   new ResizeObserver(() => {
@@ -634,20 +357,22 @@ if (typeof document !== 'undefined') (() => {
   const selected = () => inputs.filter(x => x.checked && !x.disabled);
   const durationLabel = minutes => { const m = Number(minutes) || 0; if (m < 60) return `${m} ${t('minutes')}`; const h = m / 60; return `${h} ${h === 1 ? t('hour') : t('hours')}`; };
   function summary() {
-    syncLearners();
-    const bayCapacity = autoBay() ? availableCapacity : selected().reduce((sum, input) => sum + Number(input.dataset.maxGuests), 0);
-    const visitors = field('NonPlayerGuests');
-    const autoSelected = autoBays.find(b => b.maxTotalGuests >= Number(field('Attendees').value));
-    const playerLimit = autoBay() ? Number(autoSelected?.maxPlayers || 0) : selected().reduce((sum, input) => sum + Number(input.dataset.maxPlayers), 0);
-    const minimum = Number(field('Attendees').value) - playerLimit;
-    const needsSplit = !program() && (autoBay() ? Boolean(autoSelected) : selected().length > 0) && minimum > 0;
-    visitors.closest('.field').hidden = visitors.disabled = !needsSplit;
-    visitors.required = needsSplit;
-    visitors.min = String(Math.max(0, minimum));
-    visitors.max = field('Attendees').value;
-    const serviceCap = Number(experience()?.dataset.maxPax) || (bookingType() === 'KpgaGroup' ? 8 : Infinity);
-    field('Attendees').max = String(program() ? Number(program().seats) : Math.min(bayCapacity || Number.MAX_SAFE_INTEGER, serviceCap, 640));
-    const choice = form.querySelector('[name=Service]:checked'), card = choice.closest('label'), service = card.querySelector('strong').textContent, imageSrc = card.querySelector('img').getAttribute('src');
+    if (!rescheduling) {
+      syncLearners();
+      const bayCapacity = autoBay() ? availableCapacity : selected().reduce((sum, input) => sum + Number(input.dataset.maxGuests), 0);
+      const visitors = field('NonPlayerGuests');
+      const autoSelected = autoBays.find(b => b.maxTotalGuests >= Number(field('Attendees').value));
+      const playerLimit = autoBay() ? Number(autoSelected?.maxPlayers || 0) : selected().reduce((sum, input) => sum + Number(input.dataset.maxPlayers), 0);
+      const minimum = Number(field('Attendees').value) - playerLimit;
+      const needsSplit = !program() && (autoBay() ? Boolean(autoSelected) : selected().length > 0) && minimum > 0;
+      visitors.closest('.field').hidden = visitors.disabled = !needsSplit;
+      visitors.required = needsSplit;
+      visitors.min = String(Math.max(0, minimum));
+      visitors.max = field('Attendees').value;
+      const serviceCap = Number(experience()?.dataset.maxPax) || (bookingType() === 'KpgaGroup' ? 8 : Infinity);
+      field('Attendees').max = String(program() ? Number(program().seats) : Math.min(bayCapacity || Number.MAX_SAFE_INTEGER, serviceCap, 640));
+    }
+    const choice = experience(), card = choice.closest('label'), service = card.querySelector('strong').textContent, imageSrc = card.querySelector('img').getAttribute('src');
     document.querySelector('#selection-service').textContent = service;
     document.querySelector('#selection-rate').textContent = card.querySelector('.service-rate').textContent;
     document.querySelector('#selection-description').textContent = card.querySelector('.service-description > span:not(.service-rate)')?.textContent || '';
@@ -660,7 +385,8 @@ if (typeof document !== 'undefined') (() => {
     const dateText = field('Date').value ? new Intl.DateTimeFormat(locale, { weekday: 'short', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'Asia/Manila' }).format(new Date(field('Date').value + 'T12:00:00+08:00')) : t('Choose a date');
     const timeText = startValue ? `${timeLabel(minuteValue(startValue))}–${timeLabel(minuteValue(startValue) + duration)}` : t('Choose your hours');
     const baysText = autoBay() ? t('Assigned automatically') : selected().map(x => x.closest('label').querySelector('strong').textContent).join(', ') || t('Choose your bays');
-    const guests = field('Attendees').value, name = `${field('FirstName').value} ${field('LastName').value}`.trim();
+    const guests = rescheduling ? form.querySelector('[data-reschedule-guests]').textContent : field('Attendees').value;
+    const name = rescheduling ? form.querySelector('[data-reschedule-contact]').textContent.trim() : `${field('FirstName').value} ${field('LastName').value}`.trim();
     const money = quote ? new Intl.NumberFormat(locale, { style: 'currency', currency: 'PHP' }) : null;
     const total = program() ? new Intl.NumberFormat(locale,{style:'currency',currency:'PHP'}).format(Number(program().price) * Number(guests || 0)) : quote ? money.format(quote.rentalTotal) : card.querySelector('.service-rate').dataset.rate;
     const rows = [
@@ -672,6 +398,12 @@ if (typeof document !== 'undefined') (() => {
       ['Name', t('Name'), name || '—'],
       ['Total', quote ? t('Booking total') : t('Indicative rate'), total || '—']
     ];
+    if (rescheduling) {
+      rows.pop();
+      const reason = field('Reason').value.trim();
+      if (reason) rows.push(['Reason', t('Reason for rescheduling (optional)'), reason]);
+      if (skipBays()) rows.splice(rows.findIndex(row => row[0] === 'Bays'), 1);
+    }
     if (program()) {
       rows.splice(rows.findIndex(row => row[0] === 'Bays'), 1);
       const names = [...roster.querySelectorAll('[data-family-learner]:not([hidden])')].map(row => row.querySelector('[data-participating]').checked ? name : [...row.querySelectorAll('[data-learner-name] input')].map(input => input.value.trim()).join(' ')).filter(Boolean);
@@ -703,7 +435,7 @@ if (typeof document !== 'undefined') (() => {
         if (experience().dataset.inclusions) compact.push(['Inclusions',t('Included'),experience().dataset.inclusions]);
         rows.splice(0, rows.length, ...compact);
       }
-      render(review, ['Date', 'Time', 'Lessons', 'Bays', 'Guests', 'Name', 'Inclusions', 'Total', 'Deposit', 'Balance'], bookingType() !== 'WholeShop');
+      render(review, ['Date', 'Time', 'Lessons', 'Bays', 'Guests', 'Name', 'Inclusions', 'Total', 'Deposit', 'Balance', 'Reason'], bookingType() !== 'WholeShop');
     }
     submitState();
   }
@@ -741,7 +473,7 @@ if (typeof document !== 'undefined') (() => {
     return candidates(date).every(x => checks.slots.get(x.start)?.length === 0);
   }
   async function loadDay(date) {
-    if (!date || program() || bookingType() === 'WholeShop') return;
+    if (!date || rescheduling || program() || bookingType() === 'WholeShop') return;
     const key = dayKey(date), service = experience().value;
     const prior = dayChecks.get(key);
     if (prior && Date.now() - prior.started < 60000) return;
@@ -796,7 +528,7 @@ if (typeof document !== 'undefined') (() => {
     }
     return !common || common.length > 0;
   }
-  function calendar() { checkCalendar(); const title = document.querySelector('#calendar-month'), days = document.querySelector('#calendar-days'); title.textContent = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(month + '-01T00:00:00Z')); days.replaceChildren(); for (const name of [t('Sun'), t('Mon'), t('Tue'), t('Wed'), t('Thu'), t('Fri'), t('Sat')]) { const el = document.createElement('span'); el.className = 'weekday'; el.textContent = name; days.append(el); } for (const date of ReservationCalendar.monthDays(month)) { if (!date) { days.append(document.createElement('span')); continue; } const b = document.createElement('button'); b.type = 'button'; b.textContent = Number(date.slice(-2)); b.disabled = program() ? !dates().some(value => value.startsWith(date)) : date < today || noStarts(date) || !serviceDayAllowed(bookingType(), date) || (bookingType() === 'WholeShop' && !ReservationCalendar.wholeShopDayAvailable(wholeShopDay(date))); b.classList.toggle('program-date', Boolean(program()) && !b.disabled); b.classList.toggle('selected', !b.disabled && date === field('Date').value); b.setAttribute('aria-pressed', String(!b.disabled && date === field('Date').value)); b.setAttribute('aria-label', new Intl.DateTimeFormat(locale, { dateStyle: 'full', timeZone: 'UTC' }).format(new Date(date + 'T12:00:00Z'))); if (date === today) b.setAttribute('aria-current', 'date'); b.onclick = () => { if (program()) { document.querySelectorAll('#time-slots span')[dates().findIndex(value => value.startsWith(date))]?.focus(); return; } field('Date').value = date; timePeriod = null; const fixed = fixedSessions(bookingType(), date); if (fixed.length) { const choice = fixed.find(x => canStart(date, x.start)); field('StartTime').value = choice ? timeValue(choice.start) : ''; field('DurationMinutes').value = (choice || fixed[0]).duration; } inputs.forEach(x => x.checked = false); calendar(); slots(); summary(); refresh(); }; days.append(b); } document.querySelector('#previous-month').disabled = month <= today.slice(0, 7); }
+  function calendar() { checkCalendar(); const title = document.querySelector('#calendar-month'), days = document.querySelector('#calendar-days'); title.textContent = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(month + '-01T00:00:00Z')); days.replaceChildren(); for (const name of [t('Sun'), t('Mon'), t('Tue'), t('Wed'), t('Thu'), t('Fri'), t('Sat')]) { const el = document.createElement('span'); el.className = 'weekday'; el.textContent = name; days.append(el); } for (const date of ReservationCalendar.monthDays(month)) { if (!date) { days.append(document.createElement('span')); continue; } const b = document.createElement('button'); b.type = 'button'; b.textContent = Number(date.slice(-2)); b.disabled = program() ? !dates().some(value => value.startsWith(date)) : date < today || noStarts(date) || !serviceDayAllowed(bookingType(), date) || (bookingType() === 'WholeShop' && !ReservationCalendar.wholeShopDayAvailable(wholeShopDay(date))); b.classList.toggle('program-date', Boolean(program()) && !b.disabled); b.classList.toggle('selected', !b.disabled && date === field('Date').value); b.setAttribute('aria-pressed', String(!b.disabled && date === field('Date').value)); b.setAttribute('aria-label', new Intl.DateTimeFormat(locale, { dateStyle: 'full', timeZone: 'UTC' }).format(new Date(date + 'T12:00:00Z'))); if (date === today) b.setAttribute('aria-current', 'date'); b.onclick = () => { if (program()) { document.querySelectorAll('#time-slots span')[dates().findIndex(value => value.startsWith(date))]?.focus(); return; } field('Date').value = date; timePeriod = null; const fixed = fixedSessions(bookingType(), date); if (fixed.length) { const choice = fixed.find(x => canStart(date, x.start)); field('StartTime').value = choice ? timeValue(choice.start) : ''; field('DurationMinutes').value = (choice || fixed[0]).duration; } if (!rescheduling) inputs.forEach(x => x.checked = false); calendar(); slots(); summary(); refresh(); }; days.append(b); } document.querySelector('#previous-month').disabled = month <= today.slice(0, 7); }
   function slots() {
     if (program()) {
       document.querySelector('.time-selection-heading h3').textContent = t('Included lessons');
@@ -835,7 +567,7 @@ if (typeof document !== 'undefined') (() => {
       const currentStart = minuteValue(field('StartTime').value), active = fixed.length ? currentStart === option.start : option.start >= currentStart && option.start < currentStart + duration;
       button.classList.toggle('selected', active && !button.disabled); button.setAttribute('aria-pressed', String(active && !button.disabled));
       button.dataset.minute = option.start;
-      button.onclick = event => { if (suppressTimeClick && event.detail) return; if (fixed.length) { field('StartTime').value = timeValue(option.start); field('DurationMinutes').value = option.duration; inputs.forEach(input => input.checked = false); slots(); summary(); refresh(); } else toggleTime(option.start); };
+      button.onclick = event => { if (suppressTimeClick && event.detail) return; if (fixed.length) { field('StartTime').value = timeValue(option.start); field('DurationMinutes').value = option.duration; if (!rescheduling) inputs.forEach(input => input.checked = false); slots(); summary(); refresh(); } else toggleTime(option.start); };
       if (!fixed.length) {
         button.onpointerdown = event => { if (event.pointerType === 'mouse' && event.button === 0 && !button.disabled) timeDrag = { anchor: option.start, moved: false }; };
         button.onpointerenter = event => { if (timeDrag && (event.buttons & 1) && !button.disabled) { timeDrag.moved = true; selectTimeRange(ReservationCalendar.sessionRange(timeDrag.anchor, option.start), false); } };
@@ -892,7 +624,7 @@ if (typeof document !== 'undefined') (() => {
     if (!rangeAvailable(field('Date').value, range.start, range.duration) || !allowsInterval(field('Date').value, range.start, range.duration) || range.start < opening || range.duration > 840 || !startFits(field('Date').value, range.start, range.duration)) return;
     field('StartTime').value = timeValue(range.start); field('DurationMinutes').value = range.duration;
     lostSessionKey = undefined;
-    inputs.forEach(input => { input.checked = false; input.disabled = true; }); availabilityReady = false; pending?.abort(); sequence++;
+    inputs.forEach(input => { if (!rescheduling) input.checked = false; input.disabled = true; }); availabilityReady = false; pending?.abort(); sequence++;
     document.querySelectorAll('#time-slots [data-minute]').forEach(button => { const minute = Number(button.dataset.minute), active = minute >= range.start && minute < range.start + range.duration; button.classList.toggle('selected', active); button.setAttribute('aria-pressed', String(active)); });
     displayRange(range.start, range.duration);
     summary(); if (commit) refresh();
@@ -901,27 +633,34 @@ if (typeof document !== 'undefined') (() => {
   window.addEventListener('pointercancel', () => { if (timeDrag?.moved) refresh(); timeDrag = null; }); window.addEventListener('blur', () => { if (timeDrag?.moved) refresh(); timeDrag = null; });
   async function refresh() {
     pending?.abort(); pending = new AbortController(); const token = ++sequence;
-    autoBays = []; availabilityReady = false; sessionProblem = ''; availableCapacity = 0; quoteSequence++; quotePending = false; quote = null; quoteError = ''; field('QuoteKey').value = '';
+    autoBays = []; availabilityReady = false; sessionProblem = ''; availableCapacity = 0; quoteSequence++; quotePending = false; quote = null; quoteError = ''; if (!rescheduling) field('QuoteKey').value = '';
     const allowedBays = JSON.parse(experience()?.dataset.allowedBays || 'null');
     inputs.forEach(input => {
       input.disabled = true;
-      input.closest('label').hidden = autoBay() || bookingType() !== 'WholeShop' &&
-        !(allowedBays?.includes(input.value) ?? (input.dataset.service === (bookingType() === 'VIP' ? 'VIP' : 'Regular')));
+      input.closest('label').hidden = !rescheduling && (autoBay() || bookingType() !== 'WholeShop' &&
+        !(allowedBays?.includes(input.value) ?? (input.dataset.service === (bookingType() === 'VIP' ? 'VIP' : 'Regular'))));
     });
     if (program()) {
       availableCapacity = Number(program().seats); availabilityReady = true; quote = {rentalTotal:Number(program().price),depositAmount:0}; status.textContent = ''; summary(); return;
     }
+    if (rescheduling && skipBays()) { availabilityReady = true; summary(); return; }
     if (!ReservationCalendar.scheduleReady(field('Date').value, field('StartTime').value, field('DurationMinutes').value)) {
-      inputs.forEach(input => input.checked = false); status.textContent = ''; showSessionStatus(''); summary(); return;
+      if (!rescheduling) inputs.forEach(input => input.checked = false); status.textContent = ''; showSessionStatus(''); summary(); return;
     }
-    error.textContent = ''; showSessionStatus(t('Checking your selected session…'));
+    if (!rescheduling) error.textContent = '';
+    status.textContent = t('Checking your selected session…');
+    showSessionStatus('');
     const query = new URLSearchParams({ date: field('Date').value, startTime: field('StartTime').value, durationMinutes: field('DurationMinutes').value, service: experience().value });
     try {
-      const response = await fetch('/Reservations/CheckAvailability?' + query, { signal: pending.signal });
+      const url = new URL(changeAvailability || '/Reservations/CheckAvailability', location.href);
+      for (const [key, value] of query) url.searchParams.set(key, value);
+      const response = await fetch(url, { signal: pending.signal });
       if (!response.ok) { const problem = await response.json().catch(() => null); throw Error(problem?.message || t('Choose a valid session within venue opening hours.')); }
       const data = await response.json(); if (token !== sequence) return;
       const wholeShop = bookingType() === 'WholeShop';
-      sessionProblem = t(ReservationCalendar.sessionIssue(bookingType(), data));
+      sessionProblem = rescheduling && data.filter(bay => bay.available).length < requiredBays
+        ? t('There are too few available bays. Choose a different date or time.')
+        : t(ReservationCalendar.sessionIssue(bookingType(), data));
       if (wholeShop && !sessionProblem && (data.some(bay => !inputs.some(input => input.value === bay.resource.id)))) {
         sessionProblem = t('The bay catalog changed. Reload and select the whole-shop session again.');
       }
@@ -933,7 +672,7 @@ if (typeof document !== 'undefined') (() => {
         input.disabled = autoBay() || !item?.available || (wholeShop && Boolean(sessionProblem));
         input.closest('label').classList.toggle('unavailable', !item?.available);
         input.closest('label').querySelector('.resource-status').textContent = item?.available ? '' : t('Unavailable');
-        if (wholeShop || input.disabled) input.checked = wholeShop && !input.disabled;
+        if (!rescheduling && (wholeShop || input.disabled)) input.checked = wholeShop && !input.disabled;
       }
       availabilityReady = true;
       if (wholeShop && sessionProblem) { monthAvailability.delete(calendarKey()); calendar(); slots(); }
@@ -942,10 +681,18 @@ if (typeof document !== 'undefined') (() => {
     } catch (e) {
       if (e.name === 'AbortError' || token !== sequence) return;
       sessionProblem = e.message === 'Failed to fetch' ? t('Availability could not be loaded. Please retry.') : t(e.message);
-      status.textContent = sessionProblem; showSessionStatus(sessionProblem, true); summary();
+      status.textContent = sessionProblem; showSessionStatus(sessionProblem, true);
+      if (rescheduling) {
+        const retry = document.createElement('button');
+        retry.type = 'button'; retry.className = 'account-text-link'; retry.textContent = t('Retry availability');
+        retry.addEventListener('click', refresh);
+        sessionStatus.append(' ', retry);
+      }
+      summary();
     }
   }
   async function updateQuote() {
+    if (rescheduling) return;
     const token = ++quoteSequence;
     const bayCount = autoBay() ? 1 : selected().length;
     field('QuoteKey').value = '';
@@ -991,13 +738,20 @@ if (typeof document !== 'undefined') (() => {
       if (date < today || !Number.isFinite(start) || start < venueOpening(date) || start + duration > 1440 || duration < 30 || !canStart(date, start) || !allowsInterval(date, start, duration)) {
         showSessionStatus(t('Choose a later start with the full review window and at least 30 minutes within opening hours.'), true); return false;
       }
-      if (sessionProblem || !availabilityReady) { showSessionStatus(sessionProblem || t('Checking your selected session…'), Boolean(sessionProblem)); return false; }
+      if (sessionProblem || !availabilityReady) {
+        if (!rescheduling || !sessionStatus.textContent) showSessionStatus(sessionProblem || t('Checking your selected session…'), true);
+        return false;
+      }
     }
     if (step === 2 && skipBays()) return true;
+    if (step === 2 && rescheduling && selected().length !== requiredBays) {
+      error.textContent = requiredBays === 1 ? t('Choose one bay for this booking.') : f('Choose {0} bays for this booking.', requiredBays);
+      return false;
+    }
     if (step === 2 && !selected().length) {
       showMissingToast(t('Select at least one bay to continue.')); return false;
     }
-    if (step === 3) {
+    if (step === 3 && !rescheduling) {
       contactFields.filter(input => !input.matches(':disabled')).forEach(contactFeedback);
       const invalid = ReservationCalendar.invalidFields(contactFields.filter(input => !input.matches(':disabled')));
       if (invalid.length) {
@@ -1006,14 +760,67 @@ if (typeof document !== 'undefined') (() => {
         invalid[0].focus(); return false;
       }
     }
-    if ((step === 2 || step === 3 && skipBays()) && !quote) {
+    if (!rescheduling && (step === 2 || step === 3 && skipBays()) && !quote) {
       error.textContent = quoteError || t(quotePending ? 'Wait for the quote to finish loading.' : autoBay() ? 'The quote could not be loaded. Choose your time again.' : 'The quote could not be loaded. Select your bays again to retry.'); return false;
     }
     const missing = [...steps[step].querySelectorAll('input,select,textarea')].filter(input => input.willValidate && !input.validity.valid);
     if (missing.length) { shakeFields(missing); showMissingToast(t('Please complete the highlighted fields.')); missing[0].focus(); return false; }
     return true;
   }
-  function show(next, focus = true) { index = next === 2 && skipBays() ? 1 : next; document.querySelector('#step-next').disabled = false; form.classList.toggle('is-review-step', index === 4); if (index === 1) { calendar(); slots(); } const shopPolicy = document.getElementById('whole-shop-policy'); if (shopPolicy) shopPolicy.hidden = bookingType() !== 'WholeShop'; const wholeShop = bookingType() === 'WholeShop'; document.querySelector('#coaching-policy-tip').hidden = wholeShop || ['Regular', 'VIP'].includes(bookingType()); document.querySelector('#review-policy-tip').hidden = wholeShop; for (const id of ['booking-submit', 'booking-verify-required']) { const button = document.getElementById(id); if (button) { button.hidden = index !== 4; if (id === 'booking-submit') button.disabled = wholeShop && form.dataset.demoPayments !== 'true'; } } const note = document.querySelector('#service-capacity-note'); note.hidden = !wholeShop; note.textContent = form.dataset.demoPayments !== 'true' ? t('Whole-shop online checkout is unavailable. Contact the venue.') : t('Your bays are held together for 60 minutes while you complete the 50% deposit.'); document.querySelector('#bay-selection-help').textContent = bookingType() === 'WholeShop' ? t('All active bays are selected together for exclusive use. If any bay is unavailable, choose a different session.') : t('Choose one bay or bring your group together across several. Click a bay or drag across available bays to select several.'); steps.forEach((s, i) => s.hidden = i !== index); tabs.forEach((tab, i) => { tab.hidden = skipBays() && i === 2; tab.querySelector(".step-tab-num").textContent = String((skipBays() && i > 2 ? i : i + 1)).padStart(2, "0"); tab.disabled = i > completed; tab.classList.toggle('current', i === index); tab.classList.toggle('complete', i < index); if (i === index) tab.setAttribute('aria-current', 'step'); else tab.removeAttribute('aria-current'); }); document.querySelector('#step-back').hidden = index === 0; document.querySelector('#step-next').hidden = index === 4; summary(); window.ScrollTrigger?.refresh(); if (focus) { const heading = steps[index].querySelector('legend'); heading.tabIndex = -1; heading.focus({ preventScroll: true }); if (!matchMedia('(prefers-reduced-motion: reduce)').matches) { window.HoleInHubMotion?.enter(steps[index], { y: 12, opacity: .5, duration: .4 }); const smoother = window.ScrollSmoother?.get(); if (smoother) smoother.scrollTo(120, true); else window.scrollTo({ top: 120, behavior: 'smooth' }); } } }
+  function show(next, focus = true) {
+    index = next === 2 && skipBays() ? 1 : next;
+    const nextButton = document.querySelector('#step-next');
+    nextButton.disabled = false;
+    form.classList.toggle('is-review-step', index === 4);
+    if (index === 1) { calendar(); slots(); }
+    const wholeShop = bookingType() === 'WholeShop';
+    const shopPolicy = document.querySelector('#whole-shop-policy');
+    if (shopPolicy) shopPolicy.hidden = !wholeShop;
+    document.querySelector('#coaching-policy-tip').hidden = rescheduling || wholeShop || ['Regular', 'VIP'].includes(bookingType());
+    document.querySelector('#review-policy-tip').hidden = rescheduling || wholeShop;
+    for (const id of ['booking-submit', 'booking-verify-required']) {
+      const button = document.getElementById(id);
+      if (!button) continue;
+      button.hidden = index !== 4;
+      if (id === 'booking-submit') button.disabled = wholeShop && form.dataset.demoPayments !== 'true';
+    }
+    const note = document.querySelector('#service-capacity-note');
+    note.hidden = !wholeShop;
+    note.textContent = form.dataset.demoPayments !== 'true'
+      ? t('Whole-shop online checkout is unavailable. Contact the venue.')
+      : t('Your bays are held together for 60 minutes while you complete the 50% deposit.');
+    const bayHelp = document.querySelector('#bay-selection-help');
+    if (rescheduling) {
+      bayHelp.textContent = requiredBays === 1 ? t('Choose one bay for this booking.') : f('Choose {0} bays for this booking.', requiredBays);
+    } else {
+      bayHelp.textContent = wholeShop
+        ? t('All active bays are selected together for exclusive use. If any bay is unavailable, choose a different session.')
+        : t('Choose one bay or bring your group together across several. Click a bay or drag across available bays to select several.');
+    }
+    steps.forEach((step, i) => { step.hidden = i !== index; });
+    tabs.forEach((tab, i) => {
+      tab.hidden = i < firstStep || (skipBays() && i === 2);
+      tab.querySelector('.step-tab-num').textContent = String(i + 1 - firstStep - (skipBays() && i > 2 ? 1 : 0)).padStart(2, '0');
+      tab.disabled = i > completed;
+      tab.classList.toggle('current', i === index);
+      tab.classList.toggle('complete', i < index);
+      if (i === index) tab.setAttribute('aria-current', 'step');
+      else tab.removeAttribute('aria-current');
+    });
+    document.querySelector('#step-back').hidden = index === firstStep;
+    nextButton.hidden = index === 4;
+    summary();
+    window.ScrollTrigger?.refresh();
+    if (!focus) return;
+    const heading = steps[index].querySelector('legend');
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      window.HoleInHubMotion?.enter(steps[index], { y: 12, opacity: .5, duration: .4 });
+      const smoother = window.ScrollSmoother?.get();
+      if (smoother) smoother.scrollTo(120, true); else window.scrollTo({ top: 120, behavior: 'smooth' });
+    }
+  }
   let stepTransition = 0;
   function transitionTo(next) {
     const target = next === 2 && skipBays() ? 1 : next;
@@ -1038,7 +845,7 @@ if (typeof document !== 'undefined') (() => {
       selectFirstLesson();
       inputs.forEach(input => input.checked = false); calendar(); slots(); refresh(); return;
     }
-    if (event.target.name === 'Service') alignServiceDate(); if (event.target.name === 'Service' || event.target.name === 'Date') { timePeriod = null; const fixed = fixedSessions(bookingType(), field('Date').value); if (fixed.length) { const choice = fixed.find(x => canStart(field('Date').value, x.start)); field('StartTime').value = choice ? timeValue(choice.start) : ''; field('DurationMinutes').value = (choice || fixed[0]).duration; } else if (event.target.name === 'Service' || Number(field('DurationMinutes').value) > 840) field('DurationMinutes').value = 60; } inputs.forEach(x => x.checked = false); calendar(); slots(); refresh(); } summary(); }); form.addEventListener('invalid', event => { const i = steps.indexOf(event.target.closest('.booking-step')); if (i >= 0 && i !== index) transitionTo(i); }, true); form.addEventListener('submit', event => { if (event.submitter?.name === 'intent') return; for (let i = 0; i < 4; i++)if (!validate(i)) { event.preventDefault(); transitionTo(i); return; } const submit = document.querySelector('#booking-submit'); if (submit) { submit.disabled = true; submit.setAttribute('aria-busy', 'true'); } });
+    if (event.target.name === 'Service') alignServiceDate(); if (event.target.name === 'Service' || event.target.name === 'Date') { timePeriod = null; const fixed = fixedSessions(bookingType(), field('Date').value); if (fixed.length) { const choice = fixed.find(x => canStart(field('Date').value, x.start)); field('StartTime').value = choice ? timeValue(choice.start) : ''; field('DurationMinutes').value = (choice || fixed[0]).duration; } else if (event.target.name === 'Service' || Number(field('DurationMinutes').value) > 840) field('DurationMinutes').value = 60; } if (!rescheduling) inputs.forEach(x => x.checked = false); calendar(); slots(); refresh(); } summary(); }); form.addEventListener('invalid', event => { const i = steps.indexOf(event.target.closest('.booking-step')); if (i >= 0 && i !== index) transitionTo(i); }, true); form.addEventListener('submit', event => { if (event.submitter?.name === 'intent') return; for (let i = firstStep; i < 4; i++)if (!validate(i)) { event.preventDefault(); transitionTo(i); return; } const submit = document.querySelector('#booking-submit'); if (submit) { submit.disabled = true; submit.setAttribute('aria-busy', 'true'); } });
   const authDialog = document.querySelector('#booking-auth-dialog');
   authDialog?.addEventListener('close', () => window.ScrollSmoother?.get()?.paused(Boolean(document.querySelector('dialog:modal, #site-menu[open]'))));
   function continueAsGuest() { try { sessionStorage.setItem('holeinhub-guest-mode', 'true'); } catch { } authDialog?.close(); }
@@ -1053,14 +860,14 @@ if (typeof document !== 'undefined') (() => {
   const tiles = inputs.map(input => input.closest('label'));
   tiles.forEach(tile => {
     tile.addEventListener('dragstart', event => event.preventDefault());
-    tile.addEventListener('pointerdown', event => { const input = tile.querySelector('input'); if (event.pointerType !== 'mouse' || event.button !== 0 || input.disabled || bookingType() === 'WholeShop') return; bayDrag = { anchor: input, value: !input.checked, before: new Map(inputs.map(x => [x, x.checked])), moved: false }; });
+    tile.addEventListener('pointerdown', event => { const input = tile.querySelector('input'); if (event.pointerType !== 'mouse' || event.button !== 0 || input.disabled || input.type === 'radio' || bookingType() === 'WholeShop') return; bayDrag = { anchor: input, value: !input.checked, before: new Map(inputs.map(x => [x, x.checked])), moved: false }; });
     tile.addEventListener('pointerenter', event => { if (!bayDrag || !(event.buttons & 1)) return; const input = tile.querySelector('input'); if (input.disabled) return; bayDrag.moved = true; const available = inputs.filter(x => !x.disabled && !x.closest('label').hidden), range = ReservationCalendar.bayRange(available, bayDrag.anchor, input); inputs.forEach(x => x.checked = range.includes(x) ? bayDrag.value : bayDrag.before.get(x)); summary(); });
     tile.addEventListener('click', event => { if (suppressBayClick) { event.preventDefault(); event.stopPropagation(); } });
   });
   window.addEventListener('pointerup', () => { suppressBayClick = !!bayDrag?.moved; bayDrag = null; if (suppressBayClick) void updateQuote(); setTimeout(() => suppressBayClick = false, 0); });
   window.addEventListener('pointercancel', () => bayDrag = null); window.addEventListener('blur', () => bayDrag = null);
 
-  try {
+  if (!rescheduling) try {
     const query = new URLSearchParams(location.search);
     if (['service', 'date', 'startTime', 'durationMinutes'].every(key => query.has(key))) {
       sessionStorage.removeItem('holeinhub-signin-selection');
@@ -1077,7 +884,7 @@ if (typeof document !== 'undefined') (() => {
       } else error.textContent = t('Your previous selection expired. Choose your session again.');
     }
   } catch { }
-  document.querySelector('#booking-calendar').hidden = false; document.querySelector('#enhanced-time').hidden = false; document.querySelector('#step-controls').hidden = false; form.classList.add('is-enhanced'); form.noValidate = true; field('Date').min = today; calendar(); slots(); completed = form.dataset.feedback === 'true' ? 4 : ReservationCalendar.errorStep(JSON.parse(form.dataset.errorFields)); if (program()) {
+  document.querySelector('#booking-calendar').hidden = false; document.querySelector('#enhanced-time').hidden = false; document.querySelector('#step-controls').hidden = false; form.classList.add('is-enhanced'); form.noValidate = true; field('Date').min = today; calendar(); slots(); completed = Math.max(firstStep, form.dataset.feedback === 'true' ? 4 : ReservationCalendar.errorStep(JSON.parse(form.dataset.errorFields))); if (program()) {
     selectFirstLesson();
     calendar(); slots(); if (!completed) completed = 1;
   }
@@ -1148,7 +955,7 @@ if (typeof document !== 'undefined') (() => {
     window.addEventListener('scroll', position, { passive: true, capture: true });
   });
   setInterval(async () => {
-    if (document.hidden || timeDrag || program()) return;
+    if (document.hidden || rescheduling || timeDrag || program()) return;
     try {
       const response = await fetch('/Reservations/ReviewWindows', { cache: 'no-store' });
       if (!response.ok) return;

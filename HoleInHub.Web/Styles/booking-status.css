@@ -178,9 +178,9 @@
   display:flex;align-items:center;flex-wrap:wrap;gap:8px;color:var(--color-ink);text-transform:none;font:600 1.125rem/1.4 var(--body);
 }
 .booking-change-status h2 span {padding:3px 10px;border-radius:4px;font-size:1rem}
-.booking-change-status .booking-facts,.reschedule-form .booking-facts {display:grid;gap:12px}
-.booking-change-status .booking-facts dt,.reschedule-form .booking-facts dt {color:var(--color-muted);font-size:.8rem}
-.booking-change-status .booking-facts dd,.reschedule-form .booking-facts dd {margin:0;overflow-wrap:anywhere}
+.booking-change-status .booking-facts,.reservation-studio [data-reschedule] .booking-facts {display:grid;gap:12px}
+.booking-change-status .booking-facts dt,.reservation-studio [data-reschedule] .booking-facts dt {color:var(--color-muted);font-size:.8rem}
+.booking-change-status .booking-facts dd,.reservation-studio [data-reschedule] .booking-facts dd {margin:0;overflow-wrap:anywhere}
 .booking-change-status [data-status=Pending] {background:var(--color-booking-pending);color:var(--color-booking-pending-ink)}
 .booking-change-status [data-status=Approved] {background:var(--color-booking-confirmed);color:var(--color-booking-confirmed-ink)}
 .booking-change-status [data-status=Declined] {
