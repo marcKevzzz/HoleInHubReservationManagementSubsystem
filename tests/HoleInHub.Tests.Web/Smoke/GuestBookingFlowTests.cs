@@ -125,7 +125,7 @@ public sealed class GuestBookingFlowTests
             var catalog = context.Database.GetCollection<ServiceCatalogRecord>("service_catalog");
             var disable = Builders<ServiceCatalogRecord>.Update.Set(item => item.Active, false);
             await catalog.UpdateManyAsync(item => item.Id != "Regular", disable);
-            var page = await client.GetStringAsync("/Reservations/Create?service=Regular");
+            var page = await client.GetStringAsync("/appointment?service=Regular");
             Assert.Contains("id=\"service-Regular\"", page);
             Assert.DoesNotContain("id=\"service-VIP\"", page);
             var unavailable = await client.GetStringAsync("/Reservations/Create?service=VIP");
@@ -133,7 +133,9 @@ public sealed class GuestBookingFlowTests
             Assert.DoesNotContain("id=\"reservation-form\"", unavailable);
 
             var form = Form(page);
-            using var issued = await client.PostAsync("/Reservations/Create", new FormUrlEncodedContent(form));
+            var formAction = Regex.Match(page, "<form\\b(?=[^>]*id=\"reservation-form\")[^>]*action=\"([^\"]+)\"").Groups[1].Value;
+            Assert.NotEmpty(formAction);
+            using var issued = await client.PostAsync(WebUtility.HtmlDecode(formAction), new FormUrlEncodedContent(form));
             Assert.Equal("/Reservations/Verify", issued.Headers.Location?.ToString());
             var verification = await client.GetStringAsync("/Reservations/Verify");
             var message = await context.Database.GetCollection<OutboxRecord>("outbox")

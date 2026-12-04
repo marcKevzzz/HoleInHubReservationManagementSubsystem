@@ -14,27 +14,7 @@ Reservation page — consolidated stylesheet (replaces the stacked overrides)
   padding: 125px var(--gutter,40px) 100px
 }
 
-.page-content.schedule-change-page {max-width:calc(1080px + 2 * var(--gutter))}
-.reschedule-form .validation-summary-valid,.reschedule-form .field-validation-valid {display:none}
-.reschedule-form .booking-step {margin-block-end:20px}
-.reschedule-form .booking-native-fields label {display:block;margin-bottom:6px}
-.reschedule-form .booking-native-fields input {
-  width:100%;min-height:44px;padding:10px;border:1px solid var(--color-control-line);
-  background:var(--color-paper);color:var(--color-ink);font:inherit;
-}
-.reschedule-form .change-reason {margin-top:24px}
-.reschedule-form .change-reason textarea {display:block;font-size:1rem}
-.reschedule-form [data-change-error] {margin-bottom:12px}
-.reschedule-bays {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,7rem),1fr));gap:6px;margin-block:12px}
-.reschedule-bays label {
-  position:relative;display:grid;align-content:center;justify-items:center;min-height:44px;
-  padding:6px;border-radius:4px;background:var(--color-staff-surface);color:var(--color-ink);cursor:pointer;
-}
-.reschedule-bays label:has(input:checked) {background:var(--color-green);color:var(--color-paper)}
-.reschedule-bays label:has(input:disabled) {background:var(--color-staff-canvas);color:var(--color-muted);cursor:default}
-.reschedule-bays label:has(input:focus-visible) {outline:2px solid var(--color-green);outline-offset:2px}
-.reschedule-form [data-change-controls] {display:flex;flex-wrap:wrap;justify-content:flex-end;gap:12px}
-.reschedule-form [data-change-back] {margin-inline-end:auto}
+.reservation-studio .change-reason {margin-block-start:24px}
 
   .reservation-studio [hidden] {
     display: none !important

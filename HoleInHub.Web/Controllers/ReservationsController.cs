@@ -510,7 +510,7 @@ public sealed class ReservationsController(ReservationService reservations, Gues
         var booking = await AccessibleAsync(id, token, ct);
         if (booking is null) { return MissingAccess(id, token); }
         if (!await CanOpenScheduleChangeAsync(booking, ct)) { return BadRequest("This booking is not eligible for a schedule change."); }
-        return RedirectToRoute("default", new { controller = "Reservations", action = nameof(Create), rescheduleId = booking.Id, token,
+        return RedirectToRoute("reservation", new { rescheduleId = booking.Id, token,
             guest = ViewData["GuestAccess"] is true ? "true" : null });
     }
 
@@ -546,7 +546,24 @@ public sealed class ReservationsController(ReservationService reservations, Gues
         form.Booking = booking;
         form.ChooseBays = booking.ClassSessionId is null;
         form.Bays = form.ChooseBays ? await reservations.GetScheduleChangeBaysAsync(booking, ct) : [];
+        var service = (await catalog.GetActiveAsync(ct)).FirstOrDefault(item =>
+            item.Id == (booking.ServiceEntryId ?? booking.Service) && item.BookingService == booking.Service);
+        ViewData["BookingServices"] = new[] { service ?? new ServiceCatalogItem(booking.ServiceEntryId ?? booking.Service,
+            booking.RentalTitle ?? ReservationLabels.Service(booking.Service), BookingGallery.Fallback, "", "", "", "", "")
+            { BookingService = booking.Service } };
+        ViewData["Resources"] = form.Bays;
         ViewData["ScheduleChangeForm"] = form;
-        return View(nameof(Create));
+        return View(nameof(Create), new SubmitReservationRequest
+        {
+            Service = booking.Service,
+            ServiceEntryId = booking.ServiceEntryId,
+            Date = form.Date.GetValueOrDefault(),
+            StartTime = form.StartTime.GetValueOrDefault(),
+            DurationMinutes = form.DurationMinutes,
+            ResourceIds = form.ResourceIds,
+            Attendees = booking.Attendees,
+            FirstName = booking.FirstName,
+            LastName = booking.LastName
+        });
     }
 }
