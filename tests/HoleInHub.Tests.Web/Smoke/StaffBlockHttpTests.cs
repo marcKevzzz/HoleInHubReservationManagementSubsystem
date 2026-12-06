@@ -196,6 +196,8 @@ public sealed partial class StaffBlockHttpTests
         }
         Assert.Equal(expected, (await client.PostAsync("/admin/notifications/retry", new FormUrlEncodedContent([]))).StatusCode);
         Assert.Equal(expected, (await client.PostAsync("/admin/notifications/read-visible", new FormUrlEncodedContent([]))).StatusCode);
+        Assert.Equal(expected, (await client.PostAsync("/admin/notifications/read-all", new FormUrlEncodedContent([]))).StatusCode);
+        Assert.Equal(expected, (await client.PostAsync("/admin/notifications/action", new FormUrlEncodedContent([]))).StatusCode);
     }
 
     [Fact, Trait("Category", "Integration")]
@@ -217,9 +219,11 @@ public sealed partial class StaffBlockHttpTests
             client.DefaultRequestHeaders.AcceptLanguage.ParseAdd("ko");
             var html = WebUtility.HtmlDecode(await client.GetStringAsync("/admin/notifications?status=queued"));
             Assert.Contains("<html lang=\"ko\"", html);
-            Assert.DoesNotContain("모두 읽음으로 표시", html);
+            Assert.Contains("모두 읽음으로 표시", html);
             Assert.Matches("<a (?=[^>]*aria-current=\"page\")(?=[^>]*href=\"/admin/notifications\\?status=queued\")[^>]*>", html);
             Assert.Contains("notification-new", html);
+            Assert.Contains("name=\"operation\" value=\"read\"", html);
+            Assert.Contains("name=\"operation\" value=\"archive\"", html);
             Assert.DoesNotContain("Private body", html);
             var token = Regex.Match(html, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value;
             var first = Assert.Single((await service.ListAsync("test-admin", "all", 1, default)).Items);
@@ -240,6 +244,43 @@ public sealed partial class StaffBlockHttpTests
             await context.Database.GetCollection<OutboxRecord>("outbox").UpdateOneAsync(x => x.Id == "first",
                 Builders<OutboxRecord>.Update.Set(x => x.SentUtc, now));
             Assert.Equal(2, await service.CountUnreadAsync("test-admin", default));
+            await outbox.EnqueueAsync(new() { Id = "scheduled", Recipient = "test@example.test", Subject = "Scheduled", Body = "Private body", DueUtc = now.AddHours(1) }, default);
+            using var readAll = await client.PostAsync("/admin/notifications/read-all", new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["__RequestVerificationToken"] = token,
+                ["status"] = "queued",
+                ["page"] = "1"
+            }));
+            Assert.Equal(HttpStatusCode.Redirect, readAll.StatusCode);
+            Assert.Contains("status=queued", readAll.Headers.Location?.OriginalString);
+            Assert.Equal(0, await service.CountUnreadAsync("test-admin", default));
+            Assert.Equal(3, await service.CountUnreadAsync("another-admin", default));
+            await context.Database.GetCollection<OutboxRecord>("outbox").UpdateOneAsync(x => x.Id == "first",
+                Builders<OutboxRecord>.Update.Set(x => x.SentUtc, now.AddSeconds(1)));
+            Assert.Equal(1, await service.CountUnreadAsync("test-admin", default));
+            async Task PostRowAction(string operation, long activityTicks)
+            {
+                using var response = await client.PostAsync("/admin/notifications/action", new FormUrlEncodedContent(new Dictionary<string, string>
+                {
+                    ["__RequestVerificationToken"] = token,
+                    ["id"] = first.Id,
+                    ["activityTicks"] = activityTicks.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    ["operation"] = operation,
+                    ["status"] = "sent",
+                    ["page"] = "1"
+                }));
+                Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+                Assert.Contains("status=sent", response.Headers.Location?.OriginalString);
+            }
+            await PostRowAction("read", now.AddSeconds(1).Ticks);
+            Assert.Equal(0, await service.CountUnreadAsync("test-admin", default));
+            await PostRowAction("archive", now.AddSeconds(1).Ticks);
+            Assert.Empty((await service.ListAsync("test-admin", "sent", 1, default)).Items);
+            Assert.Single((await service.ListAsync("another-admin", "sent", 1, default)).Items);
+            await context.Database.GetCollection<OutboxRecord>("outbox").UpdateOneAsync(x => x.Id == "first",
+                Builders<OutboxRecord>.Update.Set(x => x.SentUtc, now.AddSeconds(2)));
+            await PostRowAction("archive", now.AddSeconds(1).Ticks);
+            Assert.True(Assert.Single((await service.ListAsync("test-admin", "sent", 1, default)).Items).Unread);
         }
         finally { await context.Client.DropDatabaseAsync(database); }
     }
@@ -268,12 +309,41 @@ public sealed partial class StaffBlockHttpTests
                 Builders<OutboxRecord>.Update.Set(x => x.SentUtc, now));
             Assert.Equal(0, await service.CountUnreadAsync("staff-one", default, operational: true));
             Assert.Equal(1, await service.CountUnreadAsync("staff-two", default, operational: true));
+            await context.Database.GetCollection<ReservationRecord>("reservations").InsertOneAsync(new()
+            {
+                Id = "booking-1",
+                Reference = "HIH-NOTICE",
+                Service = "Regular",
+                Status = "Pending",
+                StartUtc = now.AddHours(2),
+                EndUtc = now.AddHours(3),
+                ReviewDeadlineUtc = now.AddMinutes(30),
+                DepositDeadlineUtc = now.AddMinutes(20)
+            });
             using var staff = Client(factory, "Staff");
             var html = await staff.GetStringAsync("/staff/notifications");
             Assert.Contains("Reservation needs review", html);
+            Assert.Contains("Action required", html);
+            Assert.Contains("Mark all as read", html);
+            Assert.Contains("Notification options", html);
             Assert.DoesNotContain("private@example.test", html);
             Assert.DoesNotContain("Attempts", html);
             Assert.DoesNotContain("Email delivery", html);
+            using var manager = Client(factory, "Manager");
+            Assert.Equal("/staff/notifications", (await manager.GetAsync("/manager/notifications")).Headers.Location?.OriginalString);
+            var detailUrl = WebUtility.HtmlDecode(Regex.Match(html, "href=\"([^\"]+)\"[^>]*>Reservation needs review</a>").Groups[1].Value);
+            Assert.NotEmpty(detailUrl);
+            Assert.Contains("HIH-NOTICE", await staff.GetStringAsync(detailUrl));
+            var token = WebUtility.HtmlDecode(Regex.Match(html, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value);
+            var readAll = await staff.PostAsync("/staff/notifications/read-all", new FormUrlEncodedContent(
+                new Dictionary<string, string> { ["__RequestVerificationToken"] = token }));
+            Assert.Equal(HttpStatusCode.Redirect, readAll.StatusCode);
+            Assert.Equal(0, await service.CountUnreadAsync("test-admin", default, operational: true));
+            Assert.True(await service.CountUnreadAsync("test-admin", default) > 0);
+            Assert.Contains("Action required", await staff.GetStringAsync("/staff/notifications"));
+            await context.Database.GetCollection<ReservationRecord>("reservations").UpdateOneAsync(x => x.Id == "booking-1",
+                Builders<ReservationRecord>.Update.Set(x => x.Status, "Confirmed"));
+            Assert.DoesNotContain("Action required", await staff.GetStringAsync("/staff/notifications"));
         }
         finally { await context.Client.DropDatabaseAsync(database); }
     }
@@ -378,8 +448,8 @@ public sealed partial class StaffBlockHttpTests
         finally { await context.Client.DropDatabaseAsync(database); }
     }
     [Theory, Trait("Category", "Integration")]
-    [InlineData("changes", "approve", "Schedule change approved", "/staff/review-queue/changes", "12 Nov, 2:00 PM")]
-    [InlineData("changes", "decline", "Schedule change declined", "/staff/review-queue/changes", "Original time kept: 11 Nov, 12:00 PM")]
+    [InlineData("changes", "approve", "Reservation change approved", "/staff/review-queue/changes", "12 Nov, 2:00 PM")]
+    [InlineData("changes", "decline", "Reservation change declined", "/staff/review-queue/changes", "Original time kept: 11 Nov, 12:00 PM")]
     [InlineData("cancellation-requests", "cancel", "Cancellation approved", "/staff/cancellations", "reserved bay time was released")]
     [InlineData("cancellation-requests", "keep", "Cancellation declined", "/staff/cancellations", "reservation remains scheduled")]
     public async Task QuickReviewDecisionsReturnToTheFilteredListWithOneToast(

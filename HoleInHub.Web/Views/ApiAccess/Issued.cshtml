@@ -96,7 +96,7 @@ Send the public reservation ID and X-Api-Key. Include paymentReference, eventId,
 POS final settlement
 --------------------
 
-Send PUT /api/v1/reservations/{id}/final-settlement with X-Api-Key and JSON fields billReference, eventId, verifiedAt (UTC ISO 8601) and status set to fully_settled. Use the public reservation ID. Send this after all linked bills settle. On retry, reuse the original event ID, bill reference and timestamp. Staff complete checkout after departure.
+Send PUT /api/v1/reservations/{id}/final-settlement with X-Api-Key and JSON fields billReference, eventId, verifiedAt (UTC ISO 8601) and status set to fully_settled. Use the id returned by GET /api/v1/reservations/{id} as the POS externalId and in the callback path. Send this after all linked bills settle. On retry, reuse the original event ID, bill reference and timestamp. Staff complete checkout after departure.
 </text>
 }
 @if (permissions.Contains(IntegrationAccess.ReadServices))
@@ -184,7 +184,7 @@ Read reservations
 -----------------
 
 - GET /api/v1/reservations?date=YYYY-MM-DD&amp;page=1 returns page, total, and up to 20 items for the Manila calendar date.
-- GET /api/v1/reservations/{id} returns a single reservation. Use the id from the list.
+- GET /api/v1/reservations/{id} accepts the id from the list or the visible booking reference. Use the returned id to link POS billing.
 
 Each reservation has id, reference, service, status, startUtc, and endUtc. Response timestamps are UTC.
 </text>

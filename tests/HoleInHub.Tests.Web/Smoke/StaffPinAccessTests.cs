@@ -481,11 +481,38 @@ public sealed partial class StaffPinAccessTests
             employee.Roles = [role == "Staff" ? "Customer" : "Staff"];
             Assert.True((await users.UpdateAsync(employee)).Succeeded);
             Assert.Equal(HttpStatusCode.Redirect, (await desktop.GetAsync("/staff")).StatusCode);
+            for (var attempt = 1; attempt <= 3; attempt++)
+            {
+                using var result = await SubmitAsync(desktop, "/staff/sign-in", new() { ["Pin"] = "048216" });
+                Assert.Equal(attempt == 3 ? HttpStatusCode.TooManyRequests : HttpStatusCode.OK, result.StatusCode);
+                if (attempt == 3)
+                {
+                    var content = await result.Content.ReadAsStringAsync();
+                    Assert.Contains("data-sign-in-pause=", content);
+                    Assert.Matches("<button[^>]*type=\"submit\"[^>]*disabled[^>]*>Sign in</button>", content);
+                    Assert.Contains("data-toast-seed", content);
+                    Assert.Contains("Sign-in temporarily locked", content);
+                }
+            }
+            using var blockedPin = await SubmitAsync(desktop, "/staff/sign-in", credentials);
+            Assert.Equal(HttpStatusCode.TooManyRequests, blockedPin.StatusCode);
+            Assert.NotNull(blockedPin.Headers.RetryAfter);
             var attempts = scope.ServiceProvider.GetRequiredService<HoleInHub.Data.Accounts.StaffPinPersistence>();
             var now = DateTime.UtcNow;
             var parallel = await Task.WhenAll(Enumerable.Range(0, 12)
                 .Select(_ => attempts.TakeAttemptAsync("concurrent", now, 5, default)));
             Assert.Equal(5, parallel.Count(granted => granted));
+            var signInAttempts = await Task.WhenAll(Enumerable.Range(0, 12)
+                .Select(_ => attempts.TakeSignInAttemptAsync("parallel-sign-in", now, default)));
+            Assert.Equal(3, signInAttempts.Count(attempt => attempt.Allowed));
+            Assert.Single(signInAttempts, attempt => attempt.LastAttempt);
+            Assert.False((await attempts.TakeSignInAttemptAsync("parallel-sign-in", now.AddSeconds(59), default)).Allowed);
+            Assert.True((await attempts.TakeSignInAttemptAsync("parallel-sign-in", now.AddMinutes(1), default)).Allowed);
+            await attempts.ResetSignInAttemptsAsync("parallel-sign-in", default);
+            for (var attempt = 0; attempt < 3; attempt++)
+            {
+                Assert.True((await attempts.TakeSignInAttemptAsync("parallel-sign-in", now.AddMinutes(1), default)).Allowed);
+            }
         }
         finally { await context.Client.DropDatabaseAsync(database); }
     }

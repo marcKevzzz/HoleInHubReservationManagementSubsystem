@@ -22,8 +22,9 @@ public sealed partial class ReservationService
         ["ScheduleChangeDeclined"] = ("Schedule change declined", "Your original reservation details still apply.", "alert"),
         ["ReservationNoShow"] = ("Reservation marked no-show", "Contact the venue if you believe this was a mistake.", "no-show"),
         ["ReservationExtended"] = ("Session extended", "View your reservation for the updated end time.", "pending"),
-        ["DemoPaymentRecorded"] = ("Deposit status updated", "View your booking for the simulated deposit result.", "info"),
-        ["PosDepositVerified"] = ("Deposit verified", "View your booking for the latest reservation status.", "info")
+        ["DemoPaymentRecorded"] = ("Deposit status updated", "View your booking for the latest deposit status.", "info"),
+        ["PosDepositVerified"] = ("Deposit verified", "View your booking for the latest reservation status.", "info"),
+        ["StaffDepositRecorded"] = ("Deposit verified", "View your booking for the latest reservation status.", "info")
     };
     private static readonly string[] CustomerEventTypes = CustomerEvents.Keys.ToArray();
 
@@ -39,11 +40,11 @@ public sealed partial class ReservationService
         return new(page, rows.Length > CustomerNotificationPageSize, items);
     }
 
-    public async Task<bool?> GetCustomerNotificationBadgeAsync(string accountId, CancellationToken ct)
+    public async Task<int?> GetCustomerNotificationBadgeAsync(string accountId, CancellationToken ct)
     {
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
         budget.CancelAfter(TimeSpan.FromMilliseconds(450));
-        try { return await persistence.HasUnreadCustomerNotificationsAsync(accountId, CustomerEventTypes, budget.Token); }
+        try { return await persistence.CountUnreadCustomerNotificationsAsync(accountId, CustomerEventTypes, budget.Token); }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return null; }
         catch (Exception error) when (ServiceAvailability.Translate(error) is not null) { return null; }
     }
@@ -52,7 +53,7 @@ public sealed partial class ReservationService
     {
         var requests = CustomerReadRequests(rows);
         if (requests.Count > 0) { await persistence.MarkCustomerNotificationsReadAsync(accountId, CustomerEventTypes, requests, ct); }
-        return await persistence.HasUnreadCustomerNotificationsAsync(accountId, CustomerEventTypes, ct) ? 1 : 0;
+        return await persistence.CountUnreadCustomerNotificationsAsync(accountId, CustomerEventTypes, ct);
     }
 
     private static List<CustomerNotificationRead> CustomerReadRequests(NotificationReadRow[] rows)

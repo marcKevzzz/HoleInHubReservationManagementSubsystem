@@ -5,6 +5,22 @@ namespace HoleInHub.Tests.Unit.Reservations;
 
 public sealed class BookingRulesTests
 {
+    [Theory]
+    [InlineData("Regular", 6, 8)]
+    [InlineData("VIP", 8, 10)]
+    public void StandardBaysAllowAnySplitWithinTheTotalAndPlayerLimits(string service, int players, int guests)
+    {
+        ResourceDto[] bays = [new("bay", "Bay", service)];
+        BookingRules.ValidateGuests(service, bays, guests);
+        BookingRules.ValidateParticipants(service, bays, [new() { ResourceId = "bay", Players = players, NonPlayers = 2 }]);
+        BookingRules.ValidateParticipants(service, bays, [new() { ResourceId = "bay", Players = guests - 4, NonPlayers = 4 }]);
+        BookingRules.ValidateParticipants(service, bays, [new() { ResourceId = "bay", Players = 1, NonPlayers = guests - 1 }]);
+        Assert.Throws<ReservationValidationException>(() => BookingRules.ValidateGuests(service, bays, guests + 1));
+        Assert.Throws<ReservationValidationException>(() => BookingRules.ValidateParticipants(service, bays,
+            [new() { ResourceId = "bay", Players = players + 1, NonPlayers = 0 }]));
+        Assert.Throws<ReservationValidationException>(() => BookingRules.ValidateParticipants(service, bays,
+            [new() { ResourceId = "bay", Players = 1, NonPlayers = guests }]));
+    }
 
     [Theory]
     [InlineData(1, 1, 0, 0, 0)]
@@ -62,7 +78,8 @@ public sealed class BookingRulesTests
     [InlineData("bay-2", 6, 2, true)]
     [InlineData("bay-2", 6, 3, false)]
     [InlineData("vip-7", 6, 4, true)]
-    [InlineData("vip-7", 7, 0, false)]
+    [InlineData("vip-7", 8, 0, true)]
+    [InlineData("vip-7", 9, 0, false)]
     [InlineData("bay-2", 1, -1, false)]
     public void CapacityIncludesNonPlayers(string id, int players, int guests, bool allowed)
     {

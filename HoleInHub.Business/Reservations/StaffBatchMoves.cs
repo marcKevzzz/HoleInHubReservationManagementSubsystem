@@ -45,6 +45,8 @@ public sealed partial class ReservationService
             {
                 var interval = PreviewServiceInterval(service, date, TimeOnly.FromDateTime(target), duration, booking.Service);
                 ValidateServiceCapacity(service, booking.Attendees);
+                CheckDepositChange(booking, PriceBooking(service, booking.Service, date, TimeOnly.FromDateTime(target),
+                    duration, booking.ResourceIds.Length));
                 if (interval.Start <= now)
                 {
                     throw new ReservationValidationException("Choose a time that has not started.");

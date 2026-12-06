@@ -270,6 +270,7 @@
                 typePicker.options[0].textContent = bookingRules.selectedOptions[0].textContent + ' (booking rule name)';
             }
             syncBaySelection();
+            syncDeposit();
         });
         syncBaySelection();
     }
@@ -279,6 +280,8 @@
     const unit = form.querySelector('[data-deposit-unit]');
     const amountWrap = form.querySelector('[data-deposit-value]');
     const amount = amountWrap.querySelector('input');
+    const thresholds = form.querySelector('[data-deposit-thresholds]');
+    const thresholdHelp = form.querySelector('[data-deposit-help]');
     let depositMounted = false;
     function syncDeposit() {
         const show=enabled.checked, motion=window.gsap, reduce=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? true;
@@ -294,6 +297,12 @@
             motion.to(amountWrap,{height:0,opacity:0,overflow:'hidden',duration:.24,ease:'power2.inOut',onComplete:()=>{amountWrap.hidden=true;motion.set(amountWrap,{clearProps:'height,opacity,overflow'});}});
         }
         depositMounted=true;
+        if (thresholds) {
+            const supportsThresholds = bookingRules?.value !== 'WholeShop';
+            thresholds.hidden = !show || !supportsThresholds;
+            if (thresholdHelp) thresholdHelp.hidden = !supportsThresholds;
+            for (const input of thresholds.querySelectorAll('input')) input.disabled = thresholds.hidden;
+        }
         amount.disabled = !enabled.checked;
         amount.required = enabled.checked;
         unit.disabled = !enabled.checked;

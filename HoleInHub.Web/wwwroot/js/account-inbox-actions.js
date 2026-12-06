@@ -35,7 +35,7 @@
             // Read counts include notifications on other pages too.
             try {
                 const badge = await fetch('/notifications/unread', { signal: AbortSignal.timeout(8000) });
-                if (badge.ok) document.dispatchEvent(new CustomEvent('notifications:read', { detail: (await badge.json()).unread }));
+                if (badge.ok) document.dispatchEvent(new CustomEvent('notifications:read', { detail: (await badge.json()).count }));
             } catch { /* The action succeeded; badge polling can catch up later. */ }
         } catch {
             feedback.textContent = document.documentElement.lang === 'ko' ? '알림을 업데이트하지 못했습니다. 다시 시도해 주세요.' : 'Could not update notifications. Please try again.';

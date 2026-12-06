@@ -98,6 +98,7 @@ public sealed partial class ReservationPersistence
             // In this transaction all selected bookings now occupy their proposed intervals.
             foreach (var booking in bookings)
             {
+                await EnsureCustomerBookingLimitsAsync(s, booking, now, token);
                 if (await HasAllocationConflictAsync(booking, s, token, now))
                 {
                     throw new AllocationConflictException($"The assigned bays for {booking.Reference} are unavailable at the proposed time.");

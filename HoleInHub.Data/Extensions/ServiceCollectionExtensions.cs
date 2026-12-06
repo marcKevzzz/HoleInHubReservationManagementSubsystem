@@ -15,6 +15,8 @@ public static class ServiceCollectionExtensions
     {
         services.Configure<MongoDbOptions>(
             configuration.GetSection(MongoDbOptions.SectionName));
+        services.Configure<HoleInHub.Data.Reservations.CustomerBookingLimits>(
+            configuration.GetSection("CustomerBookingLimits"));
 
         services.AddSingleton<HoleInHub.Data.Integrations.IntegrationStore>();
         services.AddSingleton<IMongoDbContext, MongoDbContext>();

@@ -5,7 +5,11 @@
     var token=ViewData["AccessToken"] as string;
     var start=TimeZoneInfo.ConvertTimeFromUtc(Model.StartUtc,ReservationRules.Manila);
     var end=TimeZoneInfo.ConvertTimeFromUtc(Model.EndUtc,ReservationRules.Manila);
-    var deadline=TimeZoneInfo.ConvertTimeFromUtc(Model.ReviewDeadlineUtc,ReservationRules.Manila);
+    var deadlineUtc = Model.DepositDeadlineUtc ?? Model.ReviewDeadlineUtc;
+    var deadline=TimeZoneInfo.ConvertTimeFromUtc(deadlineUtc,ReservationRules.Manila);
+    var noCharge = ViewData["NoChargeCheckout"] is true;
+    var depositOpen = Model.Status == "Pending" && Model.PaymentStatus is ("AwaitingDeposit" or "Failed" or "CheckoutCancelled")
+        && deadlineUtc > (DateTime)ViewData["CheckoutNow"]!;
 }
 <div class="page-content booking-status-page booking-checkout">
     <a class="flow-back" asp-action="Status" asp-route-id="@Model.Id" asp-route-token="@token" asp-route-guest="@(ViewData["GuestAccess"] is true ? "true" : null)"><partial name="_BackArrow" /> @T("Back to reservation")</a>
@@ -18,31 +22,44 @@
             <div class="booking-visit">
                 <div class="account-date"><time datetime="@Model.StartUtc.ToString("O")"><span>@start.ToString("dd")</span>@start.ToString("MMM yyyy")</time></div>
                 <div>
-                    <h2 id="checkout-experience">@(Model.RentalTitle ?? T("Whole-shop rental"))</h2>
+                    <h2 id="checkout-experience">@(Model.RentalTitle ?? T(ReservationLabels.Service(Model.Service)))</h2>
                     <p>@start.ToString("h:mm tt")–@end.ToString("h:mm tt")</p>
-                    <p class="booking-muted">@F("Exclusive use · {0} guests", Model.Attendees)</p>
+                    <p class="booking-muted">@F("{0} guests", Model.Attendees)</p>
                 </div>
             </div>
             <dl class="checkout-pricing">
                 <div class="checkout-total"><dt>@T("Rental total")</dt><dd>₱@Model.RentalTotal?.ToString("N2")</dd></div>
                 <div class="checkout-deposit"><dt>@T("Deposit due")</dt><dd>₱@Model.DepositAmount?.ToString("N2")</dd></div>
-                <div><dt>@T("Remaining balance")</dt><dd>₱@((Model.RentalTotal - Model.DepositAmount)?.ToString("N2"))</dd></div>
+                @if (Model.RentalTotal.HasValue && Model.DepositAmount.HasValue) { <div><dt>@T("Remaining balance")</dt><dd>₱@((Model.RentalTotal - (Model.DemoDepositCheckout ? 0 : Model.DepositAmount))?.ToString("N2"))</dd></div> }
             </dl>
         </section>
         <aside class="checkout-action-panel" aria-labelledby="checkout-action-title">
             <dl class="checkout-deadline">
-                <div><dt>@T("Reservation status")</dt><dd class="checkout-status">@T(Model.Status)</dd></div>
-                <div><dt>@T("Deposit deadline · Asia/Manila")</dt><dd><time datetime="@Model.ReviewDeadlineUtc.ToString("O")">@deadline.ToString("dd MMM yyyy")<br /><strong>@deadline.ToString("h:mm tt")</strong></time></dd></div>
+                <div><dt>@T("Reservation status")</dt><dd class="checkout-status">@T(Model.Status == "Pending" && Model.PaymentStatus == "AwaitingDeposit" ? "Awaiting deposit" : Model.Status)</dd></div>
+                <div><dt>@T("Deposit deadline · Asia/Manila")</dt><dd><time datetime="@deadlineUtc.ToString("O")">@deadline.ToString("dd MMM yyyy")<br /><strong>@deadline.ToString("h:mm tt")</strong></time></dd></div>
             </dl>
-            @if(Model.Status=="Pending"&&Model.ReviewDeadlineUtc>DateTime.UtcNow)
+            @if (noCharge && depositOpen)
             {
-                <h2 id="checkout-action-title">@T("Confirm your reservation")</h2>
-                <p class="checkout-action-copy">@T("Your reservation is confirmed when the deposit is verified.")</p>
+                <h2 id="checkout-action-title">@T("Complete your deposit")</h2>
+                <p class="checkout-action-copy">@T(Model.DemoDepositCheckout ? "Demo payment" : "Payment preview")</p>
                 <form method="post" class="checkout-payment-form">
                     <input type="hidden" name="token" value="@token" />
-                    <button class="button">@T("Pay") ₱@Model.DepositAmount?.ToString("N2")</button>
+                    <button class="button">@T("Proceed to payment")</button>
                 </form>
-                <p class="checkout-retry-note">@T("Failed or cancelled checkout can be retried before the deadline.")</p>
+                @if (!Model.DemoDepositCheckout)
+                {
+                    <p class="checkout-retry-note">@T("Failed or cancelled checkout can be retried before the deadline.")</p>
+                }
+            }
+            else if (depositOpen && Model.DemoDepositCheckout)
+            {
+                <h2 id="checkout-action-title">@T("Demo payment is unavailable")</h2>
+                <p class="checkout-action-copy">@T("View your booking status for the latest reservation and deposit updates.")</p>
+            }
+            else if (depositOpen && Model.PaymentStatus == "AwaitingDeposit")
+            {
+                <h2 id="checkout-action-title">@T("Complete your deposit")</h2>
+                <p>@T("Contact the venue to pay through POS. Give staff the reservation ID shown above. Return here to check your status after payment.")</p>
             }
             else
             {

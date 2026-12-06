@@ -22,8 +22,8 @@ public static class AccountExtensions
             options.Password.RequireUppercase = false;
             options.Password.RequireNonAlphanumeric = false;
             options.SignIn.RequireConfirmedEmail = false;
-            options.Lockout.MaxFailedAccessAttempts = 5;
-            options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+            options.Lockout.MaxFailedAccessAttempts = 3;
+            options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(1);
         }).AddUserStore<AccountStore>().AddSignInManager().AddDefaultTokenProviders();
         services.Configure<SecurityStampValidatorOptions>(options => options.OnRefreshingPrincipal = context =>
         {
@@ -156,7 +156,10 @@ public static class AccountExtensions
         services.Configure<SmtpOptions>(configuration.GetSection("Smtp"));
         services.Configure<AccountEmailOptions>(configuration.GetSection("AccountEmail"));
         services.AddScoped<SmtpEmailSender>();
-        services.AddHostedService<NotificationWorker>();
+        if (!environment.IsDevelopment() || !configuration.GetValue<bool>("Development:DisableNotificationWorker"))
+        {
+            services.AddHostedService<NotificationWorker>();
+        }
         return services;
     }
 }

@@ -21,11 +21,14 @@ builder.Services.AddOptions<IntegrationRateLimitOptions>()
 builder.Services.AddSingleton<IntegrationKeyRateLimiter>();
 builder.Services.AddRateLimiter(options =>
     options.AddPolicy<string, IntegrationConcurrencyPolicy>(IntegrationConcurrencyPolicy.Name));
-builder.Services.AddHttpClient<HoleInHub.Business.Reservations.IPosCheckoutClient, PosCheckoutClient>(client =>
+builder.Services.AddHttpClient<PosCheckoutClient>(client =>
 {
-    client.Timeout = TimeSpan.FromSeconds(5);
+    client.Timeout = TimeSpan.FromSeconds(30);
     client.MaxResponseContentBufferSize = 64 * 1024;
 }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+builder.Services.AddTransient<HoleInHub.Business.Reservations.IPosCheckoutClient>(services => services.GetRequiredService<PosCheckoutClient>());
+builder.Services.AddTransient<HoleInHub.Business.Reservations.IPosDepositClient>(services => services.GetRequiredService<PosCheckoutClient>());
+builder.Services.AddHostedService<PosCancellationWorker>();
 builder.Services.AddControllersWithViews(options => { options.Filters.Add<HoleInHubReservationManagementSubsystem.Filters.ServiceUnavailableFilter>(); options.Filters.Add<HoleInHubReservationManagementSubsystem.Filters.CustomerLanguageFilter>(); });
 builder.Services.AddLocalization();
 builder.Services.Configure<RequestLocalizationOptions>(options =>

@@ -173,19 +173,13 @@
   font-size: 12px
 }
 
-.booking-change-status {display:grid;gap:12px;margin-block:24px}
-.booking-status-page .booking-status-sidebar .booking-change-status h2 {
-  display:flex;align-items:center;flex-wrap:wrap;gap:8px;color:var(--color-ink);text-transform:none;font:600 1.125rem/1.4 var(--body);
-}
-.booking-change-status h2 span {padding:3px 10px;border-radius:4px;font-size:1rem}
+.booking-change-status {display:grid;gap:12px;margin-block:24px;--reservation-status-color:var(--color-green)}
+.booking-status-sidebar .booking-change-status .booking-current-status {margin:0;font-size:clamp(23px,2.5vw,28px)}
+.booking-change-status[data-status=Pending] {--reservation-status-color:var(--color-chart-pending)}
+.booking-change-status[data-status=Declined] {--reservation-status-color:var(--color-error)}
 .booking-change-status .booking-facts,.reservation-studio [data-reschedule] .booking-facts {display:grid;gap:12px}
 .booking-change-status .booking-facts dt,.reservation-studio [data-reschedule] .booking-facts dt {color:var(--color-muted);font-size:.8rem}
 .booking-change-status .booking-facts dd,.reservation-studio [data-reschedule] .booking-facts dd {margin:0;overflow-wrap:anywhere}
-.booking-change-status [data-status=Pending] {background:var(--color-booking-pending);color:var(--color-booking-pending-ink)}
-.booking-change-status [data-status=Approved] {background:var(--color-booking-confirmed);color:var(--color-booking-confirmed-ink)}
-.booking-change-status [data-status=Declined] {
-  background:color-mix(in srgb,var(--color-error) 12%,var(--color-paper));color:var(--color-error);
-}
 
 details.booking-cancellation {
   scroll-margin-block: 24px;
@@ -1324,6 +1318,7 @@ details.booking-cancellation > form {
 }
 
 .booking-status-page .booking-cancel-confirmation { padding: 0; border: 0; background: none; }
+.booking-status-page .booking-detail-action + .booking-cancel-confirmation { margin-top: 12px; }
 .booking-status-page .button.booking-detail-action {
     display: grid;
     grid-template-columns: 1fr auto;
@@ -1485,3 +1480,13 @@ details.booking-cancellation > form {
 @media (max-width:700px) {
   .booking-confirmation .booking-pending-tooltip:not(.is-floating) { max-width:min(100%,calc(100vw - 5rem)); }
 }
+.booking-conflict {
+    margin-block: 20px;
+    padding: 16px;
+    border: 1px solid var(--color-error-line);
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--color-error) 6%, var(--color-paper));
+    color: var(--color-ink);
+}
+.booking-conflict h2 { font: 700 1rem/1.4 var(--font-body); margin: 0 0 6px; }
+.booking-conflict p { margin: 0 0 12px; }

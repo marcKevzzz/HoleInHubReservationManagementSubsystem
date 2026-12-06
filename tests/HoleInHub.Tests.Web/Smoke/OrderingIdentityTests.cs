@@ -35,17 +35,17 @@ public sealed class OrderingIdentityTests
             var encryption = CreateCertificate(directory.FullName, "encryption");
             var settings = new Dictionary<string, string>
             {
-                    ["MongoDb:ConnectionString"] = "mongodb://localhost:27017/?replicaSet=rs0",
-                    ["MongoDb:DatabaseName"] = database,
-                    ["MongoDb:ReplicaSetName"] = "rs0",
-                    ["OrderingIdentity:Enabled"] = "true",
-                    ["OrderingIdentity:Issuer"] = "https://localhost/",
-                    ["OrderingIdentity:ClientId"] = "ordering",
-                    ["OrderingIdentity:RedirectUri"] = callback,
-                    ["OrderingIdentity:SigningCertificatePath"] = signing.Certificate,
-                    ["OrderingIdentity:SigningKeyPath"] = signing.Key,
-                    ["OrderingIdentity:EncryptionCertificatePath"] = encryption.Certificate,
-                    ["OrderingIdentity:EncryptionKeyPath"] = encryption.Key
+                ["MongoDb:ConnectionString"] = "mongodb://localhost:27017/?replicaSet=rs0",
+                ["MongoDb:DatabaseName"] = database,
+                ["MongoDb:ReplicaSetName"] = "rs0",
+                ["OrderingIdentity:Enabled"] = "true",
+                ["OrderingIdentity:Issuer"] = "https://localhost/",
+                ["OrderingIdentity:ClientId"] = "ordering",
+                ["OrderingIdentity:RedirectUri"] = callback,
+                ["OrderingIdentity:SigningCertificatePath"] = signing.Certificate,
+                ["OrderingIdentity:SigningKeyPath"] = signing.Key,
+                ["OrderingIdentity:EncryptionCertificatePath"] = encryption.Certificate,
+                ["OrderingIdentity:EncryptionKeyPath"] = encryption.Key
             };
             await using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
             {
@@ -75,8 +75,13 @@ public sealed class OrderingIdentityTests
                 var verifier = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
                 var parameters = new Dictionary<string, string?>
                 {
-                    ["client_id"] = "ordering", ["redirect_uri"] = callback, ["response_type"] = "code", ["scope"] = "openid",
-                    ["state"] = "ordering-state", ["nonce"] = nonce, ["code_challenge_method"] = "S256",
+                    ["client_id"] = "ordering",
+                    ["redirect_uri"] = callback,
+                    ["response_type"] = "code",
+                    ["scope"] = "openid",
+                    ["state"] = "ordering-state",
+                    ["nonce"] = nonce,
+                    ["code_challenge_method"] = "S256",
                     ["code_challenge"] = WebEncoders.Base64UrlEncode(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)))
                 };
                 var authorize = QueryHelpers.AddQueryString(OrderingIdentity.AuthorizationPath, parameters);
@@ -87,7 +92,9 @@ public sealed class OrderingIdentityTests
                 var login = await browser.GetStringAsync(loginUrl);
                 using var signedIn = await browser.PostAsync("/account/sign-in", new FormUrlEncodedContent(new Dictionary<string, string>
                 {
-                    ["__RequestVerificationToken"] = Csrf(login), ["Email"] = customer.Email, ["Password"] = password,
+                    ["__RequestVerificationToken"] = Csrf(login),
+                    ["Email"] = customer.Email,
+                    ["Password"] = password,
                     ["ReturnUrl"] = QueryHelpers.ParseQuery(new Uri(browser.BaseAddress!, loginUrl).Query)["returnUrl"].ToString()
                 }));
                 var consent = await browser.GetStringAsync(signedIn.Headers.Location!.OriginalString);
@@ -105,8 +112,12 @@ public sealed class OrderingIdentityTests
                 Assert.False(string.IsNullOrEmpty(response["code"]));
                 var tokenRequest = new Dictionary<string, string>
                 {
-                    ["grant_type"] = "authorization_code", ["client_id"] = "ordering", ["client_secret"] = secret,
-                    ["redirect_uri"] = callback, ["code"] = response["code"].ToString(), ["code_verifier"] = verifier
+                    ["grant_type"] = "authorization_code",
+                    ["client_id"] = "ordering",
+                    ["client_secret"] = secret,
+                    ["redirect_uri"] = callback,
+                    ["code"] = response["code"].ToString(),
+                    ["code_verifier"] = verifier
                 };
                 foreach (var unauthorizedKey in new[] { posKey, deletedKey })
                 {

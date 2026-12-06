@@ -45,9 +45,9 @@
 			}
 			@if (Model.DepositAmount is decimal deposit)
 			{
-				<div><dt><partial name="_StaffIcon" model='"wallet"' /> @T("50% deposit")</dt><dd>₱@deposit.ToString("N2")</dd></div>
+				<div><dt><partial name="_StaffIcon" model='"wallet"' /> @T(Model.DemoDepositPaid ? ReservationLabels.Payment(Model.DepositDisplayStatus) : "Deposit")</dt><dd>₱@deposit.ToString("N2")</dd></div>
                 @if (Model.RentalTotal is decimal rentalTotal)
-                { <div><dt><partial name="_StaffIcon" model='"wallet"' /> @T("Remaining balance")</dt><dd>₱@((rentalTotal - deposit).ToString("N2"))</dd></div> }
+                { <div><dt><partial name="_StaffIcon" model='"wallet"' /> @T("Remaining balance")</dt><dd>₱@((rentalTotal - (Model.DemoDepositCheckout ? 0 : deposit)).ToString("N2"))</dd></div> }
 			}
             @if (!string.IsNullOrWhiteSpace(Model.FirstName) || !string.IsNullOrWhiteSpace(Model.LastName))
             {
@@ -118,7 +118,7 @@
 						</span>
 					</div>
 				}
-				else if (wholeShop && Model.Status == "Confirmed" && Model.PaymentStatus == "DepositReceived")
+				else if (!Model.DemoDepositPaid && wholeShop && Model.Status == "Confirmed" && Model.PaymentStatus == "DepositReceived")
 				{
 					<p>@T("Deposit verified.")</p>
 				}

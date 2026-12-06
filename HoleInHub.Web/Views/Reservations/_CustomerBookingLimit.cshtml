@@ -1,0 +1,13 @@
+@model string
+<aside class="booking-conflict" role="alert">
+    <h2>@T("Booking limit")</h2>
+    <p>@T(Model)</p>
+    @if (User.Identity?.IsAuthenticated != true || ViewContext.RouteData.Values["action"]?.ToString() == "Verify")
+    {
+        <a class="button button-secondary focus-visible:ring-2" asp-controller="GuestReservations" asp-action="Find">@T("Find my reservations")</a>
+    }
+    else
+    {
+        <a class="button button-secondary focus-visible:ring-2" asp-controller="Reservations" asp-action="Index">@T("My reservations")</a>
+    }
+</aside>

@@ -55,7 +55,7 @@ public sealed class AccountMenuTests
         Assert.DoesNotContain("account-menu-secondary", html);
         Assert.DoesNotContain("Staff workspace", html);
         Assert.Contains("Admin workspace", html);
-        Assert.DoesNotContain("href=\"/notifications\"", html);
+        Assert.Contains("href=\"/notifications\"", html);
     }
 
     [Theory]
@@ -71,6 +71,7 @@ public sealed class AccountMenuTests
         client.DefaultRequestHeaders.Add("X-Menu-Role", role);
         var html = await client.GetStringAsync("/");
         Assert.Contains($"href=\"{destination}\"", html);
+        Assert.Contains("href=\"/notifications\"", html);
         Assert.True(html.IndexOf("My profile", StringComparison.Ordinal) < html.IndexOf(label, StringComparison.Ordinal));
     }
 
@@ -89,8 +90,12 @@ public sealed class AccountMenuTests
         Assert.True(html.IndexOf("href=\"/notifications\"", StringComparison.Ordinal) < html.IndexOf("href=\"/my-profile\"", StringComparison.Ordinal));
     }
 
-    [Fact, Trait("Category", "Integration")]
-    public async Task CustomerInboxOnlyShowsOwnedEventsAndPersistsReadState()
+    [Theory, Trait("Category", "Integration")]
+    [InlineData("Customer")]
+    [InlineData("Admin")]
+    [InlineData("Staff")]
+    [InlineData("Manager")]
+    public async Task CustomerInboxOnlyShowsOwnedEventsAndPersistsReadState(string role)
     {
         var database = "test_inbox_" + Guid.NewGuid().ToString("N");
         await using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder.UseEnvironment("Testing")
@@ -102,7 +107,7 @@ public sealed class AccountMenuTests
             })).ConfigureTestServices(services => services.AddAuthentication("MenuTest")
                 .AddScheme<AuthenticationSchemeOptions, MenuAuthenticationHandler>("MenuTest", _ => { })));
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
-        client.DefaultRequestHeaders.Add("X-Menu-Role", "Customer");
+        client.DefaultRequestHeaders.Add("X-Menu-Role", role);
         using var scope = factory.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<IMongoDbContext>();
         var records = context.Database.GetCollection<ReservationRecord>("reservations");
@@ -121,10 +126,11 @@ public sealed class AccountMenuTests
         try
         {
             Assert.Contains("No notifications yet", await client.GetStringAsync("/notifications"));
-            Assert.Equal("{\"unread\":false}", await client.GetStringAsync("/notifications/unread"));
+            Assert.Equal("{\"unread\":false,\"count\":0}", await client.GetStringAsync("/notifications/unread"));
             await records.InsertManyAsync([owned, other]);
-            Assert.Equal("{\"unread\":true}", await client.GetStringAsync("/notifications/unread"));
+            Assert.Equal("{\"unread\":true,\"count\":2}", await client.GetStringAsync("/notifications/unread"));
             var page = await client.GetStringAsync("/notifications");
+            Assert.Contains("href=\"/notifications\" class=\"account-notification-link\" aria-current=\"page\"", page);
             Assert.Contains("Reservation confirmed", page);
             Assert.Contains("Request received", page);
             Assert.Contains("OWNED-INBOX", page);
@@ -145,11 +151,11 @@ public sealed class AccountMenuTests
                 return await response.Content.ReadAsStringAsync();
             }
 
-            Assert.Equal("{\"unread\":1}", await ReadAsync(other.Id, 0, time));
+            Assert.Equal("{\"unread\":2}", await ReadAsync(other.Id, 0, time));
             Assert.Null((await records.Find(x => x.Id == other.Id).SingleAsync()).CustomerReadHistory);
             Assert.Equal("{\"unread\":1}", await ReadAsync(owned.Id, 1, time.AddMinutes(1)));
             Assert.Equal("{\"unread\":0}", await ReadAsync(owned.Id, 0, time));
-            Assert.Equal("{\"unread\":false}", await client.GetStringAsync("/notifications/unread"));
+            Assert.Equal("{\"unread\":false,\"count\":0}", await client.GetStringAsync("/notifications/unread"));
             var refreshed = await client.GetStringAsync("/notifications");
             Assert.DoesNotMatch("data-unread-id=\"[^\"]+\"", refreshed);
             Assert.Matches(deferredBadge, refreshed);

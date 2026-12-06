@@ -8,9 +8,13 @@
 <div asp-validation-summary="ModelOnly" role="alert" class="validation-summary"></div>
 <input asp-for="ReturnUrl" type="hidden" />
 <div class="field"><div class="auth-input-wrap"><input asp-for="Email" aria-describedby="Email-error" type="email" autocomplete="email" maxlength="254" autocapitalize="none" spellcheck="false" required  placeholder=" " /><label asp-for="Email">@T("Email")</label></div><span asp-validation-for="Email" id="Email-error" aria-live="polite" class="field-error"></span></div>
-<div class="field"><div class="auth-input-wrap"><input asp-for="Password" aria-describedby="Password-error" type="password" autocomplete="current-password" required  placeholder=" " /><label asp-for="Password">@T("Password")</label><partial name="_PasswordToggle" model='@("Password")' /></div><span asp-validation-for="Password" id="Password-error" aria-live="polite" class="field-error"></span></div>
+<div class="field">
+    <div class="auth-input-wrap"><input asp-for="Password" aria-describedby="@(ViewData["SignInRetrySeconds"] is int ? "Password-error sign-in-pause" : "Password-error")" type="password" autocomplete="current-password" required placeholder=" " /><label asp-for="Password">@T("Password")</label><partial name="_PasswordToggle" model='@("Password")' /></div>
+    <span asp-validation-for="Password" id="Password-error" aria-live="polite" class="field-error"></span>
+    <partial name="_SignInPause" />
+</div>
 <div class="auth-options"><label class="auth-remember"><input asp-for="RememberMe" type="checkbox" /> <span>Remember me</span></label><a class="auth-recovery" asp-controller="Account" asp-action="ForgotPassword" asp-route-returnUrl="@Model.ReturnUrl">@T("Forgot password?")</a></div>
-<button class="button" type="submit" data-no-icon>@T("Sign in")</button></form>
+<button class="button" type="submit" disabled="@(ViewData["SignInRetrySeconds"] is int)" data-no-icon>@T("Sign in")</button></form>
 <partial name="_GoogleButton" model='@(Model.ReturnUrl ?? "")' />
 <p class="auth-switch"><a href="/Reservations/Create">Continue as guest</a></p>
 <p class="auth-switch">@T("New to Hole In Hub?") <a asp-controller="Account" asp-action="SignUp" asp-route-returnUrl="@Model.ReturnUrl">@T("Create an account")</a></p></div></section>

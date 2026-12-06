@@ -109,7 +109,7 @@ public sealed class GoogleAccountTests
             var form = await completion.Content.ReadAsStringAsync(); Assert.Contains("Complete your account", form); Assert.Contains("value=\"Google\"", form);
             var invalidContact = await client.PostAsync("/account/google-complete", new FormUrlEncodedContent(new Dictionary<string, string> { ["__RequestVerificationToken"] = Csrf(form), ["FirstName"] = "Google", ["LastName"] = "Player", ["Phone"] = "1------" }));
             Assert.Equal(HttpStatusCode.OK, invalidContact.StatusCode); Assert.Contains("Check the contact number", await invalidContact.Content.ReadAsStringAsync()); Assert.Null(await users.FindByEmailAsync(backchannel.Email));
-            var created = await client.PostAsync("/account/google-complete", new FormUrlEncodedContent(new Dictionary<string, string> { ["__RequestVerificationToken"] = Csrf(form), ["FirstName"] = " Saved ", ["LastName"] = " Player ", ["Birthdate"] = "1990-01-01", ["Phone"] = "09123456789", ["Email"] = "attacker@example.test", ["Roles"] = "Administrator", ["ReturnUrl"] = "/Reservations/Create" }));
+            var created = await client.PostAsync("/account/google-complete", new FormUrlEncodedContent(new Dictionary<string, string> { ["__RequestVerificationToken"] = Csrf(form), ["FirstName"] = " Saved ", ["LastName"] = " Player ", ["Birthdate"] = "1990-01-01", ["Phone"] = "09123456789", ["PoliciesAccepted"] = "true", ["Email"] = "attacker@example.test", ["Roles"] = "Administrator", ["ReturnUrl"] = "/Reservations/Create" }));
             Assert.Equal("/Reservations/Create", created.Headers.Location!.ToString());
             AssertRemembered(created);
             var user = (await users.FindByEmailAsync(backchannel.Email))!; Assert.NotNull(user); Assert.True(user.EmailConfirmed); Assert.False(await users.HasPasswordAsync(user)); Assert.Equal(["Customer"], user.Roles); Assert.Equal("Saved", user.FirstName); Assert.Equal(backchannel.Subject, user.GoogleSubject);
@@ -159,6 +159,7 @@ public sealed class GoogleAccountTests
             form["FirstName"] = "First"; form["LastName"] = "Last"; form["Phone"] = "not a number";
             Assert.Contains("Check the contact number", await (await client.PostAsync("/account/sign-up", new FormUrlEncodedContent(form))).Content.ReadAsStringAsync());
             form["Birthdate"] = "1990-01-01"; form["Phone"] = "09123456789"; form["ReturnUrl"] = "/Reservations/Create";
+            form["PoliciesAccepted"] = "true";
             Assert.Equal(HttpStatusCode.Redirect, (await client.PostAsync("/account/sign-up", new FormUrlEncodedContent(form))).StatusCode);
             var user = (await users.FindByEmailAsync("new@example.test"))!; Assert.Equal("First", user.FirstName); Assert.Equal("Last", user.LastName); Assert.Equal(form["Phone"], user.Phone); Assert.False(user.EmailConfirmed);
             user.GoogleSubject = "unique-subject"; Assert.True((await users.UpdateAsync(user)).Succeeded);
@@ -183,7 +184,7 @@ public sealed class GoogleAccountTests
         {
             await Seed(context); var completion = await GoogleLogin(client); if (!verified) { Assert.Equal(HttpStatusCode.Redirect, completion.StatusCode); Assert.Null(await scope.ServiceProvider.GetRequiredService<UserManager<AccountUser>>().FindByEmailAsync(email)); return; }
             var html = await completion.Content.ReadAsStringAsync();
-            var form = new Dictionary<string, string> { ["__RequestVerificationToken"] = Csrf(html), ["FirstName"] = "Google", ["LastName"] = "Player", ["Birthdate"] = "1990-01-01", ["Phone"] = "09123456789", ["ReturnUrl"] = "/Reservations/Create" };
+            var form = new Dictionary<string, string> { ["__RequestVerificationToken"] = Csrf(html), ["FirstName"] = "Google", ["LastName"] = "Player", ["Birthdate"] = "1990-01-01", ["Phone"] = "09123456789", ["PoliciesAccepted"] = "true", ["ReturnUrl"] = "/Reservations/Create" };
             var created = await client.PostAsync("/account/google-complete", new FormUrlEncodedContent(form));
             Assert.StartsWith(confirmed ? "/Reservations/Create" : "/account/verify-email", created.Headers.Location!.ToString());
             var user = (await scope.ServiceProvider.GetRequiredService<UserManager<AccountUser>>().FindByEmailAsync(backchannel.Email))!;

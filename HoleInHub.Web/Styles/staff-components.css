@@ -18,6 +18,20 @@
 .staff-shell .staff-side-panel :is(.people-account-note,.staff-create-hint,.staff-panel-feedback) {font-size:.85rem;line-height:1.6;color:var(--color-muted);margin:0}
 .staff-shell .staff-side-panel .staff-create-form {margin-top:28px;gap:26px}
 .staff-shell .staff-side-panel[data-create-booking] .staff-create-form {margin-top:0}
+.staff-create-form[data-manual-booking] fieldset,.staff-create-form[data-manual-booking] .staff-create-fields {row-gap:16px}
+.staff-shell .staff-create-form [data-booking-customer-mode] {grid-template-columns:repeat(2,minmax(0,1fr))}
+.staff-create-form[data-manual-booking] .profile-phone-field {margin-bottom:0;border-bottom:1px solid var(--color-control-line)}
+.staff-create-form[data-manual-booking] .profile-phone-field:focus-within {border-bottom-color:var(--color-green)}
+.staff-create-form[data-manual-booking] .profile-phone-field .auth-input-wrap {flex:1;min-width:0;border:0}
+.staff-create-form[data-manual-booking] .profile-phone-field .app-select-trigger:focus-visible {outline:2px solid var(--color-green);outline-offset:-2px}
+.staff-booking-customer-lookup {position:relative}
+.staff-booking-customer-lookup [role="status"] {font-size:.8rem;margin-block-start:6px}
+.staff-booking-customer-lookup [role="status"]:empty {display:none}
+.staff-booking-customer-lookup .staff-search-results {position:absolute;inset-inline:0;inset-block-start:100%;z-index:2;box-shadow:0 8px 22px color-mix(in srgb,var(--color-ink) 14%,transparent)}
+.staff-booking-customer-lookup .staff-search-results ul {display:grid;gap:0;margin:0}
+.staff-booking-customer-lookup .staff-search-results button {display:grid;width:100%;text-align:start;padding:8px 4px;border-bottom:1px solid var(--color-line)}
+.staff-booking-customer-lookup .staff-search-results button:hover {background:var(--color-staff-surface)}
+.staff-booking-customer-lookup .staff-search-results button:focus-visible {outline:2px solid var(--color-green);outline-offset:-2px}
 .staff-shell .staff-side-panel :is(a,button,input,select,textarea,summary):focus-visible {outline:2px solid var(--color-green);outline-offset:3px}
 .staff-side-panel [hidden] {display:none!important}
 html:has(.staff-side-panel[open]) {overflow:hidden;scrollbar-gutter:stable}

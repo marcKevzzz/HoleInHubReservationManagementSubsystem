@@ -23,15 +23,17 @@ public sealed partial class ReservationPersistence
         })
     ];
 
-    public Task<bool> HasUnreadCustomerNotificationsAsync(string accountId, string[] types, CancellationToken ct)
+    public async Task<int> CountUnreadCustomerNotificationsAsync(string accountId, string[] types, CancellationToken ct)
     {
         BsonDocument[] stages = [
             .. CustomerNotificationStages(accountId, types),
             new("$match", new BsonDocument("Unread", true)),
-            new("$limit", 1)
+            new("$limit", 100),
+            new("$count", "Unread")
         ];
         PipelineDefinition<ReservationRecord, BsonDocument> pipeline = stages;
-        return Reservations.Aggregate(pipeline).AnyAsync(ct);
+        var result = await Reservations.Aggregate(pipeline).FirstOrDefaultAsync(ct);
+        return result?["Unread"].AsInt32 ?? 0;
     }
 
     public async Task<CustomerNotificationRow[]> ReadCustomerNotificationsAsync(string accountId, string[] types, int skip, int take, CancellationToken ct, bool unreadOnly = false)

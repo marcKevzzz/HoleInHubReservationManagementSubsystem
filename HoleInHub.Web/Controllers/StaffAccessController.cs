@@ -2,6 +2,7 @@ using System.Security.Claims;
 using HoleInHub.Business.Accounts;
 using HoleInHub.Web.Accounts;
 using HoleInHub.Web.ViewModels;
+using HoleInHubReservationManagementSubsystem.ViewModels;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
@@ -33,17 +34,22 @@ public sealed partial class StaffAccessController(StaffPinAccess access, StaffPi
         if (desktop is null) { return DesktopRequired(); }
         PrepareSignIn();
         if (!ModelState.IsValid) { return View(form); }
-        if (!await pins.TakeDeviceAttemptAsync(desktop, ct)) { return RateLimited("Index", form); }
+        var attempt = await pins.TakeSignInAttemptAsync(desktop, ct);
+        if (!attempt.Allowed)
+        {
+            SignInPause.Apply(this, attempt.ExpiresUtc, clock.GetUtcNow());
+            return View(form);
+        }
 
         var employee = access.IsPresentation ? await FindPresentationEmployeeAsync(form.Pin, ct) : await FindEmployeeAsync(form.Pin, ct);
         var roles = access.GetSignInRoles(employee).ToArray();
         if (employee is not null && roles.Length > 0)
         {
-            if (!await pins.TakeEmployeeAttemptAsync(employee.Id, ct)) { return RateLimited("Index", form); }
             var credential = await pins.ReadAsync(employee.Id, ct);
             if (credential is not null && !await users.IsLockedOutAsync(employee)
                 && hasher.VerifyHashedPassword(employee, credential.Hash, access.PinInput(employee, form.Pin)) != PasswordVerificationResult.Failed)
             {
+                await pins.ResetSignInAttemptsAsync(desktop, ct);
                 await StaffPinAccess.SignInAsync(HttpContext, employee, clock.GetUtcNow(),
                 [
                     new Claim(StaffPinAccess.StaffHostClaim, desktop),
@@ -58,6 +64,11 @@ public sealed partial class StaffAccessController(StaffPinAccess access, StaffPi
             }
         }
         logger.LogWarning("Staff PIN sign-in rejected for {EmployeeId}.", employee?.Id);
+        if (attempt.LastAttempt)
+        {
+            SignInPause.Apply(this, attempt.ExpiresUtc, clock.GetUtcNow());
+            return View(form);
+        }
         ModelState.AddModelError("", "That PIN didn’t work. Enter it again, reset your PIN, or contact your administrator.");
         return View(form);
     }

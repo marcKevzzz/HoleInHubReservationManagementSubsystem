@@ -1,9 +1,9 @@
 using HoleInHub.Business.Reservations;
 using HoleInHub.Data.Migrations;
-using HoleInHub.Data.Services;
-using Microsoft.Extensions.Options;
 using HoleInHub.Data.Reservations;
+using HoleInHub.Data.Services;
 using HoleInHub.Tests.Integration.Fixtures;
+using Microsoft.Extensions.Options;
 using MongoDB.Driver;
 using Xunit;
 

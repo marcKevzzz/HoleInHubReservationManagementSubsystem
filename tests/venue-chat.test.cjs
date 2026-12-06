@@ -24,7 +24,13 @@ test('customer phrasing routes to grounded answers or fallback', () => {
         ['What are your junior coaching rates?', 'Rates'], ['Can we see the lounge seating?', 'The lounge'],
         ['Can we book a private event for a group?', 'Private events'], ['Show me some photos of the venue', 'Venue photos and videos'],
         ['How do I book a simulator?', 'Booking basics'], ['How many people can play in a simulator?', 'Choose a bay'],
-        ['Hours', 'Hours'], ['simulator rates', 'Rates'], ['regular simulator availability', 'Check dates']
+        ['Hours', 'Hours'], ['simulator rates', 'Rates'], ['regular simulator availability', 'Check dates'],
+        ['What can you do?', 'Capabilities'], ['Hi, what are you capable of?', 'Capabilities'],
+        ['tell me what youre capable of', 'Capabilities'], ['What questions can you answer?', 'Capabilities'],
+        ['Hey there!', 'Greeting'], ['Good morning po!', 'Greeting'], ['안녕하세요!', 'Greeting'],
+        ['Hello, how do I book a simulator?', 'Booking basics'], ['Is my booking confirmed?', 'Booking status'],
+        ['Where can I check my reservation?', 'Booking status'], ['How much is the whole-shop deposit?', 'Whole-shop deposits'],
+        ['Can you refund my deposit?', 'Unknown']
     ]) assert.equal(venueTopic(question), expected, question);
 });
 test('bay questions resolve in Manila across midnight and year boundaries', () => {

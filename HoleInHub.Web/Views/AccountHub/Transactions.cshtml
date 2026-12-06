@@ -3,12 +3,12 @@
 @{ViewData["Title"] = "Transactions"; ViewData["AccountPage"] = "transactions";}
 <div class="page-content account-hub">
     <partial name="_AccountNavigation" />
-    <header class="account-heading"><h1>@T("TRANSACTIONS")</h1><p class="account-muted">@T("View your whole-shop deposit activity and payment status.")</p></header>
+    <header class="account-heading"><h1>@T("TRANSACTIONS")</h1><p class="account-muted">@T("View your reservation deposits and payment status.")</p></header>
     @{
-        var statuses = Model.Select(item => item.PaymentStatus).Distinct().ToArray();
+        var statuses = Model.Select(item => item.DepositDisplayStatus).Distinct().ToArray();
         var filter = Context.Request.Query["payment"].ToString();
         var filtered = filter.Length > 0 && statuses.Contains(filter);
-        var items = filtered ? Model.Where(item => item.PaymentStatus == filter) : Model;
+        var items = filtered ? Model.Where(item => item.DepositDisplayStatus == filter) : Model;
     }
     @if (Model.Count > 0)
     {
@@ -24,19 +24,24 @@
             var date = StaffReviewQueue.Local(booking.CreatedUtc);
             <a class="account-reservation" data-motion="stagger" href="/Reservations/Details/@booking.Id">
                 <div class="account-date"><time datetime="@booking.CreatedUtc.ToString("O")"><span>@date.ToString("dd")</span>@date.ToString("MMM yyyy")</time></div>
-                <div class="account-reservation-copy"><h2>@T("Whole-shop deposit")</h2>
+                <div class="account-reservation-copy"><h2>@T(booking.Service == "WholeShop" ? "Whole-shop deposit" : "Reservation deposit")</h2>
                     <p>@T("Deposit") · @(booking.DepositAmount?.ToString("₱#,##0.00") ?? T("Not recorded"))</p>
                     <p>@T("Rental total") · @(booking.RentalTotal?.ToString("₱#,##0.00") ?? T("Not recorded"))</p>
                     <p>@T("Payment reference") · @(booking.PaymentReference ?? T("Not recorded"))</p>
+                    @if (booking.DisplayRefundAmount is decimal refunded && booking.DisplayRefundUtc is DateTime refundTime)
+                    {
+                        <p>@T("Amount refunded") · ₱@refunded.ToString("N2")</p>
+                        <p>@T("Refund recorded") · @StaffReviewQueue.Local(refundTime).ToString("d MMM yyyy, h:mm tt")</p>
+                    }
                     <p class="account-reference">@T("Reservation ID") @booking.Reference · @T(booking.Status)</p>
                 </div>
-                <div class="account-reservation-status"><strong>@T(HoleInHubReservationManagementSubsystem.ViewModels.ReservationLabels.Payment(booking.PaymentStatus))</strong><span class="button button-secondary">@T("View details")</span></div>
+                <div class="account-reservation-status"><strong>@T(HoleInHubReservationManagementSubsystem.ViewModels.ReservationLabels.Payment(booking.DepositDisplayStatus))</strong><span class="button button-secondary">@T("View details")</span></div>
             </a>
         }
         </div>
     }
     else
     {
-        <div class="account-empty"><h2>@T("No transactions yet.")</h2><p>@T("Whole-shop deposit activity will appear here.")</p><a href="/my-reservations">@T("View your reservations")</a></div>
+        <div class="account-empty"><h2>@T("No transactions yet.")</h2><p>@T("Reservation deposits will appear here.")</p><a href="/my-reservations">@T("View your reservations")</a></div>
     }
 </div>

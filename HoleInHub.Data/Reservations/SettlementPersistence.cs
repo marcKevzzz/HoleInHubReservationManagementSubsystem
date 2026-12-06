@@ -1,3 +1,4 @@
+using MongoDB.Bson;
 using MongoDB.Driver;
 
 namespace HoleInHub.Data.Reservations;
@@ -9,8 +10,15 @@ public sealed partial class ReservationPersistence
         var filters = Builders<ReservationRecord>.Filter;
         var waiting = filters.Eq(x => x.Status, "Awaiting settlement") & filters.Ne(x => x.CheckedOutUtc, null);
         if (reference is not null) { waiting &= StaffBookingSearchFilter(reference); }
-        return await Reservations.Find(waiting).SortBy(x => x.CheckedOutUtc).ThenBy(x => x.Id)
-            .Skip((page - 1) * 20).Limit(21).ToListAsync(ct);
+        return await Reservations.Aggregate().Match(waiting)
+            .AppendStage<ReservationRecord>(BsonDocument.Parse("""
+                { "$set": { "settlementPriority": { "$ne": [{ "$ifNull": ["$FinalSettlement", null] }, null] } } }
+                """))
+            .Sort(Builders<ReservationRecord>.Sort.Descending("settlementPriority")
+                .Ascending(x => x.CheckedOutUtc).Ascending(x => x.Id))
+            .Skip((page - 1) * 20).Limit(21)
+            .AppendStage<ReservationRecord>(new BsonDocument("$unset", "settlementPriority"))
+            .ToListAsync(ct);
     }
 
     public async Task<PosSettlement?> ConfirmSettlementAsync(string id, PosSettlement evidence, CancellationToken ct)

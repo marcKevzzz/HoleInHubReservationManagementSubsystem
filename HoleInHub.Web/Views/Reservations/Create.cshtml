@@ -6,7 +6,7 @@
 @inject TimeProvider Clock
 @section Scripts {
     <script src="~/js/booking-media.js" asp-append-version="true"></script>
-    @if (ViewData["ScheduleChangeForm"] is null)
+    @if (ViewData["ScheduleChangeForm"] is not ScheduleChangeForm { Booking.ClassSessionId: not null })
     {
         <script src="~/js/family-booking.js" asp-append-version="true"></script>
         <script src="~/js/profile-contact.js" asp-append-version="true"></script>
@@ -16,6 +16,18 @@
 @{
     var change = ViewData["ScheduleChangeForm"] as ScheduleChangeForm;
     var booking = change?.Booking;
+    var editable = booking is { ClassSessionId: null };
+    var verifyEmail = ViewData["ChangeEmailVerification"] is true;
+    var original = editable && booking is not null ? StaffReviewQueue.Local(booking.StartUtc) : (DateTime?)null;
+    var originalValues = original is { } start && booking is not null ? System.Text.Json.JsonSerializer.Serialize(new
+    {
+        service = booking.ServiceEntryId is { } entry && entry != booking.Service ? $"{booking.Service}:{entry}" : booking.Service,
+        date = start.ToString("yyyy-MM-dd"), time = start.ToString("HH:mm"), duration = (int)(booking.EndUtc - booking.StartUtc).TotalMinutes,
+        guests = booking.Attendees, name = $"{booking.FirstName} {booking.LastName}".Trim(),
+        email = booking.ContactEmail ?? "", phone = booking.Phone, address = booking.ContactAddress ?? "",
+        notes = booking.Notes, birthdate = booking.ContactBirthdate, nonPlayerGuests = booking.NonPlayerGuests,
+        total = booking.AgreedVipPrice ?? booking.RentalTotal
+    }) : null;
     var guest = ViewData["GuestAccess"] is true ? "true" : null;
     var token = ViewData["AccessToken"];
     var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(Clock.GetUtcNow(), ReservationRules.Manila).DateTime);
@@ -36,7 +48,7 @@
         requested.BookingService == "KpgaGroup" && requestedProgram is null);
     var showForm = change is not null || options.Count > 0 && !unavailable && (defaultExperience is not null || hasOpenPrograms);
     var defaultProgram = requestedProgram ?? (defaultExperience is null ? programs?.Values.SelectMany(items => items).FirstOrDefault(Open) : null);
-	ViewData["Title"] = T(change is null ? "Make a reservation" : "Request a schedule change"); var resources = (IReadOnlyList<ResourceDto>)ViewData["Resources"]!; var names = new[] { "Experience", "Date & time", "Select bays", "Contact details", "Review" };
+	ViewData["Title"] = T(change is null ? "Make a reservation" : editable ? "Change reservation" : "Request a schedule change"); var resources = (IReadOnlyList<ResourceDto>)ViewData["Resources"]!; var names = new[] { "Experience", "Date & time", "Select bays", "Contact details", "Review" };
 }
 @if (!showForm)
 {
@@ -71,7 +83,7 @@ else
             : Url.Action("Status", new { id = booking.Id, token });
         <a class="flow-back" href="@backUrl"><partial name="_BackArrow" /> @T("Back to reservation")</a>
     }
-    <h1>@T(change is null ? "MAKE A RESERVATION" : "Request a schedule change")</h1>
+    <h1>@T(change is null ? "MAKE A RESERVATION" : editable ? "Change reservation" : "Request a schedule change")</h1>
 </div>
 	@if (ViewData["RecoveryMessage"] is string recoveryMessage)
 	{
@@ -79,6 +91,10 @@ else
 	}
 	<form method="post" id="reservation-form" asp-action="@(change is null ? "Create" : "Change")" asp-route-id="@booking?.Id" asp-route-guest="@guest"
           data-reschedule="@(change is null ? null : "true")"
+          data-edit-reservation="@(editable ? "true" : null)" data-change-email-verification="@(verifyEmail ? "true" : null)"
+          data-original-reservation="@originalValues"
+          data-change-price-review="@(ViewData["ChangeQuoteTotal"] is not null ? "true" : null)"
+          data-change-quote="@(editable ? Url.Action("RentalQuote", new { rescheduleId = booking!.Id, token, guest }) : null)"
           data-original-bays="@(booking is null ? null : System.Text.Json.JsonSerializer.Serialize(booking.ResourceIds))"
           data-change-availability="@(change?.ChooseBays == true ? Url.Action("CheckAvailability", new { rescheduleId = booking!.Id, token, guest }) : null)" data-review-windows="@System.Text.Json.JsonSerializer.Serialize(ViewData["ReviewWindows"], System.Text.Json.JsonSerializerOptions.Web)" data-demo-payments="@(ViewData["DemoPayments"] is true ? "true" : "false")" data-signed-in="@(User.Identity?.IsAuthenticated == true ? "true" : "false")" data-feedback="@((ViewData["VerificationMessage"] != null || ViewData["RecoveryMessage"] != null) ? "true" : "false")" data-error-fields="@System.Text.Json.JsonSerializer.Serialize(ViewData.ModelState.Where(x => x.Value!.Errors.Count > 0).Select(x => x.Key))" data-email-verified="@(User.HasClaim("email_verified", "true") ? "true" : "false")">
 		@if (change is null)
@@ -90,17 +106,31 @@ else
             <input type="hidden" name="token" value="@token" />
             <input type="hidden" name="ExpectedRevision" value="@change.ExpectedRevision" />
             <input type="hidden" name="CommandId" value="@change.CommandId" />
+            @if (editable) { <input asp-for="QuoteKey" type="hidden" /> }
             @if (change.ChooseBays) { <input type="hidden" name="ChooseBays" value="true" /> }
         }
 		<div class="booking-layout">
 			<div class="booking-main">
+                <span id="reservation-deposit-config" data-enabled="@(ViewData["ReservationDepositsEnabled"] is true ? "true" : "false")" hidden></span>
 				<nav class="step-line" aria-label="@T("Booking steps")">@for(var i=0;i<names.Length;i++){
-					<button type="button" class="step-tab" data-step="@i" hidden="@(change is not null && (i == 0 || i == 2 && !change.ChooseBays))" aria-current="@(change is not null && i == 1 ? "step" : null)" disabled><span class="step-tab-num">@((i + 1).ToString("00"))</span><span class="step-tab-name">@T(names[i])</span></button>
+					<button type="button" class="step-tab" data-step="@i" hidden="@(change is not null && (i == 0 && !editable || i == 2 && !change.ChooseBays))" aria-current="@(change is not null && i == (editable ? 0 : 1) ? "step" : null)" disabled><span class="step-tab-num">@((i + 1).ToString("00"))</span><span class="step-tab-name">@T(names[i])</span></button>
 				}
 			</nav>
+            @if (ViewData["BookingAvailabilityConflict"] is string availabilityConflict)
+            {
+                <aside class="booking-conflict" role="alert">
+                    <h2>@T("Availability changed")</h2>
+                    <p>@T(availabilityConflict)</p>
+                    <button type="button" class="button button-secondary focus-visible:ring-2" data-booking-conflict-recover hidden>@T("Choose another time or bay")</button>
+                </aside>
+            }
+            @if (ViewData["CustomerBookingLimit"] is string customerBookingLimit)
+            {
+                <partial name="_CustomerBookingLimit" model="customerBookingLimit" />
+            }
 			<div asp-validation-summary="All" class="booking-errors" role="alert"></div>
 			<p id="booking-error" class="booking-errors" role="alert"></p>
-			<fieldset class="booking-step" hidden="@(change is not null)">
+			<fieldset class="booking-step" hidden="@(change is not null && !editable)">
 				<legend>@T("SELECT YOUR EXPERIENCE")</legend>
 				<div class="service-options">
 					@foreach (var item in options)
@@ -153,10 +183,19 @@ else
 
 				</div>
 			</fieldset>
-			<fieldset class="booking-step booking-schedule"><legend>@T("CHOOSE DATE & TIME") <span class="info-tip" id="coaching-policy-tip" hidden><button type="button" class="info-tip-btn" aria-label="@T("Coaching approval details")" aria-describedby="coaching-policy" aria-expanded="false">i</button><span id="coaching-policy" class="info-tip-bubble" role="tooltip">@T("Staff must record coach confirmation and approve the bay within 60 minutes. Remaining package sessions are arranged with the venue.")</span></span></legend><div class="booking-schedule-grid"><partial name="_BookingCalendar" /><div class="booking-native-fields"><div class="field"><label asp-for="Date">@T("Date")</label><input asp-for="Date" asp-format="{0:yyyy-MM-dd}" type="date" required /></div><div class="field"><label asp-for="StartTime">@T("Start time · Asia/Manila")</label><input asp-for="StartTime" asp-format="{0:HH:mm}" type="time" step="1800" required /></div><div class="field"><label asp-for="DurationMinutes">@T("Duration")</label><select asp-for="DurationMinutes">@for(var m=30;m<=840;m+=30){
+			<fieldset class="booking-step booking-schedule"><legend>@T("CHOOSE DATE & TIME") <span class="info-tip" id="coaching-policy-tip" hidden><button type="button" class="info-tip-btn" aria-label="@T("Coaching approval details")" aria-describedby="coaching-policy" aria-expanded="false">i</button><span id="coaching-policy" class="info-tip-bubble" role="tooltip">@T("Staff must record coach confirmation and approve the bay within 60 minutes. Remaining package sessions are arranged with the venue.")</span></span></legend><div class="booking-schedule-grid"><partial name="_BookingCalendar" /><div class="booking-native-fields"><div class="field"><label asp-for="Date">@T("Date")</label><input asp-for="Date" asp-format="{0:yyyy-MM-dd}" type="date" required /></div><div class="field"><label asp-for="StartTime">@T("Start time · Asia/Manila")</label><input asp-for="StartTime" value="@(Model.StartTime == TimeOnly.MinValue ? "" : Model.StartTime.ToString("HH:mm"))" type="time" step="1800" required /></div><div class="field"><label asp-for="DurationMinutes">@T("Duration")</label><select asp-for="DurationMinutes">@for(var m=30;m<=840;m+=30){
 				<option value="@m">@(m / 60m) @T("hours")</option>
 			}
-		</select></div></div><div id="enhanced-time" hidden><div class="time-selection-heading"><h3>@T("Choose your times")</h3></div><p id="selected-time-range" class="selected-time-range" role="status" aria-live="polite"></p><div id="time-period-tabs" class="time-period-tabs" role="tablist" aria-label="@T("Time of day")"></div><div class="calendar-slots" id="time-slots" role="group" aria-label="@T("Session times, Asia/Manila")" aria-describedby="session-availability"></div><p id="session-availability" class="booking-session-status" role="status"></p></div></div></fieldset>
+		</select></div></div><div id="enhanced-time" hidden><div class="time-selection-heading"><h3>@T("Choose your times")</h3></div>
+            <p id="time-range-help" hidden>@T("Tap the first and last slots or drag across the times you want.")</p>
+            <p id="selected-time-range" class="selected-time-range" role="status" aria-live="polite"></p>
+            <div class="time-period-bar">
+                <div id="time-period-tabs" class="time-period-tabs" role="tablist" aria-label="@T("Time of day")"></div>
+                <button type="button" id="clear-time-range" class="focus-visible:ring-2" hidden>@T("Clear selected time")</button>
+            </div>
+            <div class="calendar-slots" id="time-slots" role="group" aria-label="@T("Session times, Asia/Manila")" aria-describedby="time-range-help session-availability"></div>
+            <p id="session-availability" class="booking-session-status" role="status"></p>
+        </div></div></fieldset>
 		<fieldset class="booking-step booking-bays" hidden="@(change is { ChooseBays: false })"><legend>@T("SELECT YOUR BAYS")<span class="info-tip"><button type="button" class="info-tip-btn" aria-label="@T("How bay selection works")" aria-describedby="bay-selection-help" aria-expanded="false">i</button><span id="bay-selection-help" class="info-tip-bubble" role="tooltip">@T("Choose one bay or bring your group together across several. Your whole selection is checked as one request. Click a bay or drag across available bays to select several.")</span></span></legend><p id="service-capacity-note" class="small" hidden></p><p id="availability-status" role="status"></p><div class="resource-options">@foreach(var resource in resources){
             var (clips, coverClip) = resource.HasSavedBookingMedia ? (resource.BookingClips, resource.BookingCoverClip)
                 : BayBookingMedia.DefaultVideos(Configuration, resource.Id, resource.Images.Length > 0);
@@ -169,8 +208,8 @@ else
                     <img draggable="false" class="bay-photo" src="@cover" alt="@(cover == BookingGallery.Fallback ? T("Venue overview") : resource.Name)" />
                     <span aria-hidden="true">↗</span>
                 </a>
-                <input data-service="@resource.Service" data-max-players="@resource.MaxPlayers" data-max-guests="@resource.MaxTotalGuests"
-                       type="@(change?.Booking.ResourceIds.Length == 1 ? "radio" : "checkbox")" name="ResourceIds" value="@resource.Id" checked="@(Model.ResourceIds.Contains(resource.Id))" />
+                <input data-service="@resource.Service" data-max-players="@resource.MaxPlayers" data-max-guests="@resource.MaxTotalGuests" data-max-non-players="@resource.MaxNonPlayers"
+                       type="checkbox" name="ResourceIds" value="@resource.Id" checked="@(Model.ResourceIds.Contains(resource.Id))" />
                 <span class="bay-option-copy">
                 <span class="bay-number">@resource.Name.Split(' ').Last()</span>
                 <strong>@resource.Name</strong>
@@ -194,7 +233,7 @@ else
         </fieldset>
 	<fieldset class="booking-step booking-contact">
 		<legend>@T(change is null ? "YOUR DETAILS" : "Contact details")</legend>
-        @if (booking is not null && change is not null)
+        @if (booking is not null && change is not null && !editable)
         {
             <dl class="booking-facts">
                 <div><dt>@T("Contact")</dt><dd data-reschedule-contact>@booking.FirstName @booking.LastName</dd></div>
@@ -221,14 +260,27 @@ else
         {
 		<div class="fields-grid">
 			<partial name="_BookingContactFields" model="Model" />
-            <div class="field"><div class="auth-input-wrap"><input asp-for="ContactBirthdate" type="date" asp-format="{0:yyyy-MM-dd}" autocomplete="bday" min="@today.AddYears(-121).AddDays(1).ToString("yyyy-MM-dd")" max="@today.AddYears(-18).ToString("yyyy-MM-dd")" required placeholder=" " aria-describedby="ContactBirthdate-feedback" /><label asp-for="ContactBirthdate">@T("Birthdate") *</label></div><span class="field-error" asp-validation-for="ContactBirthdate" id="ContactBirthdate-feedback"></span></div>
-<div class="field"><div class="auth-input-wrap"><input asp-for="Attendees" type="text" inputmode="numeric" autocomplete="off" pattern="[0-9]{1,3}" maxlength="3" min="1" max="640" placeholder=" " aria-describedby="Attendees-feedback" required /><label asp-for="Attendees">@T("Number of guests *")</label></div><span class="field-error" id="Attendees-feedback" aria-live="polite"></span></div>
-<div class="field booking-address"><div class="auth-input-wrap"><input asp-for="ContactAddress" required maxlength="250" autocomplete="street-address" placeholder=" " aria-describedby="ContactAddress-feedback" /><label asp-for="ContactAddress">@T("Your address *")</label></div><span class="field-error" asp-validation-for="ContactAddress" id="ContactAddress-feedback"></span></div>
-            <div class="field"><div class="auth-input-wrap"><input asp-for="NonPlayerGuests" type="number" min="0" placeholder=" " aria-describedby="NonPlayerGuests-feedback" /><label asp-for="NonPlayerGuests">@T("Non-playing guests (included in total)")</label></div><span class="field-error" id="NonPlayerGuests-feedback"></span></div>
+            <div class="booking-contact-pair">
+                <div class="field"><div class="auth-input-wrap"><input asp-for="ContactBirthdate" type="date" asp-format="{0:yyyy-MM-dd}" autocomplete="bday" min="@today.AddYears(-121).AddDays(1).ToString("yyyy-MM-dd")" max="@today.AddYears(-18).ToString("yyyy-MM-dd")" required="@(!editable)" placeholder=" " aria-describedby="ContactBirthdate-feedback" /><label asp-for="ContactBirthdate">@T("Birthdate") *</label></div><span class="field-error" asp-validation-for="ContactBirthdate" id="ContactBirthdate-feedback"></span></div>
+                <div class="field"><div class="auth-input-wrap"><input asp-for="ContactAddress" required="@(!editable)" maxlength="250" autocomplete="street-address" placeholder=" " aria-describedby="ContactAddress-feedback" /><label asp-for="ContactAddress">@T("Your address *")</label></div><span class="field-error" asp-validation-for="ContactAddress" id="ContactAddress-feedback"></span></div>
+            </div>
+            <div class="booking-guest-counts">
+                <div class="field"><div class="auth-input-wrap"><input asp-for="Attendees" type="text" inputmode="numeric" autocomplete="off" pattern="[0-9]{1,3}" maxlength="3" min="1" max="640" placeholder=" " aria-describedby="Attendees-feedback" required /><label asp-for="Attendees">@T("Total guests *")</label></div><span asp-validation-for="Attendees" class="field-error" id="Attendees-feedback" aria-live="polite"></span></div>
+                <div class="field" data-non-playing-guests><div class="auth-input-wrap"><input asp-for="NonPlayerGuests" type="number" min="0" placeholder=" " aria-describedby="NonPlayerGuests-feedback booking-guest-hint" /><label asp-for="NonPlayerGuests">@T("Non-playing guests")</label></div><span asp-validation-for="NonPlayerGuests" class="field-error" id="NonPlayerGuests-feedback" aria-live="polite"></span></div>
+                <p id="booking-guest-hint" class="booking-muted">@T("Include non-playing guests in your total. At least one guest must play.")</p>
+            </div>
             <fieldset id="program-learners" hidden disabled class="program-learners"><legend>@T("Learners")</legend>
             <input type="hidden" name="ClassSessionId" /><input type="hidden" name="ReviewedClassSessionId" /><input type="hidden" name="ReviewedLearnerCount" /><input type="hidden" name="learnerCount" />
             @{ ViewData["RosterCount"] = 8; ViewData["BookingRelationship"] = true; }<partial name="_LearnerFields" model="Model" /></fieldset>
-            <div class="field booking-notes"><div class="auth-input-wrap"><textarea asp-for="Notes" maxlength="1000" rows="2" placeholder=" " aria-describedby="Notes-feedback"></textarea><label asp-for="Notes">@T("Notes (optional)")</label></div><span asp-validation-for="Notes" class="field-error" id="Notes-feedback" aria-live="polite"></span></div><div class="booking-privacy"><label><input asp-for="PrivacyAccepted" required aria-describedby="PrivacyAccepted-feedback" /><span>@T("I have read the") <a href="/policies#privacy" data-open-policy-dialog="privacy" aria-haspopup="dialog" aria-controls="legal-privacy-dialog" aria-expanded="false">@T("privacy policy")</a> @T("and understand how my reservation details will be used.")</span></label><span asp-validation-for="PrivacyAccepted" class="field-error" id="PrivacyAccepted-feedback" aria-live="polite"></span></div>
+            <div class="field booking-notes"><div class="auth-input-wrap"><textarea asp-for="Notes" maxlength="1000" rows="2" placeholder=" " aria-describedby="Notes-feedback"></textarea><label asp-for="Notes">@T("Notes (optional)")</label></div><span asp-validation-for="Notes" class="field-error" id="Notes-feedback" aria-live="polite"></span></div>
+            @if (!editable) { <div class="booking-privacy"><label><input asp-for="PrivacyAccepted" required aria-describedby="PrivacyAccepted-feedback" /><span>@T("I have read the") <a href="/policies#privacy" data-open-policy-dialog="privacy" aria-haspopup="dialog" aria-controls="legal-privacy-dialog" aria-expanded="false">@T("privacy policy")</a> @T("and understand how my reservation details will be used.")</span></label><span asp-validation-for="PrivacyAccepted" class="field-error" id="PrivacyAccepted-feedback" aria-live="polite"></span></div> }
+        @if (editable)
+        {
+            <div class="field booking-notes"><div class="auth-input-wrap">
+                <textarea id="Reason" name="Reason" rows="2" maxlength="500" placeholder=" ">@(change!.Reason)</textarea>
+                <label for="Reason">@T("Reason for change (optional)")</label>
+            </div></div>
+        }
 		</div>
         }
 	</fieldset>
@@ -237,15 +289,25 @@ else
 		<div class="review-card">
 			<div class="review-card-body">
 				<div class="review-card-head"><span class="eyebrow">@T("FINAL CHECK")</span><div class="review-heading-row"><h3 id="review-service">@T("Regular simulator bay")</h3></div><p class="review-description">@T("Please confirm these details before you send your request.")</p></div>
-				@if (change is not null) { <h4>@T("Requested schedule")</h4> }
+				@if (change is not null) { <h4>@T(editable ? "Requested reservation" : "Requested schedule")</h4> }
 				<dl id="review-selection" class="review-list" aria-live="polite"></dl>
+                @if (ViewData["ChangeQuoteTotal"] is decimal proposedTotal)
+                {
+                    <p class="notice">@T("Review the updated price before submitting.") ₱@proposedTotal.ToString("N2")</p>
+                }
 				@if (booking is not null)
                 {
-                    var original = StaffReviewQueue.Local(booking.StartUtc);
+                    var originalStart = StaffReviewQueue.Local(booking.StartUtc);
                     var originalEnd = StaffReviewQueue.Local(booking.EndUtc);
                     var originalBays = string.Join(", ", booking.ResourceIds.Select(id => booking.ResourceNames.GetValueOrDefault(id, id)));
             <dl class="booking-facts">
-                <div><dt>@T("Original schedule")</dt><dd>@original.ToString("ddd, d MMM yyyy, h:mm tt")–@originalEnd.ToString("h:mm tt")<br />@originalBays</dd></div>
+                @if (editable)
+                {
+                    <div><dt>@T("Current experience")</dt><dd>@T(booking.RentalTitle ?? ReservationLabels.Service(booking.Service))</dd></div>
+                    <div><dt>@T("Current booking total")</dt><dd>@((booking.AgreedVipPrice ?? booking.RentalTotal)?.ToString("N2") ?? "—")</dd></div>
+                    <div><dt>@T("Contact details")</dt><dd>@booking.FirstName @booking.LastName · @booking.Phone · @booking.ContactEmail</dd></div>
+                }
+                <div><dt>@T("Original schedule")</dt><dd>@originalStart.ToString("ddd, d MMM yyyy, h:mm tt")–@originalEnd.ToString("h:mm tt")<br />@originalBays</dd></div>
                 @if (BookingRules.IsCoaching(booking.Service))
                 {
                     <div><dt>@T("Current coach")</dt><dd>@(booking.CoachName ?? T("Coach to be assigned"))
@@ -265,8 +327,17 @@ else
 			</div>
 			<div class="review-card-media"><img id="review-image" src="/media/facebook/venue-overview.webp" alt="" /></div>
 		</div>
+        @if (verifyEmail)
+        {
+            <div class="field">
+                @if (ViewData["ChangeEmailCodeSent"] is true) { <p role="status">@T("A verification code was sent to your new email address.")</p> }
+                <label for="EmailCode">@T("Email verification code")</label>
+                <input name="EmailCode" id="EmailCode" autocomplete="one-time-code" inputmode="numeric" maxlength="6" />
+                <button type="submit" name="intent" value="resend-change-code">@T("Resend code")</button>
+            </div>
+        }
 		<div id="review-policy-tip" class="review-policy-tip" hidden="@(change is not null)"><span class="info-tip review-info-tip"><button type="button" class="info-tip-btn" aria-label="@T("Review timing and bay hold details")" aria-describedby="review-policy-guidance" aria-expanded="false">i</button><span id="review-policy-guidance" class="info-tip-bubble" role="tooltip">@T("Submit anytime. Regular requests receive 30 minutes of staff review; VIP and coaching receive 60 minutes. The review clock pauses outside operating hours, and your selected bays are held until the review deadline. If review is overdue, confirmation depends on availability.")</span></span><span>@T("Review timing and bay hold details")</span></div>
-		@if (change is null && ViewData["DemoPayments"] is true)
+		@if (change is null && (ViewData["DemoPayments"] is true || ViewData["ReservationDepositsEnabled"] is true))
 		{
 			<p class="notice" id="whole-shop-policy">@T("Complete the 50% deposit within 60 minutes to confirm your rental.")</p>
 		}
@@ -280,7 +351,7 @@ else
 	}else
 	{
 
-		<button class="button" type="submit" id="booking-submit">@T(change is null ? "Submit reservation" : "Request schedule change")</button>
+		<button class="button" type="submit" id="booking-submit">@T(change is null ? "Submit reservation" : editable ? "Request reservation change" : "Request schedule change")</button>
 	}
 </div>
 </div><aside class="reservation-summary"><a href="/media/facebook/venue-overview.webp" data-booking-media class="summary-media"><img id="selection-image" src="/media/facebook/venue-overview.webp" alt="@T("Regular simulator bays")" /><span aria-hidden="true">↗</span></a><div class="summary"><h3 id="selection-service">@T(defaultExperience?.Title ?? "Regular simulator bay")</h3><p id="selection-rate" class="selection-rate"></p><p id="selection-description"></p><p id="selection-details"></p><dl id="live-selection"></dl></div></aside>

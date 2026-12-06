@@ -3,12 +3,19 @@ using HoleInHub.Data.Reservations;
 
 namespace HoleInHub.Business.Reservations;
 
+public sealed record ReportCustomer(string Customer, string FirstReservation, DateTime FirstSessionUtc, int Visits, bool Returning);
+public sealed record ReportCancellation(string Reference, string Customer, string Service, DateTime StartUtc,
+    DateTime CancelledUtc, string Actor, string Reason);
+
 public sealed record ReservationReport(IReadOnlyList<DashboardBooking> Rows, IReadOnlyDictionary<string, string> Services,
     IReadOnlyDictionary<string, int> Volume, IReadOnlyDictionary<string, int> ServiceCounts, IReadOnlyDictionary<string, double> BayHours,
     int NewCustomers, int ReturningCustomers, int UnmatchedReservations)
 {
     public BookingOutcomes Outcomes { get; init; } = new(default, default, default, default, default);
     public IReadOnlyList<OutcomeWeek> Weeks { get; init; } = [];
+    public IReadOnlyList<ReportCustomer> Customers { get; init; } = [];
+    public IReadOnlyList<ReportCancellation> Cancellations { get; init; } = [];
+    public IReadOnlyList<DashboardBooking> Unmatched { get; init; } = [];
 }
 
 public sealed partial class ReservationService
@@ -37,11 +44,12 @@ public sealed partial class ReservationService
         }
     }
 
-    public async Task<ReservationReport> GetReportAsync(DateOnly from, DateOnly to, string? service, CancellationToken ct)
+    public async Task<ReservationReport> GetReportAsync(DateOnly from, DateOnly to, string? service, CancellationToken ct, bool includeExportDetails = false)
     {
         DashboardMetrics.ValidateRange(from, to);
         var start = DashboardMetrics.Utc(from);
-        var source = await persistence.ReadDashboardRowsAsync(start, DashboardMetrics.Utc(to.AddDays(1)), ct);
+        var end = DashboardMetrics.Utc(to.AddDays(1));
+        var source = await persistence.ReadDashboardRowsAsync(start, end, ct);
         ValidateReportSize(source.Count);
 
         var services = source.Select(row => row.Service).Distinct().Order(StringComparer.Ordinal)
@@ -49,8 +57,10 @@ public sealed partial class ReservationService
         var rows = source.Where(row => string.IsNullOrEmpty(service) || row.Service == service)
             .OrderBy(row => row.StartUtc).ThenBy(row => row.Id, StringComparer.Ordinal).ToArray();
         var (profiles, returning) = await persistence.ReadReportProfilesAsync(rows.Select(row => row.Id).ToArray(), start, ct);
-        var outcomes = await persistence.ReadOutcomeRowsAsync(start, DashboardMetrics.Utc(to.AddDays(1)), service, ct);
+        var outcomes = await persistence.ReadOutcomeRowsAsync(start, end, service, ct);
         ValidateReportSize(outcomes.Count);
+        var cancellations = includeExportDetails ? await persistence.ReadReportCancellationsAsync(start, end, service, ct) : [];
+        ValidateReportSize(cancellations.Count);
         var weeks = new List<OutcomeWeek>();
         for (var day = from; day <= to;)
         {
@@ -61,7 +71,9 @@ public sealed partial class ReservationService
         return CalculateReport(from, to, rows, services, profiles, returning) with
         {
             Outcomes = BookingOutcomes.ForPeriod(outcomes, from, to),
-            Weeks = weeks
+            Weeks = weeks,
+            Cancellations = cancellations.Select(row => new ReportCancellation(row.Reference, row.Customer,
+                DashboardMetrics.ServiceLabel(row.Service), row.StartUtc, row.CancelledUtc, row.Actor, row.Reason)).ToArray()
         };
     }
 
@@ -106,10 +118,18 @@ public sealed partial class ReservationService
             }
         }
         var bookings = rows.Select(ToScheduleBooking).ToArray();
-        var customerIds = profiles.Values.Distinct().ToArray();
-        var repeat = customerIds.Count(returning.Contains);
+        var customers = bookings.Where(row => row.Status is ("Completed" or AttendanceRules.AwaitingSettlement)
+                && profiles.ContainsKey(row.Id))
+            .GroupBy(row => profiles[row.Id]).Select(group =>
+            {
+                var first = group.OrderBy(row => row.StartUtc).ThenBy(row => row.Id, StringComparer.Ordinal).First();
+                return new ReportCustomer(first.Guest, first.Reference, first.StartUtc, group.Count(), returning.Contains(group.Key));
+            }).OrderBy(row => row.FirstSessionUtc).ThenBy(row => row.FirstReservation, StringComparer.Ordinal).ToArray();
+        var repeat = customers.Count(row => row.Returning);
+        var unmatched = bookings.Where(row => !profiles.ContainsKey(row.Id)).ToArray();
         return new(bookings, services, volume, bookings.GroupBy(row => row.Service).ToDictionary(group => group.Key, group => group.Count()),
-            hours, customerIds.Length - repeat, repeat, rows.Count - profiles.Count);
+            hours, customers.Length - repeat, repeat, unmatched.Length)
+        { Customers = customers, Unmatched = unmatched };
     }
 
     private static DashboardBooking ToScheduleBooking(DashboardRow row) => ToDashboardBooking(row) with

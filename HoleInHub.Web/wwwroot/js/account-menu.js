@@ -77,8 +77,11 @@
     if (badges.length) {
         let refreshing = false;
         let readVersion = 0;
-        function showUnread(unread) {
-            for (const badge of badges) badge.hidden = !unread;
+        function showUnread(count) {
+            for (const badge of badges) {
+                badge.querySelector('[data-unread-count]').textContent = count > 99 ? '99+' : String(count);
+                badge.hidden = count === 0;
+            }
         }
         async function refreshUnread() {
             if (document.hidden || refreshing) return;
@@ -88,14 +91,14 @@
                 const response = await fetch('/notifications/unread', { signal: AbortSignal.timeout(5000) });
                 if (response.ok && !response.redirected) {
                     const status = await response.json();
-                    if (version === readVersion && typeof status.unread === 'boolean') showUnread(status.unread);
+                    if (version === readVersion && Number.isInteger(status.count)) showUnread(status.count);
                 }
             } catch { /* Keep the last known badge state when the network is unavailable. */ }
             finally { refreshing = false; }
         }
         document.addEventListener('notifications:read', event => {
             readVersion++;
-            showUnread(event.detail > 0);
+            showUnread(event.detail);
         });
         document.addEventListener('visibilitychange', refreshUnread);
         window.addEventListener('focus', refreshUnread);

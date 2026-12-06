@@ -17,8 +17,11 @@ public sealed class StaffPinService(StaffPinPersistence persistence, TimeProvide
     public Task<bool> TakeDeviceAttemptAsync(string device, CancellationToken ct) =>
         persistence.TakeAttemptAsync("desktop:" + device, clock.GetUtcNow().UtcDateTime, 20, ct);
 
-    public Task<bool> TakeEmployeeAttemptAsync(string accountId, CancellationToken ct) =>
-        persistence.TakeAttemptAsync("employee:" + accountId, clock.GetUtcNow().UtcDateTime, 5, ct);
+    public Task<StaffPinSignInAttempt> TakeSignInAttemptAsync(string device, CancellationToken ct) =>
+        persistence.TakeSignInAttemptAsync("pin-sign-in:" + device, clock.GetUtcNow().UtcDateTime, ct);
+
+    public Task ResetSignInAttemptsAsync(string device, CancellationToken ct) =>
+        persistence.ResetSignInAttemptsAsync("pin-sign-in:" + device, ct);
 
     public async Task<StaffPinSecret?> ReadAsync(string accountId, CancellationToken ct)
     {

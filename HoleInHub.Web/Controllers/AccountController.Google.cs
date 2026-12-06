@@ -94,7 +94,14 @@ public sealed partial class AccountController
         await HttpContext.SignOutAsync(IdentityConstants.ExternalScheme);
         await signIn.SignInAsync(user, CustomerSession(!user.Roles.Any(StaffRoles.Workspace.Contains)), "Google");
         TempData["PageArrival"] = true;
-        new HoleInHubReservationManagementSubsystem.ViewModels.ToastNotice("success", created ? "Account created" : user.WelcomeTitle, "Welcome to Hole In Hub.", Icon: created ? null : "sign-in").Store(TempData);
+        if (created)
+        {
+            new HoleInHubReservationManagementSubsystem.ViewModels.ToastNotice("success", "Account created", "Welcome to Hole In Hub.").Store(TempData);
+        }
+        else
+        {
+            await StoreSignInNoticeAsync(user, admin: false, "Welcome to Hole In Hub.");
+        }
         return LocalRedirect(SafeReturnUrl(returnUrl) ?? "/");
     }
 }

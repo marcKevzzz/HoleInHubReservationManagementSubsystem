@@ -39,16 +39,19 @@ public sealed partial class StaffBlockHttpTests
         };
         try
         {
+            var evening = Fixture("Evening", "VIP", "Cancelled", 65, 66);
+            var future = Fixture("Future", "VIP", "Cancelled", 240, 241);
+            evening.History = [new() { EventType = "ReservationCancelled", AtUtc = midnight.AddHours(40), Actor = "Staff", Reason = "Changed plans" }];
+            future.History = [new() { EventType = "ReservationCancelled", AtUtc = midnight.AddHours(42), Actor = "Customer", Reason = "Travel" }];
             await context.Database.GetCollection<ReservationRecord>("reservations").InsertManyAsync([
                 Fixture("Prior", "Regular", "Completed", -24, -23),
                 Fixture("Overnight", "Regular", "Completed", 23.5, 24.75),
-                Fixture("Morning", "VIP", "Confirmed", 56, 57),
-                Fixture("Evening", "VIP", "Cancelled", 65, 66),
-                Fixture("Absent", "Regular", "No-show", 67, 68)
+                Fixture("Morning", "VIP", "Completed", 56, 57),
+                evening, Fixture("Absent", "Regular", "No-show", 67, 68), future
             ]);
             await context.Database.GetCollection<CustomerMembershipRecord>(CustomerProfilePersistence.MembershipsName).InsertManyAsync([
                 new() { Id = "Prior", ProfileId = "returning" }, new() { Id = "Overnight", ProfileId = "returning" },
-                new() { Id = "Morning", ProfileId = "new" }, new() { Id = "Evening", ProfileId = "new" }
+                new() { Id = "Morning", ProfileId = "new" }, new() { Id = "Evening", ProfileId = "cancelled-only" }
             ]);
             var from = empty ? "2026-11-15" : "2026-11-10";
             var to = empty ? "2026-11-17" : "2026-11-12";
@@ -60,7 +63,7 @@ public sealed partial class StaffBlockHttpTests
             var count = empty ? 0 : 4;
             string[] details = empty ? [] : [
                 "HIH-Overnight|Sample Overnight|Regular|East, West|2026-11-10 23:30|2026-11-11 00:45|Completed",
-                "HIH-Morning|Sample Morning|VIP|East, West|2026-11-12 08:00|2026-11-12 09:00|Confirmed",
+                "HIH-Morning|Sample Morning|VIP|East, West|2026-11-12 08:00|2026-11-12 09:00|Completed",
                 "HIH-Evening|Sample Evening|VIP|East, West|2026-11-12 17:00|2026-11-12 18:00|Cancelled",
                 "HIH-Absent|Sample Absent|Regular|East, West|2026-11-12 19:00|2026-11-12 20:00|No-show"
             ];
@@ -72,7 +75,7 @@ public sealed partial class StaffBlockHttpTests
             var customers = new[] { "New customers", "Returning customers", "Reservations without a matched customer" }
                 .Select(label => label + "|" + (empty ? 0 : 1)).ToArray();
             string[] statuses = empty ? ["Cancelled|0|0", "Completed|0|0", "No-show|0|0", "Pending|0|0"]
-                : ["Cancelled|1|25", "Completed|1|25", "Confirmed|1|25", "No-show|1|25", "Pending|0|0"];
+                : ["Cancelled|1|25", "Completed|2|50", "No-show|1|25", "Pending|0|0"];
             Assert.Equal(new[] { $"From (Manila)|{from}", $"To (Manila)|{to}", "Service|All services",
                 "Reservation list status|All statuses", $"Total reservations|{count}", $"Matching reservations|{count}" }, tabs["Summary"]);
             Assert.Equal(statuses, tabs["Status breakdown"]);
@@ -81,7 +84,17 @@ public sealed partial class StaffBlockHttpTests
             Assert.Equal(hours, tabs["Reserved bay-hours"]);
             Assert.Equal(customers, tabs["Customer trends"]);
             Assert.Equal(details, tabs["Reservations"]);
-            Assert.Equal(7, tabs.Count);
+            Assert.Equal(14, tabs.Count);
+            Assert.Equal(empty ? [] : new[] { "Sample Morning|HIH-Morning|2026-11-12 08:00|1" }, tabs["New customers"]);
+            Assert.Equal(empty ? [] : new[] { "Sample Overnight|HIH-Overnight|2026-11-10 23:30|1" }, tabs["Returning customers"]);
+            Assert.Equal(empty ? [] : new[] {
+                "HIH-Evening|Sample Evening|VIP|2026-11-12 17:00|2026-11-11 16:00|Staff|Changed plans",
+                "HIH-Future|Sample Future|VIP|2026-11-20 00:00|2026-11-11 18:00|Customer|Travel"
+            }, tabs["Cancellations"]);
+            Assert.Equal(empty ? [] : new[] { details[2] }, tabs["Cancelled sessions"]);
+            Assert.Equal(empty ? [] : new[] { details[3] }, tabs["No-shows"]);
+            Assert.Equal(empty ? [] : new[] { details[3] }, tabs["Unmatched reservations"]);
+            Assert.Equal(empty ? 10 : 5, tabs["Weekly outcomes"].Length);
             Assert.Equal(details, csv.Skip(1).TakeWhile(line => line.StartsWith("HIH-")));
             Assert.Equal(new[] { $"From|{from}", $"To|{to}", "Service|All services", "Reservation list status|All statuses" },
                 Between("Report filters (Manila)|Value", "Reservation summary|Count|Share of total"));
@@ -90,12 +103,13 @@ public sealed partial class StaffBlockHttpTests
             Assert.Equal(volume, Between("Reservation volume (Manila date)|Reservations", "Service usage|Reservations"));
             Assert.Equal(usage, Between("Service usage|Reservations", "Reserved bay-hours (Manila hour)|Bay-hours"));
             Assert.Equal(hours, Between("Reserved bay-hours (Manila hour)|Bay-hours", "Customer trends|Count"));
-            Assert.Equal(customers, Between("Customer trends|Count", null));
+            Assert.Equal(customers, Between("Customer trends|Count", "New customers"));
+            Assert.Equal(tabs["Cancellations"], Between("Cancellations", "Cancelled sessions").Skip(1));
 
             Assert.Matches($"Total reservations</dt><dd><a[^>]*>{count}</a>", html);
             foreach (var status in new[] { "Completed", "Cancelled", "No-show" })
             {
-                Assert.Contains($"aria-label=\"{(empty ? 0 : 1)} {status} reservations\"", html);
+                Assert.Contains($"aria-label=\"{(empty ? 0 : status == "Completed" ? 2 : 1)} {status} reservations\"", html);
             }
             if (empty)
             {

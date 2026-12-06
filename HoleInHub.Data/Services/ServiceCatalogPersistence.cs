@@ -19,6 +19,8 @@ public sealed class ServiceCatalogRecord
     public bool Deleted { get; set; }
     public string DepositType { get; set; } = "None";
     [BsonRepresentation(MongoDB.Bson.BsonType.Decimal128)] public decimal DepositValue { get; set; }
+    [BsonIgnoreIfNull] public int? DepositMinimumMinutes { get; set; }
+    [BsonIgnoreIfNull] public int? DepositMinimumBays { get; set; }
     public long Revision { get; set; }
     public string CommandId { get; set; } = "";
     public string CommandHash { get; set; } = "";

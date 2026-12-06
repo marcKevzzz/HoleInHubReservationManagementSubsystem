@@ -17,6 +17,8 @@ public sealed class StaffNotificationsController(NotificationDeliveryService not
         var model = await notifications.ListAsync(User.FindFirstValue(ClaimTypes.NameIdentifier)!, null, page, ct, operational: true, compact: User.IsInRole(StaffRoles.Admin));
         ViewData["NotificationUnread"] = model.Unread;
         ViewData["AttendanceReminders"] = await reservations.AttendanceRemindersAsync(ct);
+        ViewData["NotificationBookings"] = await reservations.GetStaffNotificationBookingsAsync(
+            model.Items.Select(item => item.ReservationId).OfType<string>().Distinct().ToArray(), ct);
         return View(model);
     }
 
@@ -26,5 +28,20 @@ public sealed class StaffNotificationsController(NotificationDeliveryService not
         if (!ModelState.IsValid || rows.Length is 0 or > NotificationDeliveryService.PageSize) { return BadRequest(); }
         var unread = await notifications.MarkRowsReadAsync(User.FindFirstValue(ClaimTypes.NameIdentifier)!, rows, ct, operational: true);
         return Json(new { unread });
+    }
+
+    [HttpPost("read-all")]
+    public async Task<IActionResult> MarkAllRead(int page, CancellationToken ct)
+    {
+        await notifications.MarkAllReadAsync(User.FindFirstValue(ClaimTypes.NameIdentifier)!, ct, operational: true);
+        return RedirectToAction(nameof(Index), new { page });
+    }
+
+    [HttpPost("read"), RequestSizeLimit(32768)]
+    public async Task<IActionResult> MarkRead(NotificationReadRow row, int page, CancellationToken ct)
+    {
+        if (!ModelState.IsValid) { return BadRequest(); }
+        await notifications.MarkRowsReadAsync(User.FindFirstValue(ClaimTypes.NameIdentifier)!, [row], ct, operational: true);
+        return RedirectToAction(nameof(Index), new { page });
     }
 }

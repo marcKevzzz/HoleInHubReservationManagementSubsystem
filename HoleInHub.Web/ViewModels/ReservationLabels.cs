@@ -28,9 +28,15 @@ public static class ReservationLabels
     {
         "AwaitingDeposit" => "Awaiting deposit",
         "DepositReceived" => "Deposit received",
+        "DemoDepositPaid" => "Deposit paid · Demo",
+        "DemoDepositRefunded" => "Deposit refunded · Demo",
+        "DemoDepositRetained" => "Deposit retained · Demo",
         "Failed" => "Payment failed — retry before the deposit deadline",
         "CheckoutCancelled" => "Checkout cancelled — retry before the deposit deadline",
         "LatePayment" => "Late payment — reconciliation required",
+        "Refunded" => "Deposit refunded",
+        "RefundPending" => "Refund pending",
+        "DepositRetained" => "Deposit retained",
         _ => "No deposit required"
     };
 }

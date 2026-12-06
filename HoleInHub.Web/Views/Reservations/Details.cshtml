@@ -2,11 +2,12 @@
 @using HoleInHub.Business.Reservations
 @model ReservationDto
 @inject TimeProvider Clock
-@inject ReservationService Reservations
 @{
     ViewData["Title"] = T("Reservation details");
     var now = Clock.GetUtcNow().UtcDateTime;
+    var token = ViewData["AccessToken"] as string;
     var overdue = ReservationService.IsReviewOverdue(Model, now);
+    var payingDeposit = Model.DepositDeadlineUtc.HasValue && Model.PaymentStatus == "AwaitingDeposit" && Model.Status == "Pending";
     var needsRebooking = Model.Status == "Rejected" && Model.History.Any(entry => entry.Status == "Reschedule requested");
     var start = TimeZoneInfo.ConvertTimeFromUtc(Model.StartUtc, ReservationRules.Manila);
     var end = TimeZoneInfo.ConvertTimeFromUtc(Model.EndUtc, ReservationRules.Manila);
@@ -76,14 +77,24 @@
                 @if (Model.Service != "WholeShop" && (Model.RentalTotal.HasValue || Model.AgreedVipPrice.HasValue) && Model.History.Any(item => item.Status == "Session extended")) { <p class="booking-muted">@T("Contact the venue for additional time charges.")</p> }
             </section>
             <partial name="~/Views/Reservations/_FamilyLearners.cshtml" model="Model" />
-            @if (Model.Service == "WholeShop")
+            @if (Model.Service == "WholeShop" || Model.DepositDeadlineUtc.HasValue || Model.VerifiedPosDepositAmount.HasValue)
             {
                 <section class="booking-detail-section" aria-labelledby="booking-deposit">
                     <h2 id="booking-deposit">@T("Deposit")</h2>
                     <dl class="booking-facts">
-                        <div class="booking-fact-wide"><dt>@T("Deposit status")</dt><dd>@T(ReservationLabels.Payment(Model.PaymentStatus))</dd></div>
+                        <div class="booking-fact-wide"><dt>@T("Deposit status")</dt><dd>@T(ReservationLabels.Payment(Model.DepositDisplayStatus))</dd></div>
                         <div><dt>@T("Rental total")</dt><dd>₱@Model.RentalTotal?.ToString("N2")</dd></div>
                         <div><dt>@T("Deposit")</dt><dd>₱@Model.DepositAmount?.ToString("N2")</dd></div>
+                        @if (Model.DisplayRefundAmount is decimal refunded && Model.DisplayRefundUtc is DateTime refundTime)
+                        {
+                            <div><dt>@T("Amount refunded")</dt><dd>₱@refunded.ToString("N2")</dd></div>
+                            <div><dt>@T("Refund recorded")</dt><dd>@TimeZoneInfo.ConvertTimeFromUtc(refundTime, ReservationRules.Manila).ToString("d MMM yyyy, h:mm tt")</dd></div>
+                        }
+                        @if (Model.DepositDeadlineUtc is DateTime depositDeadline && Model.PaymentStatus == "AwaitingDeposit" && Model.Status == "Pending")
+                        {
+                            <div><dt>@T("Deposit deadline")</dt><dd>@TimeZoneInfo.ConvertTimeFromUtc(depositDeadline, ReservationRules.Manila).ToString("d MMM yyyy, h:mm tt")</dd></div>
+                            <div><a class="button" asp-controller="Reservations" asp-action="Checkout" asp-route-id="@Model.Id" asp-route-token="@token" asp-route-guest="@(ViewData["GuestAccess"] is true ? "true" : null)">@T("Review deposit")</a></div>
+                        }
                     </dl>
                 </section>
             }
@@ -120,8 +131,8 @@
         </div>
         <aside class="booking-status-sidebar" data-status="@Model.Status" aria-labelledby="booking-status">
             <h2 id="booking-status">@T("Reservation status")</h2>
-            <p class="booking-current-status">@(overdue ? T("Pending · Overdue") : needsRebooking ? T("Choose another time") : T(Model.Status))</p>
-            @if (Model.Status == "Pending")
+            <p class="booking-current-status">@(payingDeposit ? T("Awaiting deposit") : overdue ? T("Pending · Overdue") : needsRebooking ? T("Choose another time") : T(Model.Status))</p>
+            @if (Model.Status == "Pending" && !payingDeposit)
             {
                 <p>@T(Model.Service == "WholeShop" ? "Awaiting the 50% deposit." : "Awaiting staff review.") @T("This request does not confirm your reservation.")</p>
                 <dl class="booking-deadline"><dt>@(Model.Service == "WholeShop" ? T("Payment deadline") : T("Review deadline")) · Asia/Manila</dt><dd>@TimeZoneInfo.ConvertTimeFromUtc(Model.ReviewDeadlineUtc, ReservationRules.Manila).ToString("dd MMM yyyy h:mm tt")</dd></dl>
@@ -165,11 +176,19 @@
                 <p>@T("The original slot is unavailable. You can choose another time.")</p>
                 <a class="button button-secondary" asp-controller="Reservations" asp-action="Create">@T("Choose another time")</a>
             }
-            @if (Model.ScheduleChange is { } proposal)
+            @if (Model.ClassSessionId is null && Model.PackageId is null && Model.Service != "KpgaGroup" && Model.ScheduleChange is { } proposal)
             {
-                <section class="booking-change-status" aria-labelledby="booking-change-heading">
-                    <h2 id="booking-change-heading">@T("Schedule change") <span data-status="@proposal.Status">@T(proposal.Status)</span></h2>
+                <section class="booking-change-status" data-status="@proposal.Status" aria-labelledby="booking-change-heading">
+                    <header>
+                        <h2 id="booking-change-heading">@T("Reservation change")</h2>
+                        <p class="booking-current-status">@T(proposal.Status)</p>
+                    </header>
                     <dl class="booking-facts">
+                        @if (proposal.Details is { } details)
+                        {
+                            <div><dt>@T("Experience")</dt><dd>@T(details.ServiceTitle ?? ReservationLabels.Service(details.Service))</dd></div>
+                            <div><dt>@T("Number of guests")</dt><dd>@details.Attendees</dd></div>
+                        }
                         <div><dt>@T(proposal.Status == "Approved" ? "New schedule" : "Requested schedule")</dt>
                             <dd>@StaffReviewQueue.Local(proposal.StartUtc).ToString("ddd, d MMM, h:mm tt")–@StaffReviewQueue.Local(proposal.EndUtc).ToString("h:mm tt")</dd></div>
                         @if (proposal.ResourceIds.Length > 0)
@@ -181,11 +200,11 @@
                     @if (proposal.Status == "Pending") { <p class="booking-muted">@T("Your original booking stays reserved until staff approves.")</p> }
                 </section>
             }
-            @if (ReservationService.CanRequestScheduleChange(Model, now) && !await Reservations.IsJuniorProgramAsync(Model, Context.RequestAborted))
+            @if (ReservationService.CanRequestScheduleChange(Model, now))
             {
                 <a class="button button-secondary booking-detail-action" asp-controller="Reservations" asp-action="Change" asp-route-id="@Model.Id" asp-route-token="@ViewData["AccessToken"]"
                    asp-route-guest="@(ViewData["GuestAccess"] is true ? "true" : null)">
-                    <span>@T("Request schedule change")</span>
+                    <span>@T("Change reservation")</span>
                     <partial name="_StaffIcon" model="@("arrow-right")" />
                 </a>
             }
@@ -193,7 +212,7 @@
             {
                 <details class="booking-cancellation booking-cancel-confirmation" data-booking-cancel>
                     <summary class="button booking-detail-action booking-danger">
-                        <span>@(Model.Service == "WholeShop" ? T("Request cancellation") : T("Cancel reservation"))</span>
+                        <span>@T(Model.Service == "WholeShop" ? "Request cancellation" : Model.ClassSessionId is not null || Model.PackageId is not null ? "Cancel registration" : "Cancel reservation")</span>
                         <partial name="_StaffIcon" model="@("arrow-right")" />
                     </summary>
                     <form asp-controller="Reservations" asp-action="RequestCancellation" asp-route-id="@Model.Id"
@@ -201,11 +220,19 @@
                         <input type="hidden" name="token" value="@ViewData["AccessToken"]" />
                         @if (Model.Service == "WholeShop")
                         {
-                            <p>@T("Staff review this cancellation. Arrange any deposit refund with the venue.")</p>
+                            <p>@T("Staff review this cancellation before releasing the reservation.")</p>
+                        }
+                        else if (Model.ClassSessionId is not null || Model.PackageId is not null)
+                        {
+                            <p>@T("This cancels your registration and releases any remaining lesson seats.")</p>
                         }
                         else
                         {
                             <p>@T("This cancels your reservation immediately and releases any remaining bay hold.")</p>
+                        }
+                        @if (Model.VerifiedPosDepositAmount is > 0)
+                        {
+                            <p>@T("A full deposit refund is due once the reservation is cancelled.")</p>
                         }
                         <label class="booking-reason">@T("Reason for cancelling (optional)")<textarea name="reason" rows="3" maxlength="500"></textarea></label>
                         <button class="button booking-danger" type="submit">@(Model.Service == "WholeShop" ? T("Send cancellation request") : T("Confirm cancellation"))</button>

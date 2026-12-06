@@ -137,14 +137,17 @@ public static class PricingRules
 
         var rawTotal = lines.Sum(line => line.Amount);
         var total = Round(rawTotal);
-        var deposit = service == "WholeShop" ? rawTotal / 2 : depositType switch
-        {
-            "Peso" => Math.Min(rawTotal, depositValue),
-            "Percentage" => rawTotal * depositValue / 100m,
-            _ => 0m
-        };
-        return new(total, Round(deposit), revision, lines);
+        var deposit = service == "WholeShop" ? Round(rawTotal / 2) : Deposit(rawTotal, depositType, depositValue);
+        return new(total, deposit, revision, lines);
     }
+
+    internal static decimal Deposit(decimal total, string depositType, decimal depositValue) =>
+        Round(depositType switch
+        {
+            "Peso" => Math.Min(total, depositValue),
+            "Percentage" => total * depositValue / 100m,
+            _ => 0m
+        });
 
     public static string Summary(string service, ServicePricing pricing) => service switch
     {

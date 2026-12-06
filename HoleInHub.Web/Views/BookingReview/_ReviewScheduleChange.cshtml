@@ -14,7 +14,7 @@
                 var options = ViewData["ChangeBays"] as IReadOnlyList<ResourceDto> ?? [];
                 var canApprove = booking.ClassSessionId is null && booking.Status == "Confirmed" && !booking.CancellationRequested && now < booking.StartUtc && now < proposal.StartUtc;
                 <section class="review-section review-decision schedule-change-review">
-                    <h2>Requested schedule change</h2>
+                    <h2>@(proposal.Details is null ? "Requested schedule change" : "Requested reservation change")</h2>
                     @if (booking.ClassSessionId is not null) { <p>Review this request against the published lesson schedule.</p> }
                     <dl class="review-facts">
                         <dt>Current</dt><dd>@start.ToString("d MMM, h:mm tt")–@end.ToString("h:mm tt")<br />@StaffReviewQueue.Bays(booking)</dd>
@@ -28,6 +28,19 @@
                             </dd>
                         }
                         <dt>Reason</dt><dd>@proposal.Reason</dd>
+                        @if (proposal.Details is { } details)
+                        {
+                            <dt>Experience</dt><dd>@(booking.RentalTitle ?? ReservationLabels.Service(booking.Service)) → @(details.ServiceTitle ?? ReservationLabels.Service(details.Service))</dd>
+                            <dt>Guests</dt><dd>@booking.Attendees → @details.Attendees</dd>
+                            @if (booking.NonPlayerGuests != details.NonPlayerGuests) { <dt>Non-playing guests</dt><dd>@booking.NonPlayerGuests → @details.NonPlayerGuests</dd> }
+                            @if (booking.FirstName != details.FirstName || booking.LastName != details.LastName) { <dt>Contact name</dt><dd>@booking.FirstName @booking.LastName → @details.FirstName @details.LastName</dd> }
+                            @if (booking.Phone != details.Phone) { <dt>Mobile number</dt><dd>@booking.Phone → @details.Phone</dd> }
+                            @if (booking.ContactEmail != details.Email) { <dt>Email</dt><dd>@booking.ContactEmail → @details.Email</dd> }
+                            @if (booking.ContactBirthdate != details.ContactBirthdate) { <dt>Birthdate</dt><dd>@booking.ContactBirthdate → @details.ContactBirthdate</dd> }
+                            @if (booking.ContactAddress != details.ContactAddress) { <dt>Address</dt><dd>@booking.ContactAddress → @details.ContactAddress</dd> }
+                            @if (booking.Notes != details.Notes) { <dt>Notes</dt><dd>@booking.Notes → @details.Notes</dd> }
+                            @if (booking.RentalTotal != details.Total) { <dt>Booking total</dt><dd>@booking.RentalTotal?.ToString("N2") → @details.Total?.ToString("N2")</dd> }
+                        }
                     </dl>
                     <form asp-action="DecideChange" asp-route-id="@booking.Id" asp-route-date="@date" asp-route-returnSchedule="@ViewData["ScheduleListUrl"]"
                           asp-route-fromQueue="@Model.FromQueue" asp-route-day="@Model.Queue.Day" asp-route-page="@(Model.Queue.Page > 1 ? Model.Queue.Page : (int?)null)" asp-route-sort="@Model.Queue.Sort"
@@ -35,6 +48,17 @@
                         <input type="hidden" name="proposalId" value="@proposal.Id" />
                         <input type="hidden" name="expectedRevision" value="@booking.Revision" />
                         @if (canApprove)
+                        {
+                        if (proposal.Details is not null)
+                        {
+                            @foreach (var bay in proposal.ResourceIds) { <input type="hidden" name="resources" value="@bay" /> }
+                            @if (BookingRules.IsCoaching(proposal.Details.Service) && (!booking.CoachConfirmed || proposal.Details.Service != booking.Service
+                                || proposal.Details.ServiceEntryId != booking.ServiceEntryId || proposal.StartUtc != booking.StartUtc || proposal.EndUtc != booking.EndUtc))
+                            {
+                                <label><input type="checkbox" name="confirmCoach" value="true" /> I confirm coach availability for the proposed session.</label>
+                            }
+                        }
+                        else
                         {
                         <fieldset><legend>Assign @booking.ResourceIds.Length @(booking.ResourceIds.Length == 1 ? "bay" : "bays")</legend>
                             <div class="staff-create-bays">
@@ -48,6 +72,7 @@
                             }
                             </div>
                         </fieldset>
+                        }
                         <p class="attendance-note">Availability is checked when you approve.</p>
                         }
                         <div class="review-note-field">
@@ -58,8 +83,8 @@
                             @if (canApprove)
                             {
                                 <details class="review-action"><summary class="button">Approve change</summary>
-                                    <p>This replaces the original schedule. @(Model.Context.HasEmail ? "The customer will be notified by email." : "Contact the guest by phone.")</p>
-                                    <button class="button" type="submit" name="decision" value="approve">Confirm schedule change</button>
+                                    <p>This applies the requested changes to the current reservation. @(Model.Context.HasEmail ? "The customer will be notified by email." : "Contact the guest by phone.")</p>
+                                    <button class="button" type="submit" name="decision" value="approve">Confirm change</button>
                                 </details>
                             }
                             else

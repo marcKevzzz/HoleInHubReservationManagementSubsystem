@@ -28,13 +28,14 @@ public sealed class CustomerInboxActionsTests(MongoDbFixture fixture) : IClassFi
         Assert.Equal(31, (await persistence.ReadCustomerNotificationsAsync("owner", types, 0, 100, default)).Length);
         await persistence.DismissCustomerNotificationsAsync("owner", types, [new(owner.Id, 2, now.AddMinutes(-2))], default);
         Assert.Equal(29, (await persistence.ReadCustomerNotificationsAsync("owner", types, 0, 100, default, true)).Length);
+        Assert.Equal(29, await persistence.CountUnreadCustomerNotificationsAsync("owner", types, default));
         await persistence.MarkAllCustomerNotificationsReadAsync("owner", types, now, default);
         var remaining = await persistence.ReadCustomerNotificationsAsync("owner", types, 0, 100, default, true);
         Assert.Single(remaining);
         Assert.Equal(31, remaining[0].Index);
-        Assert.True(await persistence.HasUnreadCustomerNotificationsAsync("other", types, default));
+        Assert.Equal(1, await persistence.CountUnreadCustomerNotificationsAsync("other", types, default));
         await persistence.MarkAllCustomerNotificationsReadAsync("owner", types, now.AddDays(2), default);
-        Assert.False(await persistence.HasUnreadCustomerNotificationsAsync("owner", types, default));
+        Assert.Equal(0, await persistence.CountUnreadCustomerNotificationsAsync("owner", types, default));
         var saved = await collection.Find(x => x.Id == owner.Id).SingleAsync();
         Assert.Equal(32, saved.History.Count);
         Assert.Contains(2, saved.CustomerDismissedHistory!);

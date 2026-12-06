@@ -1,9 +1,12 @@
 using System.Security.Claims;
 using System.Text;
 using HoleInHub.Business.Accounts;
+using HoleInHub.Business.Reservations;
+using HoleInHub.Business.Services;
 using HoleInHub.Web.Accounts;
 using HoleInHub.Web.ViewModels;
 using HoleInHubReservationManagementSubsystem.Controllers;
+using HoleInHubReservationManagementSubsystem.Localization;
 using HoleInHubReservationManagementSubsystem.ViewModels;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.DataProtection;
@@ -18,7 +21,7 @@ namespace HoleInHub.Web.Controllers;
 public sealed partial class AccountController(UserManager<AccountUser> users, SignInManager<AccountUser> signIn,
     IHostEnvironment environment,
     AccountService accounts, IAuthenticationSchemeProvider schemes, EmailVerificationService verification,
-    IDataProtectionProvider protection, TimeProvider clock) : Controller
+    IDataProtectionProvider protection, TimeProvider clock, ReservationService reservations, NotificationDeliveryService delivery) : Controller
 {
     [HttpGet("sign-up")]
     public async Task<IActionResult> SignUp(string? returnUrl) => await SignedInDestinationAsync(returnUrl) is { } destination
@@ -83,6 +86,11 @@ public sealed partial class AccountController(UserManager<AccountUser> users, Si
         if (user is not null)
         {
             var result = await signIn.CheckPasswordSignInAsync(user, model.Password, true);
+            if (result.IsLockedOut && user.LockoutEnd is { } until)
+            {
+                SignInPause.Apply(this, until, clock.GetUtcNow());
+                return View(model);
+            }
             if (result.Succeeded)
             {
                 await signIn.SignInWithClaimsAsync(user, CustomerSession(model.RememberMe && !user.Roles.Any(StaffRoles.Workspace.Contains)),
@@ -103,13 +111,44 @@ public sealed partial class AccountController(UserManager<AccountUser> users, Si
                     ]);
                 }
                 TempData["PageArrival"] = true;
-                new ToastNotice("success", user.WelcomeTitle, "You’re signed in.", Icon: "sign-in").Store(TempData);
+                await StoreSignInNoticeAsync(user, isAdmin, "You’re signed in.");
                 if (model.ReturnUrl is { } destination) { return LocalRedirect(destination); }
                 return isAdmin ? RedirectToAction(nameof(LeadershipController.Dashboard), "Leadership") : LocalRedirect("/");
             }
         }
         ModelState.AddModelError("", "Unable to sign in. Check your details or try again later.");
         return View(model);
+    }
+
+    private async Task StoreSignInNoticeAsync(AccountUser user, bool admin, string welcomeMessage)
+    {
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(HttpContext.RequestAborted);
+        budget.CancelAfter(TimeSpan.FromMilliseconds(450));
+        long? unread = null;
+        try
+        {
+            unread = admin
+                ? await delivery.CountUnreadAsync(user.Id, budget.Token)
+                : await reservations.GetCustomerNotificationBadgeAsync(user.Id, budget.Token);
+        }
+        catch (OperationCanceledException) when (!HttpContext.RequestAborted.IsCancellationRequested) { }
+        catch (Exception error) when (ServiceAvailability.Translate(error) is not null) { }
+
+        var notice = unread switch
+        {
+            1 => CustomerText.T("You have 1 unread notification"),
+            > 1 => CustomerText.F("You have {0} unread notifications", unread > 99 ? "99+" : unread),
+            _ => null
+        };
+        if (notice is not null)
+        {
+            new ToastNotice("info", notice, Href: admin ? "/admin/notifications" : "/notifications",
+                Action: CustomerText.T("View notifications")).Store(TempData);
+        }
+        else
+        {
+            new ToastNotice("success", user.WelcomeTitle, welcomeMessage, Icon: "sign-in").Store(TempData);
+        }
     }
 
     [HttpPost("sign-out")]

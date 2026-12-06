@@ -22,6 +22,35 @@ if (typeof document !== 'undefined') (() => {
     }
     window.HoleInHubAuthFeedback = { shake, invalid, notify };
 
+    const pause = document.querySelector('[data-sign-in-pause]');
+    if (pause) {
+        const form = pause.closest('form');
+        const submit = form.querySelector('button[type="submit"]');
+        const retryAt = Date.now() + Number(pause.dataset.signInPause) * 1000;
+        const message = pause.dataset.signInCountdown;
+        let timer;
+        submit.disabled = true;
+        form.addEventListener('submit', event => {
+            if (Date.now() < retryAt) {
+                event.preventDefault();
+                event.stopImmediatePropagation();
+            }
+        }, true);
+        function resume() {
+            clearTimeout(timer);
+            const remaining = retryAt - Date.now();
+            if (remaining <= 0) {
+                pause.hidden = true;
+                submit.disabled = false;
+                return;
+            }
+            pause.textContent = message.replace('{0}', String(Math.ceil(remaining / 1000)));
+            timer = setTimeout(resume, remaining % 1000 || 1000);
+        }
+        resume();
+        window.addEventListener('pageshow', resume);
+    }
+
     const scope = document.querySelector('.auth-main, .verification-shell main, .staff-profile');
     if (!scope) return;
     const summaries = [...scope.querySelectorAll('.validation-summary-errors, .booking-errors')].filter(node => node.textContent.trim());
@@ -44,10 +73,12 @@ if (typeof document !== 'undefined') (() => {
 
     scope.addEventListener('invalid', event => {
         const input = event.target;
+        const message = input.dataset.requiredMessage && input.validity.valueMissing
+            ? input.dataset.requiredMessage : input.validationMessage;
         input.setAttribute('aria-invalid', 'true');
         const feedback = document.getElementById(`${input.id}-error`);
-        if (feedback) feedback.textContent = input.validationMessage;
-        invalid([input], input.validationMessage);
+        if (feedback) feedback.textContent = message;
+        invalid([input], message);
     }, true);
 
     const password = scope.querySelector('[data-password-rules]');

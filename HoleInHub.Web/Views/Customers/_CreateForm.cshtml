@@ -5,10 +5,10 @@
         <div asp-validation-summary="All" class="staff-error" role="alert"></div>
         <input asp-for="CommandId" type="hidden" />
         <div class="people-form-names"><div class="auth-input-wrap"><input asp-for="FirstName" autocomplete="given-name" required maxlength="100" placeholder=" " /><label asp-for="FirstName">First name</label></div><div class="auth-input-wrap"><input asp-for="LastName" autocomplete="family-name" required maxlength="100" placeholder=" " /><label asp-for="LastName">Last name</label></div></div>
-        <div class="auth-input-wrap"><input asp-for="Birthdate" type="date" asp-format="{0:yyyy-MM-dd}" autocomplete="bday" /><label asp-for="Birthdate">Birthdate (optional)</label></div>
+        <div class="auth-input-wrap"><input asp-for="Birthdate" type="date" asp-format="{0:yyyy-MM-dd}" autocomplete="bday" required /><label asp-for="Birthdate">Birthdate</label></div>
         <partial name="_PeopleContactPhone" model="Model" />
-        <div class="auth-input-wrap"><input asp-for="Email" type="email" autocomplete="email" maxlength="254" placeholder=" " /><label asp-for="Email">Email (optional)</label></div>
-        <div class="auth-input-wrap"><input asp-for="Address" autocomplete="street-address" maxlength="300" placeholder=" " /><label asp-for="Address">Address (optional)</label></div>
+        <div class="auth-input-wrap"><input asp-for="Email" type="email" autocomplete="email" maxlength="254" placeholder=" " required /><label asp-for="Email">Email</label></div>
+        <div class="auth-input-wrap"><input asp-for="Address" autocomplete="street-address" maxlength="300" placeholder=" " required /><label asp-for="Address">Address</label></div>
         <button class="button" type="submit">Add customer</button>
     </form>
 </div>

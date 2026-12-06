@@ -37,8 +37,15 @@ public sealed partial class ReservationService
         {
             var bay = MapResource(x);
             return new ResourceDirectoryEntry(x.Id, x.Name, x.Service, x.Active, bay.MaxPlayers, bay.MaxTotalGuests, bay.MaxNonPlayers, x.Revision)
-            { HasSavedPresentation = bay.HasSavedPresentation, Location = bay.Location, Description = bay.Description, Images = bay.Images,
-                HasSavedBookingMedia = bay.HasSavedBookingMedia, BookingClips = bay.BookingClips, BookingCoverClip = bay.BookingCoverClip };
+            {
+                HasSavedPresentation = bay.HasSavedPresentation,
+                Location = bay.Location,
+                Description = bay.Description,
+                Images = bay.Images,
+                HasSavedBookingMedia = bay.HasSavedBookingMedia,
+                BookingClips = bay.BookingClips,
+                BookingCoverClip = bay.BookingCoverClip
+            };
         }).ToArray();
 
     public async Task AddBayAsync(string id, string name, string service, int? maxPlayers, int? maxTotalGuests,
@@ -121,9 +128,10 @@ public sealed partial class ReservationService
             MaxNonPlayers = maxNonPlayers
         };
         var limits = MapResource(bay);
-        if (limits.MaxPlayers < 1 || limits.MaxTotalGuests < limits.MaxPlayers || maxNonPlayers < 0 || maxNonPlayers > limits.MaxTotalGuests)
+        if (limits.MaxPlayers < 1 || limits.MaxTotalGuests < limits.MaxPlayers || maxNonPlayers < 0 || maxNonPlayers > limits.MaxTotalGuests ||
+            maxPlayers > limits.MaxPlayers || maxTotalGuests > limits.MaxTotalGuests)
         {
-            throw new ReservationValidationException("Maximum players and total guests must be positive. The player and non-player limits must fit within the total guest limit.");
+            throw new ReservationValidationException("Enter positive player and total guest limits within the bay type’s capacity. The player and non-player limits must fit within the total guest limit.");
         }
         return bay;
     }
@@ -150,8 +158,8 @@ public sealed partial class ReservationService
         Images = bay.Images ?? [],
         BookingClips = bay.BookingClips ?? [],
         BookingCoverClip = bay.BookingCoverClip,
-        MaxPlayers = bay.MaxPlayers ?? 6,
-        MaxTotalGuests = bay.MaxTotalGuests ?? (bay.Service == "VIP" ? 10 : 8),
+        MaxPlayers = Math.Min(bay.MaxPlayers ?? int.MaxValue, bay.Service == "VIP" ? 8 : 6),
+        MaxTotalGuests = Math.Min(bay.MaxTotalGuests ?? int.MaxValue, bay.Service == "VIP" ? 10 : 8),
         MaxNonPlayers = bay.MaxNonPlayers
     };
 
@@ -172,31 +180,44 @@ public sealed partial class ReservationService
 
     private static void ValidateStoredCapacity(ReservationRecord record, IReadOnlyList<ResourceRecord> selected)
     {
-        if (record.NonPlayerGuests is int visitors && record.Participants.Length == 0)
+        var bays = selected.Select(MapResource).ToArray();
+        if (record.NonPlayerGuests is int visitors && (record.Participants.Length == 0 ||
+            !record.Participants.Select(p => p.ResourceId).ToHashSet().SetEquals(bays.Select(bay => bay.Id))))
         {
-            if (visitors < 0 || visitors > record.Attendees) { throw new ReservationValidationException("Include non-playing guests in the total guest count.", "NonPlayerGuests"); }
-            var players = record.Attendees - visitors;
-            var bays = selected.Select(MapResource).ToArray();
-            var rows = bays.Select(b => new ParticipantRecord { ResourceId = b.Id }).ToArray();
-            for (var i = 0; i < bays.Length; i++)
-            {
-                rows[i].Players = Math.Min(players, Math.Min(bays[i].MaxPlayers, bays[i].MaxTotalGuests - (bays[i].MaxNonPlayers ?? bays[i].MaxTotalGuests)));
-                players -= rows[i].Players;
-            }
-            for (var i = 0; i < bays.Length; i++)
-            {
-                var extra = Math.Min(players, bays[i].MaxPlayers - rows[i].Players);
-                rows[i].Players += extra;
-                players -= extra;
-                rows[i].NonPlayers = Math.Min(visitors, Math.Min(bays[i].MaxTotalGuests - rows[i].Players, bays[i].MaxNonPlayers ?? bays[i].MaxTotalGuests));
-                visitors -= rows[i].NonPlayers;
-            }
-            if (players != 0 || visitors != 0) { throw new ReservationValidationException("Check the number of non-playing guests for the selected bays.", "NonPlayerGuests"); }
-            record.Participants = rows;
+            BookingRules.ValidateGuests(record.Service, bays, record.Attendees);
+            record.Participants = DistributeGuests(bays, record.Attendees, visitors)
+                .Select(p => new ParticipantRecord { ResourceId = p.ResourceId, Players = p.Players, NonPlayers = p.NonPlayers }).ToArray();
         }
-        ValidateBookingCapacity(record.Service, selected.Select(MapResource).ToArray(), record.Attendees,
+        ValidateBookingCapacity(record.Service, bays, record.Attendees,
             record.Participants.Select(p => new BayParticipants { ResourceId = p.ResourceId, Players = p.Players, NonPlayers = p.NonPlayers }).ToArray(),
             allowEmptyBays: record.PolicyVersion != 1 || record.NonPlayerGuests.HasValue);
+    }
+
+    private static BayParticipants[] DistributeGuests(IReadOnlyList<ResourceDto> bays, int attendees, int visitors)
+    {
+        if (visitors < 0 || visitors >= attendees)
+        { throw new ReservationValidationException("Include at least one player in the total guest count.", nameof(SubmitReservationRequest.NonPlayerGuests)); }
+        var players = attendees - visitors;
+        var rows = bays.Select(bay => new BayParticipants { ResourceId = bay.Id }).ToArray();
+        for (var i = 0; i < bays.Count; i++)
+        {
+            var bay = bays[i];
+            var seats = Math.Min(bay.MaxNonPlayers ?? bay.MaxTotalGuests, bay.MaxTotalGuests);
+            rows[i].Players = Math.Min(players, Math.Min(bay.MaxPlayers, bay.MaxTotalGuests - seats));
+            players -= rows[i].Players;
+        }
+        for (var i = 0; i < bays.Count; i++)
+        {
+            var bay = bays[i];
+            var extra = Math.Min(players, Math.Min(bay.MaxPlayers, bay.MaxTotalGuests) - rows[i].Players);
+            rows[i].Players += extra;
+            players -= extra;
+            rows[i].NonPlayers = Math.Min(visitors, Math.Min(bay.MaxTotalGuests - rows[i].Players, bay.MaxNonPlayers ?? bay.MaxTotalGuests));
+            visitors -= rows[i].NonPlayers;
+        }
+        if (players != 0 || visitors != 0)
+        { throw new ReservationValidationException("Check the player and non-playing guest limits for the selected bays.", nameof(SubmitReservationRequest.NonPlayerGuests)); }
+        return rows;
     }
 
     private static ParticipantRecord[] ConfirmParticipants(ReservationRecord record, IReadOnlyList<ResourceRecord> selected,

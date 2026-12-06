@@ -77,10 +77,19 @@ public sealed class ServiceCatalogTests(MongoDbFixture fixture) : IClassFixture<
 
         var request = new SubmitReservationRequest
         {
-            Service = "Regular", ServiceEntryId = entry.Id, Date = date, StartTime = start,
-            DurationMinutes = 60, ResourceIds = ["bay-1"], Attendees = 1, FirstName = "Casey",
-            LastName = "Player", Phone = "09123456789", PrivacyAccepted = true,
-            ContactBirthdate = new(1990, 1, 1), IdempotencyKey = "restricted-bay"
+            Service = "Regular",
+            ServiceEntryId = entry.Id,
+            Date = date,
+            StartTime = start,
+            DurationMinutes = 60,
+            ResourceIds = ["bay-1"],
+            Attendees = 1,
+            FirstName = "Casey",
+            LastName = "Player",
+            Phone = "09123456789",
+            PrivacyAccepted = true,
+            ContactBirthdate = new(1990, 1, 1),
+            IdempotencyKey = "restricted-bay"
         };
         var error = await Assert.ThrowsAsync<ReservationValidationException>(() =>
             reservations.SubmitAsync(request, "customer", "customer@example.test", default));
@@ -169,8 +178,16 @@ public sealed class ServiceCatalogTests(MongoDbFixture fixture) : IClassFixture<
         Assert.Single(saved.Images);
         var image = await catalog.ImageAsync(saved.Images[0].Split('/').Last(), default);
         Assert.Equal(png, image!.Content);
-        var update = saved with { CommandId = Guid.NewGuid().ToString("N"), Active = true, DepositType = "Percentage", DepositValue = 30, CustomerSelectsBays = false,
-            BookingClips = ["vip-b", "vip-a"], BookingCoverClip = "vip-a" };
+        var update = saved with
+        {
+            CommandId = Guid.NewGuid().ToString("N"),
+            Active = true,
+            DepositType = "Percentage",
+            DepositValue = 30,
+            CustomerSelectsBays = false,
+            BookingClips = ["vip-b", "vip-a"],
+            BookingCoverClip = "vip-a"
+        };
         await catalog.SaveAsync(update, [], "admin", default);
         var publicItem = Assert.Single(await catalog.GetActiveAsync(default), item => item.Id == id);
         Assert.Contains("30%", publicItem.DepositText);

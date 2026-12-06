@@ -11,7 +11,7 @@
     var multiBay = entry.BayCount > 1 && entry.Service != "WholeShop";
     var searchMatch = Model.Css.Contains("staff-search-match");
     var bookingDay = searchMatch ? DateOnly.FromDateTime(entry.Start) : Model.Day;
-    var changePending = Model.Style is not null && entry.ScheduleChangePending;
+    var changePending = Model.Style is not null && entry.ScheduleChangePending && entry.Status != "Cancelled";
     var canDrag = Model.Style is not null && entry.CanMove && DateOnly.FromDateTime(entry.Start) == Model.Day && entry.End <= entry.Start.Date.AddDays(1);
     var moveRestriction = Model.Style is not null && !canDrag
         ? entry.MoveRestriction ?? "Bookings that span different days cannot be dragged on the timeline."
@@ -26,6 +26,7 @@
         "Confirmed" => "confirmed",
         "Checked-In" => "checked-in",
         "Completed" => "completed",
+        "Cancelled" => "close",
         "No-show" => "no-show",
         _ => "calendar"
     };
@@ -53,7 +54,7 @@
     }
     <span class="staff-booking-meta">@(searchMatch ? $"{Model.Location} · {party}" : party) @if (!searchMatch) { <span class="staff-booking-time @(Model.Wide ? "is-wide" : null)">· @time</span> }</span>
     <small>
-        @(changePending ? "Change requested" : entry.Reference)
+        @(changePending ? "Change requested" : !searchMatch && entry.Status == "Cancelled" ? $"Cancelled · {entry.Reference}" : entry.Reference)
         @if (searchMatch) { <span class="staff-status" data-status="@entry.Status">@status</span> }
         @if (!searchMatch && entry.Status == "Completed")
         {

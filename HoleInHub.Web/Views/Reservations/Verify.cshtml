@@ -3,8 +3,20 @@
 <section class="account-page account-code-page" aria-labelledby="verification-title"><div class="account-inner">
 <a class="flow-back" asp-action="Create" asp-route-editDraft="true"><partial name="_BackArrow" /> @T("Back to booking")</a>
 <h1 id="verification-title">@T("Verify your booking")</h1>
+@if (ViewData["BookingAvailabilityConflict"] is string availabilityConflict)
+{
+    <aside class="booking-conflict" role="alert">
+        <h2>@T("Availability changed")</h2>
+        <p>@T(availabilityConflict)</p>
+        <a class="button button-secondary focus-visible:ring-2" asp-action="Create" asp-route-editDraft="true">@T("Choose another time or bay")</a>
+    </aside>
+}
+@if (ViewData["CustomerBookingLimit"] is string customerBookingLimit)
+{
+    <partial name="_CustomerBookingLimit" model="customerBookingLimit" />
+}
 <div asp-validation-summary="All" class="validation-summary" role="alert"></div>
 @if(Model.Expired){<p>@T("Your code expired. No bays were held.")</p><a class="button" asp-action="Create">@T("Start a new request")</a>}
-else{<partial name="_EmailCodeForm" model="Model" /><p class="verification-note">@T("After verification, your request is submitted for review.")</p>}
+else if (ViewData["BookingAvailabilityConflict"] is null && ViewData["CustomerBookingLimit"] is null){<partial name="_EmailCodeForm" model="Model" /><p class="verification-note">@T("After verification, your request is submitted for review.")</p>}
 </div></section>
 @section Scripts{<script src="~/js/booking-verification.js" asp-append-version="true"></script>}

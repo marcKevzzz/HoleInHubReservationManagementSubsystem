@@ -25,6 +25,10 @@ public sealed class NotificationDeliveryService(OutboxPersistence outbox, Accoun
     public async Task<long> CountUnreadAsync(string accountId, CancellationToken ct, bool operational = false) =>
         await outbox.CountUnreadDeliveryAsync(AdminKey(accountId), await ReadThroughAsync(accountId, ct), ct, operational, clock.GetUtcNow().UtcDateTime);
 
+    public async Task MarkAllReadAsync(string accountId, CancellationToken ct, bool operational = false) =>
+        await outbox.MarkAllDeliveryReadAsync(AdminKey(accountId), await ReadThroughAsync(accountId, ct), ct,
+            operational ? clock.GetUtcNow().UtcDateTime : null);
+
     public async Task<long> MarkRowsReadAsync(string accountId, IReadOnlyList<NotificationReadRow> rows, CancellationToken ct, bool operational = false)
     {
         var read = new Dictionary<string, DateTime>(StringComparer.Ordinal);
@@ -48,7 +52,7 @@ public sealed class NotificationDeliveryService(OutboxPersistence outbox, Accoun
         var now = clock.GetUtcNow().UtcDateTime;
         var since = await ReadThroughAsync(accountId, ct);
         var adminKey = AdminKey(accountId);
-        var rows = await outbox.ListDeliveryAsync(status, (page - 1) * pageSize, pageSize + 1, now, ct);
+        var rows = await outbox.ListDeliveryAsync(status, (page - 1) * pageSize, pageSize + 1, now, ct, operational ? null : adminKey);
         var unread = await outbox.CountUnreadDeliveryAsync(adminKey, since, ct, operational, now);
         return new(status, page, rows.Take(pageSize).Select(row => Map(row, now, since, adminKey, operational)).ToArray(),
             page < lastPage && rows.Count > pageSize, unread);
@@ -56,6 +60,11 @@ public sealed class NotificationDeliveryService(OutboxPersistence outbox, Accoun
 
     public Task<bool> RetryAsync(string? id, CancellationToken ct) =>
         ValidId(id) ? outbox.RetryDeliveryAsync(id!, clock.GetUtcNow().UtcDateTime, ct) : Task.FromResult(false);
+
+    public Task<bool> ArchiveAsync(string accountId, NotificationReadRow row, CancellationToken ct) =>
+        ValidId(row.Id) && row.ActivityTicks > DateTime.UnixEpoch.Ticks && row.ActivityTicks <= DateTime.MaxValue.Ticks
+            ? outbox.ArchiveDeliveryAsync(AdminKey(accountId), row.Id, new DateTime(row.ActivityTicks, DateTimeKind.Utc), ct)
+            : Task.FromResult(false);
 
     private static bool ValidId(string? id) => !string.IsNullOrWhiteSpace(id) && id.Length <= 512 && !id.Any(char.IsControl);
 

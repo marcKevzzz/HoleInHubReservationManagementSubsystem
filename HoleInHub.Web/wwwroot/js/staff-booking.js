@@ -14,6 +14,168 @@
     if (typeof module !== 'undefined' && module.exports) module.exports = selection;
     if (typeof document === 'undefined') return;
 
+    document.querySelectorAll?.('[data-manual-booking]').forEach(form => {
+        mountCustomerPicker(form);
+        mountDepositQuote(form);
+    });
+
+    function mountDepositQuote(form) {
+        const status = form.querySelector('[data-staff-deposit-quote]');
+        if (!status) return;
+        const money = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' });
+        let request;
+        async function update() {
+            request?.abort();
+            const bays = [...form.querySelectorAll('[data-booking-bay]:checked')];
+            const service = bays[0]?.dataset.bayService;
+            const { Date: date, StartTime: start, DurationMinutes: duration } = form.elements;
+            status.textContent = '';
+            if (!service || !date.value || !start.value || bays.some(bay => bay.dataset.bayService !== service)) return;
+            const current = request = new AbortController();
+            try {
+                const query = new URLSearchParams({ service, date: date.value, startTime: start.value,
+                    durationMinutes: duration.value, bays: String(bays.length) });
+                const response = await fetch(status.dataset.staffDepositQuote + '?' + query, { signal: current.signal });
+                if (current.signal.aborted) return;
+                if (!response.ok) throw new Error();
+                const quote = await response.json();
+                if (current.signal.aborted) return;
+                status.textContent = 'Booking price ' + money.format(quote.total) + ' · '
+                    + (quote.depositAmount > 0 ? 'Deposit due ' + money.format(quote.depositAmount) : 'No deposit required');
+            } catch {
+                if (!current.signal.aborted) status.textContent = 'Deposit quote unavailable. Check the selected schedule.';
+            }
+        }
+        form.addEventListener('change', event => {
+            if (['Date', 'StartTime', 'DurationMinutes', 'ResourceIds'].includes(event.target.name)) void update();
+        });
+        void update();
+    }
+
+    function mountCustomerPicker(form) {
+        const mode = form.querySelector('[data-booking-customer-mode]');
+        const lookup = form.querySelector('[data-booking-customer-lookup]');
+        const search = lookup.querySelector('input');
+        const results = lookup.querySelector('[data-booking-customer-results]');
+        const selection = lookup.querySelector('[data-booking-customer-selection]');
+        const fields = form.elements;
+        const originalName = selection.textContent;
+        const originalCustomer = fields.CustomerProfileId.value;
+        let timer, request;
+
+        function showResults(show) {
+            results.hidden = !show;
+            search.setAttribute('aria-expanded', String(show));
+        }
+
+        function clearResults() {
+            clearTimeout(timer);
+            request?.abort();
+            showResults(false);
+            results.replaceChildren();
+        }
+
+        function updateMode() {
+            const existing = fields.ExistingCustomer.value === 'true';
+            lookup.hidden = !existing;
+            search.setCustomValidity(existing && !fields.CustomerProfileId.value ? 'Select an existing customer from the search results.' : '');
+        }
+
+        function setContact(customer) {
+            fields.FirstName.value = customer.firstName ?? '';
+            fields.LastName.value = customer.lastName ?? '';
+            fields.Address.value = customer.address ?? '';
+            fields.Birthdate.value = customer.birthdate ?? '';
+            const saved = ProfilePhone.saved(customer.phone ?? '');
+            fields.PhoneCountry.value = saved.country;
+            fields.Phone.value = saved.national;
+            fields.PhoneCountry.dispatchEvent(new Event('change', { bubbles: true }));
+            fields.Phone.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+
+        async function findCustomers(term) {
+            const current = request = new AbortController();
+            try {
+                const query = new URLSearchParams({ search: term });
+                const response = await fetch('/staff/reservations/new/customers?' + query, { signal: current.signal });
+                if (!response.ok) throw new Error();
+                const customers = await response.json();
+                if (current.signal.aborted) return;
+                const list = document.createElement('ul');
+                for (const customer of customers) {
+                    const row = document.createElement('li');
+                    const button = document.createElement('button');
+                    const name = document.createElement('strong');
+                    const contact = document.createElement('small');
+                    name.textContent = [customer.firstName, customer.lastName].filter(Boolean).join(' ');
+                    contact.textContent = [customer.customerId, customer.phone].filter(Boolean).join(' · ');
+                    button.type = 'button';
+                    button.append(name, contact);
+                    button.addEventListener('click', () => {
+                        fields.CustomerProfileId.value = customer.key;
+                        selection.textContent = name.textContent;
+                        search.value = '';
+                        setContact(customer);
+                        clearResults();
+                        updateMode();
+                        search.focus();
+                    });
+                    row.append(button);
+                    list.append(row);
+                }
+                results.replaceChildren(customers.length ? list : 'No matching customers.');
+            } catch {
+                if (current.signal.aborted) return;
+                results.textContent = 'Customer search is unavailable. Try again.';
+            }
+            showResults(true);
+        }
+
+        search.addEventListener('input', () => {
+            clearResults();
+            const term = search.value.trim();
+            if (term.length >= 2) timer = setTimeout(() => findCustomers(term), 300);
+        });
+        lookup.addEventListener('keydown', event => {
+            if (event.key === 'Escape' && !results.hidden) {
+                event.preventDefault();
+                event.stopPropagation();
+                clearResults();
+                search.focus();
+            } else if (event.key === 'ArrowDown' && event.target === search && !results.hidden) {
+                event.preventDefault();
+                results.querySelector('button')?.focus();
+            }
+        });
+        lookup.addEventListener('focusout', event => {
+            if (!lookup.contains(event.relatedTarget)) clearResults();
+        });
+        mode.addEventListener('change', () => {
+            clearResults();
+            search.value = '';
+            if (fields.ExistingCustomer.value === 'false') {
+                fields.CustomerProfileId.value = '';
+                selection.textContent = '';
+                setContact({});
+            }
+            updateMode();
+        });
+        form.addEventListener('reset', () => {
+            clearResults();
+            queueMicrotask(() => {
+                selection.textContent = originalName;
+                fields.CustomerProfileId.value = originalCustomer;
+                const saved = ProfilePhone.saved(fields.Phone.defaultValue);
+                fields.PhoneCountry.value = saved.country;
+                fields.Phone.value = saved.national;
+                fields.PhoneCountry.dispatchEvent(new Event('change', { bubbles: true }));
+                updateMode();
+            });
+        });
+        mode.hidden = false;
+        updateMode();
+    }
+
     const page = document.querySelector('[data-staff-schedule]');
     const drawer = page?.querySelector('[data-create-booking]');
     if (typeof drawer?.showModal !== 'function') return;
@@ -169,11 +331,13 @@
         if (track.hasPointerCapture(pointer)) track.releasePointerCapture(pointer);
     }
 
+    const releasedBookingSelector = 'a:is([data-status="Completed"], [data-status="Cancelled"])';
+
     timeline.addEventListener('pointerdown', event => {
         const track = event.target.closest('[data-create-bay]');
-        const completed = event.target.closest('a[data-status="Completed"]');
+        const releasedBooking = event.target.closest(releasedBookingSelector);
         if (drag || page.dataset.moving || event.pointerType !== 'mouse' || event.button !== 0 || !track
-            || (event.target !== track && !completed) || (!event.ctrlKey && !selectedTracks.has(track) && !page.dataset.customerProfileId)
+            || (event.target !== track && !releasedBooking) || (!event.ctrlKey && !selectedTracks.has(track) && !page.dataset.customerProfileId)
             || event.metaKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
         const tracks = [...new Set([...selectedTracks, track])];
@@ -189,7 +353,7 @@
         const track = event.target.closest('[data-create-bay]');
         const label = !track && event.target.closest('.staff-timeline-label');
         const bay = track || (label && label.closest('[data-bay-type]')?.querySelector('[data-create-bay]'));
-        if (!bay || (!label && event.target !== bay && !event.target.closest('a[data-status="Completed"]'))) return;
+        if (!bay || (!label && event.target !== bay && !event.target.closest(releasedBookingSelector))) return;
         event.preventDefault();
         event.stopImmediatePropagation();
         if (event.detail < 2) selectTrack(bay);

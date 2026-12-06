@@ -23,6 +23,11 @@
                 </a>
             }
         </nav>
+        <form asp-action="MarkAllRead" method="post">
+            <input type="hidden" name="status" value="@Model.Status" />
+            <input type="hidden" name="page" value="@Model.Page" />
+            <button type="submit" class="notification-mark-all">@T("Mark all as read")</button>
+        </form>
         <span class="people-page-count">@F("Page {0} · {1} shown", Model.Page, Model.Items.Count)</span>
     </div>
     @if (Model.Items.Count == 0)
@@ -65,6 +70,17 @@
                                 </form>
                             </details>
                         }
+                        <details class="account-inbox-options" name="notification-options">
+                            <partial name="_NotificationOptionsSummary" />
+                            <form asp-action="NotificationAction" method="post" class="account-inbox-action">
+                                <input type="hidden" name="id" value="@message.Id" />
+                                <input type="hidden" name="activityTicks" value="@message.ActivityTicks.ToString(System.Globalization.CultureInfo.InvariantCulture)" />
+                                <input type="hidden" name="status" value="@Model.Status" />
+                                <input type="hidden" name="page" value="@Model.Page" />
+                                @if (message.Unread) { <button type="submit" name="operation" value="read">@T("Mark as read")</button> }
+                                <button type="submit" name="operation" value="archive"><partial name="_StaffIcon" model='"archive"' />@T("Archive")</button>
+                            </form>
+                        </details>
                     </div>
                 </div>
             }

@@ -7,6 +7,7 @@ namespace HoleInHub.Data.Accounts;
 
 public sealed record StaffPinCredential([property: BsonId] string AccountId, string Hash, string Version);
 public sealed record StaffPinAttempt([property: BsonId] string Id, int Count, DateTime ExpiresUtc);
+public sealed record StaffPinSignInAttempt(bool Allowed, bool LastAttempt, DateTime ExpiresUtc);
 public sealed record StaffPinEmailProof(string Id, string Email, DateTime NowUtc);
 
 public sealed class StaffPinPersistence(HoleInHub.Data.Context.IMongoDbContext context)
@@ -100,4 +101,40 @@ public sealed class StaffPinPersistence(HoleInHub.Data.Context.IMongoDbContext c
             return (await attempts.UpdateOneAsync(available, increment, cancellationToken: ct)).ModifiedCount == 1;
         }
     }
+
+    public async Task<StaffPinSignInAttempt> TakeSignInAttemptAsync(string key, DateTime now, CancellationToken ct)
+    {
+        const int limit = 3;
+        var attempts = context.Database.GetCollection<StaffPinAttempt>("staff_pin_attempts");
+        var available = Builders<StaffPinAttempt>.Filter.Where(entry =>
+            entry.Id == key && (entry.ExpiresUtc <= now || entry.Count < limit));
+        var expired = new BsonDocument("$lte", new BsonArray { new BsonDocument("$ifNull", new BsonArray { "$ExpiresUtc", now }), now });
+        PipelineDefinition<StaffPinAttempt, StaffPinAttempt> pipeline = new BsonDocument[]
+        {
+            new("$set", new BsonDocument
+            {
+                ["Count"] = new BsonDocument("$cond", new BsonArray { expired, 1, new BsonDocument("$add", new BsonArray { "$Count", 1 }) }),
+                ["ExpiresUtc"] = now.AddMinutes(1)
+            })
+        };
+        var update = Builders<StaffPinAttempt>.Update.Pipeline(pipeline);
+        StaffPinAttempt? attempt;
+        try
+        {
+            attempt = await attempts.FindOneAndUpdateAsync(available, update,
+                new FindOneAndUpdateOptions<StaffPinAttempt> { IsUpsert = true, ReturnDocument = ReturnDocument.After }, ct);
+        }
+        catch (MongoCommandException error) when (error.Code == 11000)
+        {
+            attempt = await attempts.FindOneAndUpdateAsync(available, update,
+                new FindOneAndUpdateOptions<StaffPinAttempt> { ReturnDocument = ReturnDocument.After }, ct);
+        }
+
+        if (attempt is not null) { return new(true, attempt.Count == limit, attempt.ExpiresUtc); }
+        var blocked = await attempts.Find(entry => entry.Id == key).FirstOrDefaultAsync(ct);
+        return new(false, false, blocked?.ExpiresUtc ?? now);
+    }
+
+    public Task ResetSignInAttemptsAsync(string key, CancellationToken ct) =>
+        context.Database.GetCollection<StaffPinAttempt>("staff_pin_attempts").DeleteOneAsync(entry => entry.Id == key, ct);
 }

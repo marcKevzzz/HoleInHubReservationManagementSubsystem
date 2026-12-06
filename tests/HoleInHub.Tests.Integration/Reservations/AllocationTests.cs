@@ -214,16 +214,19 @@ public sealed class AllocationTests(MongoDbFixture fixture) : IClassFixture<Mong
         public override DateTimeOffset GetUtcNow() => new(2026, 11, 16, 4, 0, 0, TimeSpan.Zero);
     }
     [Fact]
-    public async Task StaffScheduleUsesManilaDayAndShowsSharedBookingsAndTargetedBlocks()
+    public async Task StaffScheduleUsesManilaDayAndShowsSharedBookingsCancellationsAndTargetedBlocks()
     {
         var (store, context) = await Setup();
         var service = new ReservationService(store, new OutboxPersistence(context), Options.Create(new ReservationPolicy()));
         var booking = Request(["bay-1", "bay-2"]);
         booking.Reference = "HIH-SCHEDULE";
         booking.Status = "Confirmed";
+        var cancelled = Request(["bay-1"]);
+        cancelled.Reference = "HIH-CANCELLED";
+        cancelled.Status = "Cancelled";
         var day = new DateOnly(2026, 11, 3);
         var midnightUtc = new DateTime(2026, 11, 2, 16, 0, 0, DateTimeKind.Utc);
-        await context.Database.GetCollection<ReservationRecord>("reservations").InsertOneAsync(booking);
+        await context.Database.GetCollection<ReservationRecord>("reservations").InsertManyAsync([booking, cancelled]);
         await context.Database.GetCollection<ScheduleBlock>("schedule_blocks").InsertManyAsync([
             new() { Id = "ends-at-midnight", StartUtc = midnightUtc.AddHours(-1), EndUtc = midnightUtc },
             new() { Id = "bay-one-maintenance", ResourceIds = ["bay-1"], StartUtc = midnightUtc.AddHours(1), EndUtc = midnightUtc.AddHours(2) },
@@ -233,6 +236,10 @@ public sealed class AllocationTests(MongoDbFixture fixture) : IClassFixture<Mong
         var schedule = await service.GetStaffScheduleAsync(day, default);
         var shared = schedule.Where(bay => bay.Entries.Any(entry => entry.ReservationId == booking.Id)).ToArray();
         Assert.Equal(2, shared.Length);
+        var cancelledEntry = Assert.Single(shared[0].Entries, entry => entry.ReservationId == cancelled.Id);
+        Assert.Equal("Cancelled", cancelledEntry.Status);
+        Assert.False(cancelledEntry.HoldsCapacity);
+        Assert.False(cancelledEntry.CanMove);
         Assert.Equal(new[] { 1, 2 }, shared[0].Entries.Where(entry => entry.Status == "Blocked").Select(entry => entry.Start.Hour));
         Assert.Equal(new[] { 2 }, shared[1].Entries.Where(entry => entry.Status == "Blocked").Select(entry => entry.Start.Hour));
         Assert.Equal(booking.Id, await service.FindStaffBookingAsync(booking.Reference, default));

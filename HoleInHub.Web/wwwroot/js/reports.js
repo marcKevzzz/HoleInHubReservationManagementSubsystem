@@ -145,7 +145,7 @@
             if (listOnly) {
                 list.replaceWith(content);
                 const status = url.searchParams.get('status');
-                for (const link of report.querySelectorAll('[data-report-export], .dashboard-presets a')) {
+                for (const link of report.querySelectorAll('.dashboard-presets a')) {
                     const target = new URL(link.href);
                     if (status) target.searchParams.set('status', status);
                     else target.searchParams.delete('status');

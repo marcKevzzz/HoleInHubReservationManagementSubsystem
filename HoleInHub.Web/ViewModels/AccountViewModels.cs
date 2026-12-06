@@ -11,6 +11,11 @@ public class AccountContactModel
 }
 public class CustomerAccountContactModel : AccountContactModel, IValidatableObject
 {
+    public const string PolicyConsentError = "Agree to the Terms and Conditions and Privacy Policy to create an account.";
+
+    [Range(typeof(bool), "true", "true", ErrorMessage = PolicyConsentError)]
+    public bool PoliciesAccepted { get; set; }
+
     [Required(ErrorMessage = "Enter your birthdate."), DataType(DataType.Date)]
     public DateOnly? Birthdate { get; set; }
 

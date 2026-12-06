@@ -81,11 +81,12 @@ public sealed partial class ReservationService(ReservationPersistence persistenc
     private async Task<ResourceDto[]> GetServiceBaysAsync(string service, ServiceCatalogRecord? entry, CancellationToken ct) =>
         (await GetCatalogAsync(ct)).Where(bay => entry?.AllowedBayIds?.Contains(bay.Id)
             ?? bay.Service == BookingRules.ResourceService(service)).ToArray();
-    public Task<ReservationDto> SubmitAsync(SubmitReservationRequest request, string accountId, string verifiedEmail, CancellationToken ct, string? guestSessionHash = null, string? accessTokenHash = null, bool demoAllowed = false, string? encryptedReceipt = null) =>
-        SubmitCoreAsync(request, accountId, verifiedEmail, ct, guestSessionHash, accessTokenHash, demoAllowed, encryptedReceipt, null, null, "Customer");
+    public Task<ReservationDto> SubmitAsync(SubmitReservationRequest request, string accountId, string verifiedEmail, CancellationToken ct, string? guestSessionHash = null, string? accessTokenHash = null, bool demoAllowed = false, string? encryptedReceipt = null, string? encryptedDepositReceipt = null) =>
+        SubmitCoreAsync(request, accountId, verifiedEmail, ct, guestSessionHash, accessTokenHash, demoAllowed, encryptedReceipt, null, null, "Customer", encryptedDepositReceipt);
 
     private async Task<ReservationDto> SubmitCoreAsync(SubmitReservationRequest request, string accountId, string verifiedEmail, CancellationToken ct,
-        string? guestSessionHash, string? accessTokenHash, bool demoAllowed, string? encryptedReceipt, string? staffSource, string? customerProfileId, string actor)
+        string? guestSessionHash, string? accessTokenHash, bool demoAllowed, string? encryptedReceipt, string? staffSource, string? customerProfileId, string actor,
+        string? encryptedDepositReceipt = null)
     {
         if (string.IsNullOrWhiteSpace(accountId) || (staffSource is null || verifiedEmail.Length > 0) &&
             (!System.Net.Mail.MailAddress.TryCreate(verifiedEmail, out var address) || address.Address != verifiedEmail))
@@ -97,7 +98,13 @@ public sealed partial class ReservationService(ReservationPersistence persistenc
         ValidateDetails(request, demoAllowed);
         var hash = Fingerprint(request, verifiedEmail);
         if (staffSource is not null) { hash = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { hash, staffSource, customerProfileId }))); }
-        var prior = await persistence.ByKeyAsync(accountId, request.IdempotencyKey, ct); if (prior != null) { if (prior.SubmissionHash != hash) { throw new ReservationValidationException("This submission key was already used for another request. Reload the form."); } return Map(prior); }
+        var prior = await persistence.ByKeyAsync(accountId, request.IdempotencyKey, ct);
+        if (prior != null)
+        {
+            if (prior.SubmissionHash != hash && !MatchesLegacyGuestCount(prior, request, verifiedEmail))
+            { throw new ReservationValidationException("This submission key was already used for another request. Reload the form."); }
+            return Map(prior);
+        }
         var entry = await ResolveBookingServiceAsync(request.Service, request.ServiceEntryId, ct);
         if (request.Service == "KpgaGroup" &&
             request.ClassSessionId?.StartsWith("PKG-", StringComparison.Ordinal) != true)
@@ -132,6 +139,26 @@ public sealed partial class ReservationService(ReservationPersistence persistenc
         var reviewDeadline = package != null ? now.AddHours(1) : GetReviewDeadline(request.Service, start, new DateTimeOffset(now));
         var reviewStart = package != null ? now : request.Service == "WholeShop" ? (DateTime?)null : ReviewClock.AddMinutes(new DateTimeOffset(now), 0, effectivePolicy);
         var alertMinutes = request.Service == "Regular" ? new[] { 15, 25 } : new[] { 30, 50 };
+        var deposit = quote?.DepositAmount ?? 0;
+        if (session is not null && policy.Value.ReservationDepositsEnabled)
+        {
+            ClassSessionRecord?[] sessions = package is null ? [session] : await Task.WhenAll(package.ClassSessionIds.Select(id => persistence.ClassAsync(id, ct)));
+            if (sessions.Any(lesson => lesson is null)) { throw new ReservationValidationException("Choose an available package."); }
+            deposit = PackageDeposit(entry, learnerPrice!.Value * request.Attendees, sessions);
+            var packageQuote = new BookingPriceQuote(learnerPrice.Value * request.Attendees, deposit, entry?.Revision ?? 0, []);
+            if (deposit > 0 && request.QuoteKey != QuoteKey(packageQuote, request.Service, request.ServiceEntryId,
+                request.Date, request.StartTime, request.DurationMinutes, 1))
+            { throw new ReservationValidationException("The quote changed. Review the updated price and submit again."); }
+        }
+        DateTime? depositDeadline = null;
+        if (deposit > 0)
+        {
+            if (request.Service != "WholeShop")
+            { depositDeadline = DepositDeadline(request.Service, start, new DateTimeOffset(now), package is not null); }
+            else if (policy.Value.ReservationDepositsEnabled)
+            { depositDeadline = reviewDeadline; }
+        }
+        if (depositDeadline.HasValue) { reviewStart = null; }
         var record = new ReservationRecord
         {
             ClassSessionId = session?.ClassSessionId,
@@ -143,8 +170,10 @@ public sealed partial class ReservationService(ReservationPersistence persistenc
             AccessTokenHash = accessTokenHash,
             Participants = request.Participants.Select(x => new ParticipantRecord { ResourceId = x.ResourceId, Players = x.Players, NonPlayers = x.NonPlayers }).ToArray(),
             RentalTotal = quote?.Total ?? learnerPrice * request.Attendees,
-            DepositAmount = quote?.DepositAmount > 0 ? quote.DepositAmount : null,
-            PaymentStatus = request.Service == "WholeShop" ? "AwaitingDeposit" : "NotRequired",
+            DepositAmount = deposit > 0 ? deposit : null,
+            DepositDeadlineUtc = depositDeadline,
+            DemoDepositCheckout = staffSource is null && depositDeadline.HasValue && policy.Value.DemoDepositCheckoutEnabled,
+            PaymentStatus = request.Service == "WholeShop" || depositDeadline.HasValue ? "AwaitingDeposit" : "NotRequired",
             AccountId = accountId,
             Email = verifiedEmail,
             ReservationId = $"HIH-{Guid.NewGuid().ToString("N")[..10].ToUpperInvariant()}",
@@ -175,19 +204,24 @@ public sealed partial class ReservationService(ReservationPersistence persistenc
         if (session is not null) { (record.Learners, record.Guardians) = BuildFamilyRoster(request, entry?.JuniorOnly == true); }
         try
         {
-            var saved = await persistence.InsertAsync(record, ct, encryptedReceipt, customerProfileId, validateCapacity: ValidateStoredCapacity,
+            var saved = await persistence.InsertAsync(record, ct, depositDeadline.HasValue ? encryptedDepositReceipt : encryptedReceipt,
+                customerProfileId, validateCapacity: ValidateStoredCapacity,
                 requireCoach: RequiresCoach(request.Service), automaticBay: automaticBay
-                    ? bay => MapResource(bay).MaxTotalGuests >= request.Attendees : null);
+                    ? bay => FitsSingleBay(MapResource(bay), request.Attendees, request.NonPlayerGuests) : null,
+                verifiedEmail: staffSource is null ? verifiedEmail : null);
             if (saved.SubmissionHash != hash) { throw new ReservationValidationException("This submission key was already used for another request."); }
             return Map(saved);
         }
         catch (HoleInHub.Data.Customers.CustomerProfileConflictException error) { throw new ReservationValidationException(error.Message); }
         catch (AllocationConflictException e) when (e.SessionUnavailable && request.Service == "WholeShop")
-        { throw new ReservationValidationException(BookingRules.WholeShopUnavailable, nameof(request.StartTime)); }
+        { throw new ReservationValidationException(BookingRules.WholeShopUnavailable, nameof(request.StartTime), availabilityChanged: true); }
         catch (AllocationConflictException e) when (e.SessionUnavailable && automaticBay)
-        { throw new ReservationValidationException(BookingRules.NoBayFitsGroup, nameof(request.StartTime)); }
+        { throw new ReservationValidationException(BookingRules.NoBayFitsGroup, nameof(request.StartTime), availabilityChanged: true); }
         catch (AllocationConflictException e)
-        { throw new ReservationValidationException(e.Message, e.SessionUnavailable ? nameof(request.ResourceIds) : null); }
+        {
+            throw new ReservationValidationException(e.Message, e.SessionUnavailable ? nameof(request.ResourceIds) : null,
+            availabilityChanged: e.SessionUnavailable, customerBookingLimit: e.CustomerBookingLimit);
+        }
     }
     private static string Fingerprint(SubmitReservationRequest request, string email)
     {
@@ -199,12 +233,21 @@ public sealed partial class ReservationService(ReservationPersistence persistenc
         try { return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(request)))); }
         finally { request.QuoteKey = quoteKey; }
     }
+    private static bool MatchesLegacyGuestCount(ReservationRecord prior, SubmitReservationRequest request, string email)
+    {
+        if (prior.NonPlayerGuests.HasValue || request.NonPlayerGuests != 0) { return false; }
+        request.NonPlayerGuests = null;
+        try { return prior.SubmissionHash == Fingerprint(request, email); }
+        finally { request.NonPlayerGuests = 0; }
+    }
+
     public async Task<ReservationDto?> FindSubmittedAsync(SubmitReservationRequest request, string owner, string email, bool demoAllowed, CancellationToken ct)
     {
         ValidateDetails(request, demoAllowed);
         var prior = await persistence.ByKeyAsync(owner, request.IdempotencyKey, ct);
         if (prior == null) { return null; }
-        if (prior.SubmissionHash != Fingerprint(request, email)) { throw new ReservationValidationException("This submission was already received with different details. Start a new request to make another booking."); }
+        if (prior.SubmissionHash != Fingerprint(request, email) && !MatchesLegacyGuestCount(prior, request, email))
+        { throw new ReservationValidationException("This submission was already received with different details. Start a new request to make another booking."); }
         return Map(prior);
     }
     private void ValidateDetails(SubmitReservationRequest request, bool demoAllowed)
@@ -213,8 +256,12 @@ public sealed partial class ReservationService(ReservationPersistence persistenc
         {
             throw new ReservationValidationException("Choose a listed experience.");
         }
+        if (BookingRules.IsIndividualCoaching(request.Service) && request.Attendees != 1)
+        { throw new ReservationValidationException("Individual coaching is limited to one guest.", nameof(request.Attendees)); }
+        if (request.NonPlayerGuests is int visitors && (visitors < 0 || visitors >= request.Attendees))
+        { throw new ReservationValidationException("Include at least one player in the total guest count.", nameof(request.NonPlayerGuests)); }
 
-        if (request.Service == "WholeShop" && (!demoAllowed || !effectivePolicy.DemoPaymentsEnabled))
+        if (request.Service == "WholeShop" && !policy.Value.ReservationDepositsEnabled && (!demoAllowed || !effectivePolicy.DemoPaymentsEnabled))
         {
             throw new ReservationValidationException("Whole-shop online checkout is not enabled. Please contact the venue.");
         }
@@ -286,12 +333,12 @@ public sealed partial class ReservationService(ReservationPersistence persistenc
         GetReviewDeadline(request.Service, start, now);
         var available = await GetAvailabilityAsync(request.Date, request.StartTime, request.DurationMinutes, request.Service, ct, request.ServiceEntryId);
         if (request.Service == "WholeShop" && (available.Count == 0 || available.Any(bay => !bay.Available)))
-        { throw new ReservationValidationException(BookingRules.WholeShopUnavailable, nameof(request.StartTime)); }
+        { throw new ReservationValidationException(BookingRules.WholeShopUnavailable, nameof(request.StartTime), availabilityChanged: true); }
         if (available.All(bay => !bay.Available))
-        { throw new ReservationValidationException(RequiresCoach(request.Service) ? CoachUnavailable : BookingRules.NoBaysAvailable, nameof(request.StartTime)); }
+        { throw new ReservationValidationException(RequiresCoach(request.Service) ? CoachUnavailable : BookingRules.NoBaysAvailable, nameof(request.StartTime), availabilityChanged: true); }
         if (automaticBay)
         {
-            var assigned = available.FirstOrDefault(bay => bay.Available && bay.Resource.MaxTotalGuests >= request.Attendees);
+            var assigned = available.FirstOrDefault(bay => bay.Available && FitsSingleBay(bay.Resource, request.Attendees, request.NonPlayerGuests));
             if (assigned is null)
             { throw new ReservationValidationException(BookingRules.NoBayFitsGroup, nameof(request.StartTime)); }
             ValidateBookingCapacity(request.Service, [assigned.Resource], request.Attendees, request.Participants);
@@ -301,12 +348,21 @@ public sealed partial class ReservationService(ReservationPersistence persistenc
         if (request.ResourceIds.Any(id => !available.Any(x => x.Resource.Id == id && x.Available)) ||
             (request.Service == "WholeShop" && available.Count != request.ResourceIds.Length))
         {
-            throw new ReservationValidationException("Your selected bays are unavailable. Choose another time or bay before submitting.", nameof(request.ResourceIds));
+            throw new ReservationValidationException("Your selected bays are unavailable. Choose another time or bay before submitting.", nameof(request.ResourceIds), availabilityChanged: true);
         }
         ValidateQuote(entry, request, request.ResourceIds.Length);
-        ValidateBookingCapacity(request.Service, available.Where(bay => request.ResourceIds.Contains(bay.Resource.Id))
-            .Select(bay => bay.Resource).ToArray(), request.Attendees, request.Participants);
+        var selected = available.Where(bay => request.ResourceIds.Contains(bay.Resource.Id)).Select(bay => bay.Resource).ToArray();
+        BookingRules.ValidateGuests(request.Service, selected, request.Attendees);
+        var participants = request.NonPlayerGuests is int visitors && request.Participants.Length == 0
+            ? DistributeGuests(selected, request.Attendees, visitors) : request.Participants;
+        ValidateBookingCapacity(request.Service, selected, request.Attendees, participants, allowEmptyBays: request.NonPlayerGuests.HasValue);
     }
+
+    private static bool FitsSingleBay(ResourceDto bay, int attendees, int? nonPlayerGuests) =>
+        attendees <= bay.MaxTotalGuests && (nonPlayerGuests is not int visitors ||
+            (visitors >= 0 && visitors < attendees && visitors <= (bay.MaxNonPlayers ?? bay.MaxTotalGuests) &&
+                attendees - visitors <= bay.MaxPlayers));
+
     private static void ValidateServiceCapacity(ServiceCatalogRecord? entry, int attendees)
     {
         if (entry?.MaxPax is int capacity && attendees > capacity)
@@ -422,10 +478,11 @@ public sealed partial class ReservationService(ReservationPersistence persistenc
     public async Task<ReservationDto?> GetStaffAsync(string id, CancellationToken ct)
     {
         var record = await persistence.ByIdAsync(id, ct);
-        return record == null ? null : Map(record);
+        return record is null ? null : await MapWithClassCoachAsync(record, ct);
     }
     public static bool IsReviewOverdue(ReservationDto booking, DateTime now) =>
-        booking.Status == "Pending" && booking.Service != "WholeShop" && booking.ReviewDeadlineUtc <= now;
+        booking.Status == "Pending" && booking.Service != "WholeShop"
+        && (booking.DepositDeadlineUtc == null || booking.PaymentStatus != "AwaitingDeposit") && booking.ReviewDeadlineUtc <= now;
 
     public static bool CanCancelOnline(ReservationDto booking, DateTime now) =>
         (booking.Status is "Pending" or "Confirmed") && booking.StartUtc >= now.AddHours(1)
@@ -434,6 +491,10 @@ public sealed partial class ReservationService(ReservationPersistence persistenc
     public async Task<bool> ReviewAsync(string id, string action, string actor, CancellationToken ct, string? reason = null,
         long? expectedRevision = null, string? rebookUrl = null, BayParticipants[]? participants = null)
     {
+        if (action == "staff-cancel" && string.IsNullOrWhiteSpace(reason))
+        {
+            throw new ReservationValidationException("Enter a reason for cancelling on behalf of the customer.");
+        }
         if (reason?.Length > 1000 || (action is "reject" or "keep" && string.IsNullOrWhiteSpace(reason)))
         {
             throw new ReservationValidationException("Enter a reason (up to 1,000 characters) for declining a booking or cancellation.");
@@ -486,15 +547,28 @@ public sealed partial class ReservationService(ReservationPersistence persistenc
         CheckedOutUtc = x.CheckedOutUtc,
         ResourceNames = x.ResourceNames,
         Participants = x.Participants.Select(p => new BayParticipants { ResourceId = p.ResourceId, Players = p.Players, NonPlayers = p.NonPlayers }).ToArray(),
+        NonPlayerGuests = x.NonPlayerGuests,
         PaymentReference = x.PaymentReference,
         CreatedUtc = x.CreatedUtc,
         PaymentStatus = x.PaymentStatus,
         ScheduleChange = x.ScheduleChange is { } proposal ? new(proposal.Id, proposal.Status, proposal.RequestedUtc,
-            proposal.DecidedUtc, proposal.StartUtc, proposal.EndUtc, proposal.Reason, proposal.ResourceIds, proposal.ResourceNames) : null,
+            proposal.DecidedUtc, proposal.StartUtc, proposal.EndUtc, proposal.Reason, proposal.ResourceIds, proposal.ResourceNames)
+        { Details = proposal.Details } : null,
         ReviewStartsUtc = x.ReviewStartsUtc,
         BookingSource = x.BookingSource,
+        DemoDepositPaid = x.HasDemoDeposit(),
+        CancelledUtc = x.Status == "Cancelled"
+            ? x.History.LastOrDefault(entry => entry.EventType == "ReservationCancelled")?.AtUtc : null,
         RentalTotal = x.RentalTotal,
         DepositAmount = x.DepositAmount,
+        VerifiedPosDepositAmount = x.PosDeposit?.Amount,
+        StaffDepositPendingDelivery = x.PosDeposit?.StaffReceipt is { SentUtc: null } && x.PosDepositRefund is null
+            && x.Status is not ("Cancelled" or "No-show"),
+        VerifiedPosRefundAmount = x.PosDepositRefund?.Amount,
+        RefundRecordedUtc = x.PosDepositRefund?.VerifiedUtc,
+        RefundReference = x.PosDepositRefund?.RefundReference,
+        DepositDeadlineUtc = x.DepositDeadlineUtc,
+        DemoDepositCheckout = x.DemoDepositCheckout,
         CoachId = x.CoachId,
         ContactBirthdate = x.ContactBirthdate,
         ContactEmail = x.Email,

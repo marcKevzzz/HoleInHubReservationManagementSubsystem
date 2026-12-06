@@ -76,10 +76,26 @@ public sealed partial class StaffBlockHttpTests
             rows.Add(Booking(21, start.AddHours(-1), start));
             rows.Add(Booking(22, end, end.AddHours(1)));
             rows.Single(row => row.Id == "row-07").CustomerAccountId = "schedule-customer";
+            rows.Single(row => row.Id == "row-01").CancellationRequested = true;
+            rows.Single(row => row.Id == "row-01").History = [new() { Status = "Cancellation requested", Reason = "Travel plans changed", AtUtc = start }];
+            rows.Single(row => row.Id == "row-03").History =
+            [
+                new() { Status = "Cancellation requested", Reason = "Group cannot attend", AtUtc = start },
+                new() { Status = "Cancelled", AtUtc = start.AddMinutes(1) }
+            ];
             await new HoleInHub.Data.Accounts.AccountPersistence(context).SaveProfilePhotoAsync(
                 "schedule-customer", "image/png", Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a93sAAAAASUVORK5CYII="), default);
             await context.Database.GetCollection<ReservationRecord>("reservations").InsertManyAsync(rows);
             await scope.ServiceProvider.GetRequiredService<ReservationService>().ProcessPendingAsync(default);
+
+            var timeline = WebUtility.HtmlDecode(await client.GetStringAsync("/staff?date=2026-11-10"));
+            var cancelledBars = Regex.Matches(timeline, """(?s)<a class="staff-timeline-bar"[^>]*data-status="Cancelled" data-holds-capacity="false"[^>]*data-booking-id="row-03"[^>]*>.*?</a>""");
+            Assert.Equal(2, cancelledBars.Count);
+            Assert.All(cancelledBars, bar =>
+            {
+                Assert.Contains("Cancelled · HIH-LIST-03", bar.Value);
+                Assert.Contains("d=\"m6 6 12 12M18 6 6 18\"", bar.Value);
+            });
 
             var first = WebUtility.HtmlDecode(await client.GetStringAsync(range));
             Assert.Contains("21 reservations", first);
@@ -102,6 +118,20 @@ public sealed partial class StaffBlockHttpTests
             var details = WebUtility.HtmlDecode(await client.GetStringAsync(detailLink));
             Assert.Contains($"href=\"{range}&page=2\"", details);
             Assert.Contains("Back to schedule list", details);
+            var cancellations = WebUtility.HtmlDecode(await client.GetStringAsync("/staff/cancellations?view=all&day=2026-11-10"));
+            Assert.Contains("All categories", cancellations);
+            Assert.Contains("HIH-LIST-01", cancellations);
+            Assert.Contains("HIH-LIST-03", cancellations);
+            Assert.Contains("Travel plans changed", cancellations);
+            Assert.Contains("Group cannot attend", cancellations);
+            var cancellationDetails = await client.GetStringAsync("/staff/review/Details/row-03?fromQueue=true&filter=all-cancellations");
+            Assert.Contains("id=\"cancellation-reason-heading\">Cancellation reason", cancellationDetails);
+            Assert.Contains("class=\"staff-cancellation-reason\">Group cannot attend", cancellationDetails);
+            Assert.DoesNotContain("HIH-LIST-02", cancellations);
+            Assert.Contains($"data-nav-layout=\"schedule-list\" href=\"{range}&page=2\"", cancellations);
+            await client.GetStringAsync("/staff?date=2026-11-10&view=timeline");
+            var afterTimeline = WebUtility.HtmlDecode(await client.GetStringAsync("/staff/cancellations?view=all"));
+            Assert.DoesNotContain($"data-nav-layout=\"schedule-list\" href=\"{range}&page=2\"", afterTimeline);
 
             var annual = await client.GetStringAsync("/staff/reservations/list?from=2026-01-01&to=2026-12-31");
             Assert.Contains("23 reservations", annual);

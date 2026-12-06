@@ -120,7 +120,8 @@ try
                 .Set(x => x.SeasonEnd, today.AddMonths(2)).Set(x => x.Active, true));
     }
     var sample = new List<(string Customer, string Status, string Service, int Offset)> {
-        ("Repeat", "Completed", "Regular", -12), ("Repeat", "Completed", "Regular", -1), ("New", "Cancelled", "VIP", -2) };
+        ("Repeat", "Completed", "Regular", -12), ("Repeat", "Completed", "Regular", -1),
+        ("New", "Completed", "VIP", -3), ("Cancelled only", "Cancelled", "VIP", -2) };
     if (Environment.GetEnvironmentVariable("HIH_REPORT_BENCHMARK") == "1")
     {
         sample.Add((runId.ToString("N"), "Pending", "Regular", -91));

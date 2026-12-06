@@ -133,7 +133,7 @@
                     }
                     return;
                 }
-                // Expired and cancelled bookings have no timeline bar, but still open in the drawer.
+                // Search results without a timeline bar can still open in the drawer.
                 destination.dispatchEvent(new CustomEvent('staff:open-booking', { detail: booking }));
                 return;
             }

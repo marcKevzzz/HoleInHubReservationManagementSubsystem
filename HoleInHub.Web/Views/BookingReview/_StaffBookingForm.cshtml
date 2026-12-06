@@ -1,10 +1,8 @@
 @using HoleInHub.Business.Accounts
+@inject Microsoft.Extensions.Options.IOptions<HoleInHub.Business.Reservations.ReservationPolicy> DepositPolicy
 @model StaffBookingForm
-<form asp-action="Create" method="post" class="staff-create-form">
-    @if (Model.CustomerProfileId is not null)
-    {
-        <input asp-for="CustomerProfileId" type="hidden" />
-    }
+<form asp-action="Create" method="post" class="staff-create-form" data-manual-booking>
+    <input asp-for="CustomerProfileId" type="hidden" />
     <input asp-for="IdempotencyKey" type="hidden" />
     <div asp-validation-summary="All" class="staff-error"></div>
     <fieldset>
@@ -41,9 +39,26 @@
                 <label asp-for="DurationMinutes">Duration</label>
             </div>
         </div>
+        @if (DepositPolicy.Value.ReservationDepositsEnabled)
+        {
+            <p role="status" data-staff-deposit-quote="@Url.Action("StaffDepositQuote")"></p>
+        }
     </fieldset>
     <fieldset>
-        <legend>Guest details</legend>
+        <legend>Customer details</legend>
+        <div class="staff-create-bays" role="group" aria-label="Customer type" data-booking-customer-mode hidden>
+            <label><input type="radio" class="sr-only" name="ExistingCustomer" value="true" checked="@Model.ExistingCustomer" />Existing customer</label>
+            <label><input type="radio" class="sr-only" name="ExistingCustomer" value="false" checked="@(!Model.ExistingCustomer)" />New customer</label>
+        </div>
+        <div class="staff-booking-customer-lookup" data-booking-customer-lookup hidden>
+            <div class="auth-input-wrap">
+                <input id="BookingCustomerSearch" type="search" maxlength="100" autocomplete="off" placeholder=" "
+                       aria-controls="booking-customer-results" aria-expanded="false" />
+                <label for="BookingCustomerSearch">Search name, phone or customer ID</label>
+            </div>
+            <p data-booking-customer-selection role="status">@Model.SelectedCustomerName</p>
+            <div id="booking-customer-results" class="staff-search-results" data-booking-customer-results hidden></div>
+        </div>
         <div class="staff-create-fields">
             <div>
                 <div class="auth-input-wrap">
@@ -58,11 +73,24 @@
                 </div>
             </div>
         </div>
-        <div>
-            <div class="auth-input-wrap">
-                <input asp-for="Phone" type="tel" autocomplete="tel" maxlength="16" inputmode="tel" pattern="@ContactRules.PhonePattern" required placeholder=" " />
-                <label asp-for="Phone">Contact number</label>
+        <div data-people-phone>
+            <div class="profile-phone-field">
+                <partial name="_PhoneCountry" />
+                <div class="auth-input-wrap">
+                    <input asp-for="Phone" type="tel" autocomplete="tel" maxlength="24" inputmode="tel" pattern="@ContactRules.PhonePattern" required placeholder=" " aria-describedby="Phone-error" />
+                    <label asp-for="Phone">Contact number</label>
+                </div>
             </div>
+            <span asp-validation-for="Phone" id="Phone-error" class="staff-error" aria-live="polite"></span>
+        </div>
+        <div class="auth-input-wrap">
+            <input asp-for="Address" autocomplete="street-address" maxlength="300" required placeholder=" " />
+            <label asp-for="Address">Address</label>
+        </div>
+        <div class="auth-input-wrap">
+            <input asp-for="Birthdate" asp-format="{0:yyyy-MM-dd}" type="date" autocomplete="bday"
+                   min="@Model.Today.AddYears(-121).AddDays(1).ToString("yyyy-MM-dd")" max="@Model.Today.ToString("yyyy-MM-dd")" required placeholder=" " />
+            <label asp-for="Birthdate">Birthdate</label>
         </div>
         <div class="staff-create-fields">
             <div>

@@ -12,7 +12,7 @@
 
 
     content.querySelectorAll('.auth-switch a,.auth-recovery').forEach(link => link.classList.add('prototype-link'));
-    const inputs = [...form.querySelectorAll('input:not([type="hidden"]):not([type="checkbox"])')];
+    const inputs = [...form.querySelectorAll('input:not([type="hidden"]):not([type="checkbox"]), #PoliciesAccepted')];
     content.querySelectorAll('[data-password-toggle]').forEach(toggle => {
         const input = document.getElementById(toggle.dataset.passwordToggle);
         const name = input.name === 'ConfirmPassword' ? 'confirm password' : 'password';
@@ -50,7 +50,8 @@
         if (!feedback) return input.checkValidity?.() ?? true;
         let message = '';
         const value = input.value.trim();
-        if (input === phone) message = ProfilePhone.error(country.value, value, phonePattern);
+        if (input.id === 'PoliciesAccepted') message = input.checked ? '' : input.dataset.requiredMessage;
+        else if (input === phone) message = ProfilePhone.error(country.value, value, phonePattern);
         else if (!value) message = ({FirstName:'Enter your first name.',LastName:'Enter your last name.',Birthdate:'Enter your birthdate.'})[input.name] || (input.type === 'email' ? 'Enter your email address.' : 'Enter your password.');
         else if (input.validity.typeMismatch) message = 'Enter a valid email address.';
         else if (input.maxLength > 0 && input.value.length > input.maxLength) message = `Use no more than ${input.maxLength} characters.`;
@@ -72,6 +73,10 @@
         return !message;
     }
     inputs.forEach(input => {
+        if (input.id === 'PoliciesAccepted') {
+            input.addEventListener('change', () => validate(input));
+            return;
+        }
         input.addEventListener('input', () => {
             clearTimeout(timers.get(input));
             timers.set(input, setTimeout(() => { touched.add(input); validate(input); }, 450));
@@ -93,7 +98,14 @@
     form.noValidate = true;
     let submitting=false;
     const submitButtons=[...form.querySelectorAll('button[type="submit"]')];
-    window.addEventListener('pageshow',()=>{submitting=false;submitButtons.forEach(button=>{button.disabled=false;button.removeAttribute('aria-busy');});});
+    window.addEventListener('pageshow', () => {
+        submitting = false;
+        const locked = Boolean(form.querySelector('[data-sign-in-pause]:not([hidden])'));
+        submitButtons.forEach(button => {
+            button.disabled = locked;
+            button.removeAttribute('aria-busy');
+        });
+    });
     form.addEventListener('submit', event => {
         if(submitting){event.preventDefault();return;}
         const invalid = inputs.filter(input => {

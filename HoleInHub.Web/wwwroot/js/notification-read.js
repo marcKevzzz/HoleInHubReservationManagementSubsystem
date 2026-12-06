@@ -1,8 +1,6 @@
 (() => {
     const form = document.querySelector('[data-read-visible]');
     if (!form) return;
-    const clickOnly = form.dataset?.readOn === 'click';
-
     const token = form.elements.__RequestVerificationToken.value;
     const visible = new Set();
     const pending = new Set();
@@ -10,7 +8,7 @@
     let timer;
     let sending = false;
 
-    const observer = !clickOnly && window.IntersectionObserver ? new IntersectionObserver(entries => {
+    const observer = window.IntersectionObserver ? new IntersectionObserver(entries => {
         for (const { target, intersectionRatio } of entries) {
             if (intersectionRatio > 0) visible.add(target);
             else visible.delete(target);
@@ -19,9 +17,19 @@
     }, { threshold: [0, .01] }) : null;
 
     const unreadRow = '[data-unread-id]:not([data-unread-id=""])';
-    for (const row of document.querySelectorAll(unreadRow)) observer?.observe(row);
-    for (const type of clickOnly ? ['click'] : ['click', 'focusin']) document.addEventListener(type, event => {
-        if (clickOnly && event.target.closest('.account-inbox-options')) return;
+    function observeRows() {
+        observer?.disconnect();
+        visible.clear();
+        pending.clear();
+        for (const timer of readingTimers.values()) clearTimeout(timer);
+        readingTimers.clear();
+        for (const row of document.querySelectorAll(unreadRow)) observer?.observe(row);
+    }
+    observeRows();
+    document.addEventListener('notifications:updated', observeRows);
+
+    for (const type of ['click', 'focusin']) document.addEventListener(type, event => {
+        if (event.target.closest('.account-inbox-options, .review-header-action')) return;
         const row = event.target.closest(unreadRow);
         if (!row || document.hidden) return;
         pending.add(row);
@@ -53,8 +61,9 @@
         timer = undefined;
         if (document.hidden || !pending.size) return;
 
-        const rows = [...pending];
+        const rows = [...pending].filter(row => row.isConnected && row.dataset.unreadId);
         pending.clear();
+        if (!rows.length) return;
         const body = new URLSearchParams({ __RequestVerificationToken: token });
         rows.forEach((row, index) => {
             body.set(`rows[${index}].Id`, row.dataset.unreadId);
@@ -76,9 +85,11 @@
                 row.querySelector('.notification-new')?.remove();
                 row.removeAttribute('data-unread-id');
             }
-            document.dispatchEvent(new CustomEvent('notifications:read', { detail: unread }));
+            if (rows.some(row => row.isConnected)) {
+                document.dispatchEvent(new CustomEvent('notifications:read', { detail: unread }));
+            }
         } catch {
-            for (const row of rows) pending.add(row);
+            for (const row of rows) if (row.isConnected) pending.add(row);
             timer = setTimeout(save, 5000);
         } finally {
             sending = false;

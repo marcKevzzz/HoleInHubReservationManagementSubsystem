@@ -27,7 +27,13 @@
     var isQueue = controller == "BookingReview" && (action == "Queue"
         || bool.TryParse(Context.Request.Query["fromQueue"], out var fromQueue) && fromQueue);
     var queueSection = StaffReviewQueue.SectionKey(ViewContext.RouteData.Values["section"]?.ToString() ?? Context.Request.Query["filter"].ToString());
-    var isCancellations = controller == "BookingReview" && (action == "Cancellations" || isQueue && queueSection is ("cancellations" or "cancellation-requests"));
+    var isCancellations = controller == "BookingReview" && (action == "Cancellations" || isQueue && StaffReviewQueue.IsCancellationSection(queueSection));
+    var listPath = Url.Action("List", "BookingReview");
+    var scheduleList = ViewData["ScheduleListPreference"] as string
+        ?? Context.Request.Cookies[HoleInHubReservationManagementSubsystem.Controllers.BookingReviewController.ScheduleListPreference];
+    var scheduleHref = listPath is not null && Url.IsLocalUrl(scheduleList)
+        && (scheduleList == listPath || scheduleList!.StartsWith(listPath + "?", StringComparison.Ordinal)) ? scheduleList : null;
+    if (controller == "BookingReview" && action == "Index" && Context.Request.Query["view"] == "timeline") { scheduleHref = null; }
     isQueue = isQueue && !isCancellations;
     var queueDay = isQueue ? Context.Request.Query["day"].ToString() : null;
     var queueSort = isQueue ? Context.Request.Query["sort"].ToString() : null;
@@ -165,7 +171,7 @@
                                         <span class="staff-nav-count" data-request-count="awaiting" aria-hidden="true" hidden="@(pendingReviews == 0)">@(pendingReviews > 99 ? "99+" : pendingReviews.ToString())</span>
                                     </summary>
                                     <div class="staff-review-pages" id="staff-review-pages"><p class="staff-review-popup-title" hidden>@T("Review queue")</p><div class="staff-review-page-links">
-                                        @foreach (var queuePage in StaffReviewQueue.Sections.Where(page => page.Key is not ("cancellations" or "cancellation-requests")))
+                                        @foreach (var queuePage in StaffReviewQueue.Sections.Where(page => !StaffReviewQueue.IsCancellationSection(page.Key)))
                                         {
                                             <a data-nav-layout="@(queuePage.Key == "settlement" ? "settlement" : "queue")" asp-route="staff-review-section" asp-route-section="@queuePage.Key" asp-route-date="@date"
                                                asp-route-day="@queueDay" asp-route-sort="@queueSort"
@@ -189,8 +195,9 @@
                                 "GroupClasses" or "Customers" or "Activity" or "ServiceManagement" => true,
                                 _ => action == link.Action
                             });
-                            var skeletonLayout = NavigationLayout(link.Controller, link.Action);
-                            <a data-nav-layout="@skeletonLayout" asp-controller="@link.Controller" asp-action="@link.Action" asp-route-date="@(isReservations ? date : null)"
+                            var scheduleTarget = isReservations && link.Action == "Index" ? scheduleHref : null;
+                            var skeletonLayout = scheduleTarget is not null ? "schedule-list" : NavigationLayout(link.Controller, link.Action);
+                            <a data-nav-layout="@skeletonLayout" href="@(scheduleTarget ?? Url.Action(link.Action, link.Controller, new { date = isReservations ? date : null }))"
                                aria-label="@(link.Controller == notificationController && notificationUnread > 0 ? F("Notifications, {0} new", notificationUnread > 99 ? "99+" : notificationUnread.ToString()) : isReservations && link.Action == "Cancellations" && pendingCancellations > 0 ? F("Cancellations, {0} pending", pendingCancellations) : T(link.Label))"
                                data-rail-tooltip="@T(link.Label)" aria-current="@(active ? "page" : null)">
                                 <partial name="_StaffIcon" model="@link.Icon" /><span class="staff-nav-label">@T(link.Label)</span>

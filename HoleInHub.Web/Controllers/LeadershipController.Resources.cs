@@ -91,7 +91,11 @@ public sealed partial class LeadershipController
         var configuration = HttpContext.RequestServices.GetRequiredService<IConfiguration>();
         var (clips, cover) = bay.HasSavedBookingMedia ? (bay.BookingClips, bay.BookingCoverClip)
             : BayBookingMedia.DefaultVideos(configuration, bay.Id, bay.Images.Length > 0);
-        return bay with { Images = bay.HasSavedPresentation ? bay.Images : BayBookingMedia.DefaultPhotos(configuration, bay.Id, cover),
-            BookingClips = clips, BookingCoverClip = cover };
+        return bay with
+        {
+            Images = bay.HasSavedPresentation ? bay.Images : BayBookingMedia.DefaultPhotos(configuration, bay.Id, cover),
+            BookingClips = clips,
+            BookingCoverClip = cover
+        };
     }
 }

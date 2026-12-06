@@ -31,7 +31,7 @@ internal static class ReportWorkbook
                 report.Volume.Select(point => new object[] {point.Key, point.Value})),
             ("Service usage", ["Service", "Reservations"],
                 report.ServiceCounts.OrderByDescending(point => point.Value).ThenBy(point => point.Key)
-                    .Select(point => new object[] {point.Key, point.Value})),
+                    .Select(point => new object[] {report.Services.GetValueOrDefault(point.Key, point.Key), point.Value})),
             ("Reserved bay-hours", ["Hour (Manila)", "Bay-hours"],
                 report.BayHours.Select(point => new object[] {point.Key, point.Value})),
             ("Customer trends", ["Metric", "Count"], [["New customers", report.NewCustomers],
@@ -41,10 +41,11 @@ internal static class ReportWorkbook
                     Local(row.StartUtc), Local(row.EndUtc), row.Status}))
         ];
 
-        if (matches.Any(row => row.PackageDates.Length > 0))
+        tabs = [.. tabs, .. DetailTabs(report, matches, status).Select(tab => (tab.Name, (object[])tab.Headers, tab.Rows))];
+        if (report.Rows.Any(row => row.PackageDates.Length > 0))
         {
             tabs = [.. tabs, ("Package lessons", ["Reservation ID", "Included dates (Manila)", "Learners marked present"],
-                matches.Where(row => row.PackageDates.Length > 0).Select(row => new object[] { row.Reference,
+                report.Rows.Where(row => row.PackageDates.Length > 0).Select(row => new object[] { row.Reference,
                     string.Join(" · ", row.PackageDates.Select(Local)), row.AttendedLessons }))];
         }
 
@@ -82,6 +83,39 @@ internal static class ReportWorkbook
         }
 
         return output.ToArray();
+    }
+
+    internal static IEnumerable<(string Name, string[] Headers, IEnumerable<object[]> Rows)> DetailTabs(
+        ReservationReport report, IReadOnlyList<DashboardBooking> matches, string? status)
+    {
+        string[] bookingHeaders = ["Reservation ID", "Customer", "Service", "Bays", "Start (Manila)", "End (Manila)", "Status"];
+        static IEnumerable<object[]> BookingRows(IEnumerable<DashboardBooking> rows) => rows.Select(row => new object[]
+        {
+            row.Reference, row.Guest, row.Service, string.Join(", ", row.Bays), Local(row.StartUtc), Local(row.EndUtc), row.Status
+        });
+        if (!string.IsNullOrEmpty(status) && matches.Count != report.Rows.Count)
+        {
+            yield return ("All reservations", bookingHeaders, BookingRows(report.Rows));
+        }
+        foreach (var (returning, name) in new[] { (false, "New customers"), (true, "Returning customers") })
+        {
+            yield return (name, ["Customer", "First qualifying reservation in period", "Session start (Manila)", "Qualifying reservations"],
+                report.Customers.Where(row => row.Returning == returning).Select(row => new object[]
+                { row.Customer, row.FirstReservation, Local(row.FirstSessionUtc), row.Visits }));
+        }
+        yield return ("Cancellations", ["Reservation ID", "Customer", "Service", "Session start (Manila)",
+            "Cancelled at (Manila)", "Cancelled by", "Reason"], report.Cancellations.Select(row => new object[]
+            { row.Reference, row.Customer, row.Service, Local(row.StartUtc), Local(row.CancelledUtc), row.Actor, row.Reason }));
+        yield return ("Cancelled sessions", bookingHeaders, BookingRows(report.Rows.Where(row => row.Status == "Cancelled")));
+        yield return ("No-shows", bookingHeaders, BookingRows(report.Rows.Where(row => row.Status == "No-show")));
+        yield return ("Unmatched reservations", bookingHeaders, BookingRows(report.Unmatched));
+        yield return ("Weekly outcomes", ["From (Manila)", "To (Manila)", "Outcome", "Count", "Eligible"],
+            report.Weeks.SelectMany(week => new[]
+            {
+                ("No-shows", week.Outcomes.NoShows), ("Cancellations", week.Outcomes.Cancelled),
+                ("Expired requests", week.Outcomes.Expired), ("Ordinary review expiry", week.Outcomes.Ordinary),
+                ("Deposit deadline expiry", week.Outcomes.Deposits)
+            }.Select(item => new object[] { Date(week.From), Date(week.To), item.Item1, item.Item2.Count, item.Item2.Eligible })));
     }
 
     private static XElement Row(object[] values) => new(Sheet + "row", values.Select(value => value is string text

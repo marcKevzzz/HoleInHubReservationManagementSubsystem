@@ -13,11 +13,11 @@
                 </div>
                 <span asp-validation-for="Phone" class="field-error" id="Phone-feedback" aria-live="polite"></span>
             </div>
-			@if (User.Identity?.IsAuthenticated == true && ViewData["StaffFamilyEntry"] is not true)
+			@if (User.Identity?.IsAuthenticated == true && ViewData["StaffFamilyEntry"] is not true && ViewData["ScheduleChangeForm"] is null)
 			{
 				<div class="field"><div class="auth-input-wrap"><input asp-for="Email" type="email" autocomplete="email" readonly placeholder=" " aria-readonly="true" aria-describedby="Email-feedback" /><label asp-for="Email">@T("Email address")</label></div><span asp-validation-for="Email" id="Email-feedback" class="field-error" aria-live="polite"></span></div>
 			}
 			else
 			{
-				<div class="field"><div class="auth-input-wrap"><input asp-for="Email" type="email" autocomplete="email" maxlength="254" placeholder=" " aria-describedby="Email-feedback" required /><label asp-for="Email">@T("Email address *")</label></div><span class="field-error" id="Email-feedback" aria-live="polite"></span></div>
+				<div class="field"><div class="auth-input-wrap"><input asp-for="Email" type="email" autocomplete="email" maxlength="254" placeholder=" " aria-describedby="Email-feedback" required="@(ViewData["ScheduleChangeForm"] is null)" /><label asp-for="Email">@T("Email address *")</label></div><span class="field-error" id="Email-feedback" aria-live="polite"></span></div>
 			}

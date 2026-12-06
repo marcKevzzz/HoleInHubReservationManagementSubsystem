@@ -145,7 +145,8 @@
         "DepositReceived",
         "LatePayment",
         "Failed",
-        "CheckoutCancelled"
+        "CheckoutCancelled",
+        "Refunded"
       ]
     },
     "PaymentReference": {
@@ -252,7 +253,11 @@
               "ReservationExtended",
               "SessionEnded",
               "FinancialCheckoutCompleted",
-              "CoachAssigned"
+              "CoachAssigned",
+              "PosDepositVerified",
+              "PosDepositRefunded",
+              "StaffDepositRecorded",
+              "StaffDepositRefunded"
             ]
           },
           "ReservationStatus": {
@@ -705,6 +710,51 @@
     },
     "CoachName": {
       "bsonType": "string"
+    },
+    "PosDeposit": {
+      "bsonType": "object",
+      "required": ["EventId", "PaymentReference", "Amount", "VerifiedUtc", "KeyId"],
+      "properties": {
+        "EventId": { "bsonType": "string", "minLength": 1, "maxLength": 100 },
+        "PaymentReference": { "bsonType": "string", "minLength": 1, "maxLength": 100 },
+        "Amount": { "bsonType": "decimal", "minimum": 0.01 },
+        "VerifiedUtc": { "bsonType": "date" },
+        "KeyId": { "bsonType": "string", "minLength": 1 },
+        "StaffReceipt": {
+          "bsonType": "object",
+          "required": ["StaffId", "Method", "CustomerName", "CustomerPhone"],
+          "properties": {
+            "StaffId": { "bsonType": "string", "minLength": 1 },
+            "Method": { "bsonType": "string", "minLength": 1, "maxLength": 50 },
+            "CustomerName": { "bsonType": "string", "minLength": 1 },
+            "CustomerPhone": { "bsonType": "string", "minLength": 1 },
+            "SentUtc": { "bsonType": "date" }
+          }
+        }
+      }
+    },
+    "DepositDeadlineUtc": { "bsonType": "date" },
+    "DemoDepositCheckout": { "bsonType": "bool" },
+    "BookingCustomerKey": { "bsonType": "string", "pattern": "^[0-9a-f]{64}$" },
+    "PosDepositRefund": {
+      "bsonType": "object",
+      "required": ["EventId", "PaymentReference", "Amount", "VerifiedUtc", "KeyId"],
+      "properties": {
+        "EventId": { "bsonType": "string", "minLength": 1, "maxLength": 100 },
+        "PaymentReference": { "bsonType": "string", "minLength": 1, "maxLength": 100 },
+        "Amount": { "bsonType": "decimal", "minimum": 0.01 },
+        "VerifiedUtc": { "bsonType": "date" },
+        "KeyId": { "bsonType": "string", "minLength": 1 },
+        "RefundReference": { "bsonType": "string", "minLength": 1, "maxLength": 100 }
+      }
+    },
+    "PosCancellation": {
+      "bsonType": "object",
+      "required": ["CancelledUtc"],
+      "properties": {
+        "CancelledUtc": { "bsonType": "date" },
+        "NextAttemptUtc": { "bsonType": "date" }
+      }
     }
   },
   "oneOf": [

@@ -20,8 +20,11 @@ public sealed class StaffProfileController(UserManager<AccountUser> users, Staff
         ViewData["ProfileEditing"] = edit;
         return await RenderAsync(user, new AccountProfileModel
         {
-            FirstName = user.FirstName, LastName = user.LastName, Phone = ContactRules.PhoneDigits(user.Phone),
-            Address = user.Address, Birthdate = user.Birthdate
+            FirstName = user.FirstName,
+            LastName = user.LastName,
+            Phone = ContactRules.PhoneDigits(user.Phone),
+            Address = user.Address,
+            Birthdate = user.Birthdate
         }, ct);
     }
 

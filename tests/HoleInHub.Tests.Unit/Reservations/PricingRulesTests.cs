@@ -6,6 +6,24 @@ namespace HoleInHub.Tests.Unit.Reservations;
 
 public sealed class PricingRulesTests
 {
+    [Theory]
+    [InlineData(120, 1, false)]
+    [InlineData(240, 1, true)]
+    [InlineData(120, 4, true)]
+    [InlineData(480, 5, true)]
+    public void RegularDepositUsesEitherConfiguredThreshold(int minutes, int bays, bool requiresDeposit)
+    {
+        var service = new ServiceCatalogRecord
+        {
+            DepositType = "Percentage",
+            DepositValue = 50,
+            DepositMinimumMinutes = 240,
+            DepositMinimumBays = 4
+        };
+        var quote = ReservationService.PriceBooking(service, "Regular", new DateOnly(2026, 11, 16), new TimeOnly(13, 0), minutes, bays);
+        Assert.Equal(requiresDeposit ? quote.Total / 2 : 0, quote.DepositAmount);
+    }
+
     [Fact]
     public void RegularQuoteSplitsWeekdayRateAtThreeAndPricesBothBays()
     {

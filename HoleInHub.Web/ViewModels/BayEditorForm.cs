@@ -28,7 +28,10 @@ public sealed class BayEditorForm
         if (!EditPresentation) { return null; }
         var files = await EditorImageUploads.ReadAsync(Uploads, ct);
         return new BayPresentationEdit(Location ?? "", Description ?? "", Images, ImageOrder, files)
-        { LegacyImages = legacyImages, BookingClips = EditBookingMedia ? BookingClips.Where(id => !string.IsNullOrEmpty(id)).ToArray() : null,
-            BookingCoverClip = EditBookingMedia ? BookingCoverClip : null };
+        {
+            LegacyImages = legacyImages,
+            BookingClips = EditBookingMedia ? BookingClips.Where(id => !string.IsNullOrEmpty(id)).ToArray() : null,
+            BookingCoverClip = EditBookingMedia ? BookingCoverClip : null
+        };
     }
 }

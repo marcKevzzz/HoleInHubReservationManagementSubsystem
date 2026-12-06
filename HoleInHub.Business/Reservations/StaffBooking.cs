@@ -16,10 +16,26 @@ public sealed record StaffBookingRequest(string ResourceId, DateOnly Date, TimeO
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string[]? AdditionalResourceIds { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateOnly? Birthdate { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Address { get; init; }
 }
 
 public sealed partial class ReservationService
 {
+    public async Task<BookingPriceQuote> GetStaffBookingDepositQuoteAsync(string service, DateOnly date, TimeOnly time,
+        int minutes, int bays, CancellationToken ct)
+    {
+        if (!policy.Value.ReservationDepositsEnabled || service is not ("Regular" or "VIP") || bays is < 1 or > 8)
+        { throw new ReservationValidationException("Choose bays of the same type to review the deposit."); }
+        var entry = await ResolveBookingServiceAsync(service, null, ct, existingBooking: true);
+        PreviewServiceInterval(entry, date, time, minutes, service);
+        return PriceBooking(entry, service, date, time, minutes, bays);
+    }
+
     public async Task<ReservationDto> CreateStaffBookingAsync(StaffBookingRequest request, string actor, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(actor) || string.IsNullOrWhiteSpace(request.IdempotencyKey)
@@ -37,11 +53,15 @@ public sealed partial class ReservationService
         {
             throw new ReservationValidationException(ContactRules.PhoneError);
         }
+        if (request.Birthdate is not null && ContactRules.BirthdateError(request.Birthdate, clock ?? TimeProvider.System) is string birthdateError)
+        { throw new ReservationValidationException(birthdateError, nameof(request.Birthdate)); }
+        if (request.Address is not null && (string.IsNullOrWhiteSpace(request.Address) || !ContactRules.IsProfileDetails(null, request.Address)))
+        { throw new ReservationValidationException("Enter a valid address.", nameof(request.Address)); }
 
         if (request.CustomerProfileId is not null && (request.CustomerProfileId.Length != 67
             || !request.CustomerProfileId.StartsWith("cp_", StringComparison.Ordinal) || !request.CustomerProfileId[3..].All(char.IsAsciiHexDigit)))
         { throw new ReservationValidationException("Choose a valid customer profile from the customer directory."); }
-        request = request with { FirstName = request.FirstName.Trim(), LastName = request.LastName.Trim(), Phone = ContactRules.PhoneDigits(request.Phone) };
+        request = request with { FirstName = request.FirstName.Trim(), LastName = request.LastName.Trim(), Phone = ContactRules.PhoneDigits(request.Phone), Address = request.Address?.Trim() };
         var resources = new[] { request.ResourceId }.Concat(request.AdditionalResourceIds ?? []).ToArray();
         if (resources.Length > 8 || resources.Any(string.IsNullOrWhiteSpace)
             || resources.Distinct(StringComparer.Ordinal).Count() != resources.Length)
@@ -84,17 +104,26 @@ public sealed partial class ReservationService
             throw new ReservationValidationException("Choose the current half-hour or a future time.");
         }
 
+        var quote = PriceBooking(entry, service, request.Date, request.StartTime, request.DurationMinutes, resources.Length);
+        var depositRequired = policy.Value.ReservationDepositsEnabled && quote.DepositAmount > 0;
+        var depositDeadline = start <= now ? (end < now.AddMinutes(15) ? end : now.AddMinutes(15))
+            : (start < now.AddHours(1) ? start : now.AddHours(1));
+        if (depositRequired && depositDeadline <= now)
+        { throw new ReservationValidationException("Choose a session with time to collect the deposit."); }
         var record = new ReservationRecord
         {
             AccountId = scope,
             ReservationId = $"HIH-{Guid.NewGuid().ToString("N")[..10].ToUpperInvariant()}",
             BookingSource = request.Source,
-            Status = "Confirmed",
+            Status = depositRequired ? "Pending" : "Confirmed",
             PolicyVersion = 2,
             Service = service,
             ServiceEntryId = entry?.Active == true ? entry.Id : null,
             ServiceRevision = entry?.Active == true ? entry.Revision : null,
-            RentalTotal = PriceBooking(entry, service, request.Date, request.StartTime, request.DurationMinutes, resources.Length).Total,
+            RentalTotal = quote.Total,
+            DepositAmount = depositRequired ? quote.DepositAmount : null,
+            DepositDeadlineUtc = depositRequired ? depositDeadline : null,
+            PaymentStatus = depositRequired ? "AwaitingDeposit" : "NotRequired",
             StartUtc = start,
             EndUtc = end,
             CreatedUtc = now,
@@ -103,12 +132,16 @@ public sealed partial class ReservationService
             FirstName = request.FirstName,
             LastName = request.LastName,
             Phone = request.Phone,
+            ContactBirthdate = request.Birthdate,
+            ContactAddress = request.Address,
             Attendees = request.Attendees,
             IdempotencyKey = request.IdempotencyKey,
             SubmissionHash = hash,
             History = [new HistoryRecord
             {
-                EventType = "ReservationConfirmed", ReservationStatus = "Confirmed", Status = "Confirmed",
+                EventType = depositRequired ? "SubmissionCreated" : "ReservationConfirmed",
+                ReservationStatus = depositRequired ? "Pending" : "Confirmed",
+                Status = depositRequired ? "Awaiting deposit" : "Confirmed",
                 AtUtc = now, Actor = actor, Reason = "Staff-assisted booking."
             }]
         };
