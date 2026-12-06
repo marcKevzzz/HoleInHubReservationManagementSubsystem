@@ -232,7 +232,34 @@ public sealed class IntegrationRatesController(IntegrationAccess access, IServic
         => WithKeyAsync(IntegrationAccess.ReadReservations, "GET /api/v1/reservations/{id}", async _ =>
         {
             var row = await reservations.GetStaffAsync(id, ct);
-            return row is null ? NotFound("Reservation not found.") : Ok(new { row.Id, row.Reference, row.Service, row.Status, row.StartUtc, row.EndUtc });
+            if (row is null)
+            {
+                var reference = id.StartsWith("HIH-", StringComparison.OrdinalIgnoreCase) ? id.ToUpperInvariant() : id;
+                if (await reservations.FindStaffBookingAsync(reference, ct) is { } bookingId)
+                {
+                    row = await reservations.GetStaffAsync(bookingId, ct);
+                }
+            }
+            if (row is null) { return NotFound("Reservation not found."); }
+            return Ok(new
+            {
+                row.Id,
+                row.Reference,
+                row.Service,
+                row.Status,
+                row.StartUtc,
+                row.EndUtc,
+                billing = new
+                {
+                    currency = "PHP",
+                    reservationTotal = row.AgreedVipPrice ?? row.RentalTotal,
+                    depositRequired = row.DepositAmount ?? 0m,
+                    depositCollected = row.VerifiedPosDepositAmount ?? 0m,
+                    depositRefunded = row.VerifiedPosRefundAmount ?? 0m,
+                    depositStatus = row.PaymentStatus == "DepositReceived" && row.VerifiedPosDepositAmount is null
+                        ? "Unverified" : row.DepositDisplayStatus
+                }
+            });
         }, ct);
 
     [HttpGet("/api/v1/reservations/{id}/bays")]
@@ -240,7 +267,10 @@ public sealed class IntegrationRatesController(IntegrationAccess access, IServic
         => WithKeyAsync(IntegrationAccess.ReadReservedBays, "GET /api/v1/reservations/{id}/bays", async _ =>
         {
             var row = await reservations.GetStaffAsync(id, ct);
-            return row is null ? NotFound("Reservation not found.") : Ok(new { row.Id, bayIds = row.ResourceIds });
+            if (row is null) { return NotFound("Reservation not found."); }
+            return BookingRules.IsCoaching(row.Service)
+                ? Ok(new { row.Id, bayIds = row.ResourceIds, row.CoachId, row.CoachName })
+                : Ok(new { row.Id, bayIds = row.ResourceIds });
         }, ct);
 
     [HttpPost("/api/v1/customers/shared-profile")]
@@ -300,19 +330,32 @@ public sealed class IntegrationRatesController(IntegrationAccess access, IServic
             }
         }, ct);
 
+    [HttpGet("/api/v1/reservations/{id}/deposit")]
+    public Task<IActionResult> DepositDue(string id, [FromServices] ReservationService reservations, CancellationToken ct) =>
+        WithKeyAsync(IntegrationAccess.WriteDeposits, "GET /api/v1/reservations/{id}/deposit", async _ =>
+            id.Length <= 100 && await reservations.GetPosDepositDueAsync(NormalizeDepositReference(id), ct) is { } deposit
+                ? Ok(deposit) : NotFound(new { message = "No payable deposit found for this reference." }), ct);
+
+    private static string NormalizeDepositReference(string id) =>
+        id.StartsWith("HIH-", StringComparison.OrdinalIgnoreCase) ? id.ToUpperInvariant() : id;
+
     [HttpPut("/api/v1/reservations/{id}/deposit")]
     public Task<IActionResult> VerifyDeposit(string id, PosDepositConfirmation request,
         [FromServices] ReservationService reservations, CancellationToken ct) =>
         WithKeyAsync(IntegrationAccess.WriteDeposits, "PUT /api/v1/reservations/{id}/deposit", async caller =>
         {
             if (id.Length > 100 || string.IsNullOrWhiteSpace(request.PaymentReference) || string.IsNullOrWhiteSpace(request.EventId)
-                || request.Currency != "PHP" || request.Status != "paid")
-            { return BadRequest(new { message = "Supply verified payment evidence for a paid PHP deposit." }); }
+                || request.Currency is not (null or "PHP") || request.Status is not ("paid" or "held" or "refunded")
+                || request.Status == "paid" && request.Currency != "PHP"
+                || request.Reference is not null && !string.Equals(request.Reference, id, StringComparison.OrdinalIgnoreCase))
+            { return BadRequest(new { message = "Supply verified PHP deposit evidence for this reservation." }); }
 
-            return await reservations.VerifyPosDepositAsync(id, request.PaymentReference, request.EventId, request.Amount!.Value,
-                request.VerifiedAt!.Value, caller, ct) switch
+            return await reservations.VerifyPosDepositAsync(NormalizeDepositReference(id), request.PaymentReference, request.EventId, request.Amount!.Value,
+                request.VerifiedAt!.Value, caller, ct, refund: request.Status == "refunded") switch
             {
                 PosDepositResult.Confirmed => Ok(new { reservationId = id, status = "confirmed" }),
+                PosDepositResult.PendingReview => Ok(new { reservationId = id, status = "pending_review" }),
+                PosDepositResult.Refunded => Ok(new { reservationId = id, status = "refunded" }),
                 PosDepositResult.Reconciliation => Ok(new { reservationId = id, status = "requires_reconciliation" }),
                 PosDepositResult.Missing => NotFound(new { message = "Reservation not found." }),
                 PosDepositResult.Unavailable => StatusCode(503, new { message = "POS deposit verification is unavailable until the database update is applied." }),
@@ -379,8 +422,9 @@ public sealed record PosDepositConfirmation(
     [Required, StringLength(100)] string EventId,
     [Required] decimal? Amount,
     [Required] DateTimeOffset? VerifiedAt,
-    [Required] string Currency,
-    [Required] string Status);
+    string? Currency,
+    [Required] string Status,
+    string? Reference = null);
 
 public sealed record FinalSettlementConfirmation(
     [Required, StringLength(100)] string BillReference,

@@ -15,6 +15,7 @@ public sealed class AccountPageTests : IClassFixture<WebApplicationFactory<Progr
     [InlineData("Birthdate", "", "Enter your birthdate.")]
     [InlineData("Birthdate", "2999-01-01", "Enter a valid birthdate.")]
     [InlineData("Phone", "0912abc6789", "prefix and digit count")]
+    [InlineData("PoliciesAccepted", "false", "Agree to the Terms and Conditions and Privacy Policy to create an account.")]
     public async Task SignUpRejectsForgedNamesAndNonNumericPhones(string field, string value, string message)
     {
         await using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder.UseEnvironment("Testing").UseSetting("Authentication:Google:Enabled", "false"));
@@ -25,10 +26,12 @@ public sealed class AccountPageTests : IClassFixture<WebApplicationFactory<Progr
             ["__RequestVerificationToken"] = WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Match(html, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value),
             ["FirstName"] = "Guest",
             ["LastName"] = "Player",
-            ["Birthdate"] = "1990-01-01", ["Phone"] = "09123456789",
+            ["Birthdate"] = "1990-01-01",
+            ["Phone"] = "09123456789",
             ["Email"] = "validation@example.test",
             ["Password"] = "ValidPassword123",
-            ["ConfirmPassword"] = "ValidPassword123"
+            ["ConfirmPassword"] = "ValidPassword123",
+            ["PoliciesAccepted"] = "true"
         };
         form[field] = value;
         var response = await client.PostAsync("/account/sign-up", new FormUrlEncodedContent(form));
@@ -46,6 +49,8 @@ public sealed class AccountPageTests : IClassFixture<WebApplicationFactory<Progr
         Assert.Contains("autocomplete=\"tel-national\"", html);
         Assert.Contains("id=\"PhoneCountry\"", html);
         Assert.Contains("I agree to the", html);
+        Assert.Contains("id=\"PoliciesAccepted\"", html);
+        Assert.Contains("aria-describedby=\"PoliciesAccepted-error\"", html);
         Assert.Contains("href=\"/policies#terms\"", html);
         Assert.Contains("href=\"/policies#privacy\"", html);
         Assert.DoesNotContain("Continue with Google", html);

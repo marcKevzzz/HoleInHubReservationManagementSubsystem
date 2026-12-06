@@ -40,7 +40,20 @@ public sealed partial class CustomerProfilePersistence(IMongoDbContext context)
         var ids = await Memberships.Find(x => x.ProfileId == profile.Id).Project(x => x.Id).ToListAsync(ct);
         return new(profile, ids.ToArray());
     }
-    private static CustomerContactVariant Contact(ReservationRecord r) => new(r.FirstName, r.LastName, r.Email, r.Phone, r.Id, r.CreatedUtc);
+    internal async Task<string?> ReadVerifiedBookingKeyAsync(IClientSessionHandle session, string profileId, CancellationToken ct)
+    {
+        var profile = await ResolveAsync(profileId, session, ct);
+        if (profile is null || string.IsNullOrWhiteSpace(profile.Email)) { return null; }
+
+        var key = CustomerBookingLimits.KeyFor(profile.Email);
+        // A manually entered contact does not establish identity. Require a booking tied to this profile.
+        var bookingId = await Reservations.Find(session, x => x.Id == profile.RepresentativeBookingId
+            && x.BookingCustomerKey == key).Project(x => x.Id).FirstOrDefaultAsync(ct);
+        return bookingId is not null && await Memberships.Find(session, x => x.Id == bookingId
+            && x.ProfileId == profile.Id).AnyAsync(ct) ? key : null;
+    }
+    private static CustomerContactVariant Contact(ReservationRecord r) => new(r.FirstName, r.LastName, r.Email, r.Phone, r.Id, r.CreatedUtc)
+    { Birthdate = r.ContactBirthdate, Address = r.ContactAddress };
     private static CustomerContactVariant[] Variants(IEnumerable<CustomerContactVariant> variants) => variants.OrderByDescending(x => x.RecordedUtc)
         .DistinctBy(x => (x.FirstName, x.LastName, x.Email.ToLowerInvariant(), x.Phone, x.Birthdate, x.Address)).ToArray();
     private static void SetSearchNames(CustomerProfileRecord profile) => profile.SearchNames = profile.Variants

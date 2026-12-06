@@ -4,6 +4,9 @@ using MongoDB.Driver.Linq;
 
 namespace HoleInHub.Data.Reservations;
 
+public sealed record ReportCancellationRow(string Reference, string Customer, string Service, DateTime StartUtc,
+    DateTime CancelledUtc, string Actor, string Reason);
+
 public sealed partial class ReservationPersistence
 {
     public sealed record BookingSelection(string Service, string[] Bays);
@@ -11,6 +14,26 @@ public sealed partial class ReservationPersistence
     public Task<List<BookingSelection>> ReadCompletedSelectionsAsync(DateTime from, DateTime until, CancellationToken ct) =>
         Reservations.Find(r => r.Status == "Completed" && r.StartUtc >= from && r.StartUtc < until)
             .Project(r => new BookingSelection(r.ServiceEntryId ?? r.Service, r.ResourceIds)).ToListAsync(ct);
+
+    public async Task<IReadOnlyList<ReportCancellationRow>> ReadReportCancellationsAsync(
+        DateTime start, DateTime end, string? service, CancellationToken ct)
+    {
+        var rows = await Reservations.Find(row => (service == null || service == "" || row.Service == service)
+                && row.History.Any(entry => entry.EventType == "ReservationCancelled" && entry.AtUtc >= start && entry.AtUtc < end))
+            .Project(row => new
+            {
+                row.ReservationId,
+                row.FirstName,
+                row.LastName,
+                row.Service,
+                row.StartUtc,
+                Events = row.History.Where(entry => entry.EventType == "ReservationCancelled"
+                    && entry.AtUtc >= start && entry.AtUtc < end).ToArray()
+            }).Limit(20001).ToListAsync(ct);
+        return rows.SelectMany(row => row.Events.Select(entry => new ReportCancellationRow(row.ReservationId,
+            $"{row.FirstName} {row.LastName}".Trim(), row.Service, row.StartUtc, entry.AtUtc, entry.Actor, entry.Reason)))
+            .OrderBy(row => row.CancelledUtc).ThenBy(row => row.Reference, StringComparer.Ordinal).ToArray();
+    }
 
     public async Task<(Dictionary<string, string> Profiles, HashSet<string> Returning)> ReadReportProfilesAsync(
         string[] bookingIds, DateTime periodStart, CancellationToken ct)
@@ -30,7 +53,8 @@ public sealed partial class ReservationPersistence
             var prior = from member in memberships.AsQueryable()
                         where Enumerable.Contains(ids, member.ProfileId)
                         join booking in Reservations.AsQueryable() on member.Id equals booking.Id
-                        where booking.Status == "Completed" && (booking.CheckedOutUtc ?? booking.EndUtc) <= periodStart
+                        where (booking.Status == "Completed" || booking.Status == "Awaiting settlement")
+                            && (booking.CheckedOutUtc ?? booking.EndUtc) <= periodStart
                         select member.ProfileId;
             returning.UnionWith(await prior.Distinct().ToListAsync(ct));
         }

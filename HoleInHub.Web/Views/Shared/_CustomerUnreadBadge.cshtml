@@ -1,0 +1,15 @@
+@using System.Security.Claims
+@inject HoleInHub.Business.Reservations.ReservationService Reservations
+@if (User.Identity?.IsAuthenticated == true && User.FindFirstValue(ClaimTypes.NameIdentifier) is { } accountId)
+{
+    const string unreadKey = "CustomerNotificationUnread";
+    var deferred = ViewData["AccountPage"] is string;
+    if (Context.Items[unreadKey] is not int)
+    {
+        Context.Items[unreadKey] = deferred ? 0 : await Reservations.GetCustomerNotificationBadgeAsync(accountId, Context.RequestAborted) ?? 0;
+    }
+    var count = (int)Context.Items[unreadKey]!;
+    <span class="account-unread-badge staff-nav-count" data-customer-unread data-unread-deferred="@(deferred ? "true" : null)" hidden="@(count == 0)">
+        <span data-unread-count>@(count > 99 ? "99+" : count.ToString())</span><span class="sr-only"> @T("Unread notifications")</span>
+    </span>
+}

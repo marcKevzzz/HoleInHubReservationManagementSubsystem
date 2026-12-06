@@ -230,7 +230,8 @@
     if (seed) {
         const link = seed.querySelector('[data-toast-action]');
         show({ kind: seed.dataset.kind, icon: seed.dataset.icon, title: seed.querySelector('[data-toast-title]').textContent,
-            message: seed.querySelector('[data-toast-message]')?.textContent, href: link?.getAttribute('href'), action: link?.getAttribute('aria-label') });
+            message: seed.querySelector('[data-toast-message]')?.textContent, href: link?.getAttribute('href'), action: link?.getAttribute('aria-label'),
+            autoDismiss: seed.dataset.autoDismiss ? seed.dataset.autoDismiss === 'true' : undefined });
         seed.remove();
     }
 })();

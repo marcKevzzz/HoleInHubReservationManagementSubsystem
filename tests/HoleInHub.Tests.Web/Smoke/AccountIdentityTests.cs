@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using HoleInHub.Business.Reservations;
 using HoleInHub.Data.Context;
 using HoleInHub.Data.Migrations.Definitions;
+using HoleInHub.Data.Reservations;
 using HoleInHub.Web.Accounts;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
@@ -10,6 +11,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using MongoDB.Driver;
 using Xunit;
 
 namespace HoleInHub.Tests.Web.Smoke;
@@ -17,6 +19,85 @@ namespace HoleInHub.Tests.Web.Smoke;
 [Trait("Category", "Integration")]
 public sealed class AccountIdentityTests
 {
+    [Theory]
+    [InlineData("Customer", 0)]
+    [InlineData("Customer", 2)]
+    [InlineData("Admin", 0)]
+    [InlineData("Admin", 1)]
+    public async Task SignInShowsTheRelevantUnreadInboxOrWelcome(string role, int unread)
+    {
+        var database = $"test_sign_in_notice_{Guid.NewGuid():N}";
+        await using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+            builder.UseEnvironment("Testing").ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["MongoDb:ConnectionString"] = "mongodb://localhost:27017/?replicaSet=rs0",
+                ["MongoDb:DatabaseName"] = database,
+                ["MongoDb:ReplicaSetName"] = "rs0"
+            })));
+        using var scope = factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<IMongoDbContext>();
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<AccountUser>>();
+        const string password = "GoodPassword123!";
+        var user = new AccountUser { Email = "notices@example.test", EmailConfirmed = true, FirstName = "Test", LastName = "Player" };
+        var now = DateTime.UtcNow;
+        try
+        {
+            Assert.True((await users.CreateAsync(user, password)).Succeeded);
+            if (role == "Admin")
+            {
+                user.Roles = [role];
+                Assert.True((await users.UpdateAsync(user)).Succeeded);
+                if (unread > 0)
+                {
+                    await context.Database.GetCollection<OutboxRecord>("outbox").InsertOneAsync(new()
+                    {
+                        Id = "delivery",
+                        Recipient = user.Email,
+                        DueUtc = now,
+                        SentUtc = now
+                    });
+                }
+            }
+            await context.Database.GetCollection<ReservationRecord>("reservations").InsertManyAsync([
+                new()
+                {
+                    Id = "owned", AccountId = user.Id, Reference = "OWNED",
+                    History = Enumerable.Range(0, role == "Customer" ? unread + 1 : 2)
+                        .Select(i => new HistoryRecord { AtUtc = now.AddMinutes(-i), EventType = "SubmissionCreated" }).ToList(),
+                    CustomerReadHistory = [0]
+                },
+                new() { Id = "other", AccountId = "someone-else", History = [new() { AtUtc = now, EventType = "SubmissionCreated" }] }
+            ]);
+            var form = await client.GetStringAsync("/account/sign-in");
+            var token = WebUtility.HtmlDecode(Regex.Match(form, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value);
+            using var response = await client.PostAsync("/account/sign-in", new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["__RequestVerificationToken"] = token,
+                ["Email"] = user.Email,
+                ["Password"] = password,
+                ["ReturnUrl"] = "/"
+            }));
+            Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+            Assert.Equal("/", response.Headers.Location?.OriginalString);
+            var landing = await client.GetStringAsync("/");
+            var toast = Assert.Single(Regex.Matches(landing, """(?s)<div class="toast-seed".*?</div>""")).Value;
+            if (unread == 0)
+            {
+                Assert.Contains("Welcome back, Test Player", toast);
+                Assert.DoesNotContain("data-toast-action", toast);
+            }
+            else
+            {
+                Assert.Contains(unread == 1 ? "You have 1 unread notification" : $"You have {unread} unread notifications", toast);
+                Assert.Contains(role == "Admin" ? "href=\"/admin/notifications\"" : "href=\"/notifications\"", toast);
+                Assert.Contains("aria-label=\"View notifications\"", toast);
+            }
+            Assert.DoesNotContain("class=\"toast-seed\"", await client.GetStringAsync("/"));
+        }
+        finally { await context.Client.DropDatabaseAsync(database); }
+    }
+
     [Fact]
     public async Task VerificationResetLockoutAndRolesUsePersistedIdentity()
     {
@@ -101,12 +182,42 @@ public sealed class AccountIdentityTests
             Assert.False((await users.ResetPasswordAsync(user, reset, "ThirdPassword789!")).Succeeded);
             Assert.False(await users.CheckPasswordAsync(user, "GoodPassword123!"));
             Assert.True(await users.CheckPasswordAsync(user, "DifferentPassword456!"));
-            for (var i = 0; i < 5; i++) { Assert.True((await users.AccessFailedAsync(user)).Succeeded); }
-            Assert.True(await users.IsLockedOutAsync(user));
+            var signIn = scope.ServiceProvider.GetRequiredService<SignInManager<AccountUser>>();
+            using var anonymous = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
+            var form = await anonymous.GetStringAsync("/account/sign-in");
+            var credentials = new Dictionary<string, string>
+            {
+                ["__RequestVerificationToken"] = WebUtility.HtmlDecode(Regex.Match(form,
+                    "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value),
+                ["Email"] = user.Email,
+                ["Password"] = "IncorrectPassword!"
+            };
+            for (var i = 0; i < 2; i++)
+            {
+                using var failed = await anonymous.PostAsync("/account/sign-in", new FormUrlEncodedContent(credentials));
+                Assert.Equal(HttpStatusCode.OK, failed.StatusCode);
+            }
+            var beforeLockout = DateTimeOffset.UtcNow;
+            using var locked = await anonymous.PostAsync("/account/sign-in", new FormUrlEncodedContent(credentials));
+            Assert.Equal(HttpStatusCode.TooManyRequests, locked.StatusCode);
+            Assert.InRange(locked.Headers.RetryAfter!.Delta!.Value, TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(1));
+            var lockoutPage = await locked.Content.ReadAsStringAsync();
+            Assert.Contains("data-sign-in-pause=", lockoutPage);
+            Assert.Matches("<button[^>]*type=\"submit\"[^>]*disabled[^>]*>Sign in</button>", lockoutPage);
+            Assert.Contains("aria-describedby=\"Password-error sign-in-pause\"", lockoutPage);
+            Assert.Matches("id=\"Password-error\"[^>]*></span>\\s*<span id=\"sign-in-pause\"", lockoutPage);
+            Assert.Contains("Sign-in temporarily locked", lockoutPage);
+            Assert.Contains("data-toast-seed", lockoutPage);
+            Assert.Contains("data-auto-dismiss=\"true\"", lockoutPage);
             var restored = await users.FindByEmailAsync("PLAYER@example.com");
             Assert.NotNull(restored);
             Assert.True(restored.EmailConfirmed);
             Assert.True(await users.IsLockedOutAsync(restored));
+            Assert.InRange(restored.LockoutEnd!.Value, beforeLockout.AddSeconds(59), DateTimeOffset.UtcNow.AddMinutes(1));
+            Assert.True((await signIn.CheckPasswordSignInAsync(restored, "DifferentPassword456!", lockoutOnFailure: true)).IsLockedOut);
+            credentials["Password"] = "DifferentPassword456!";
+            using var stillLocked = await anonymous.PostAsync("/account/sign-in", new FormUrlEncodedContent(credentials));
+            Assert.Equal(HttpStatusCode.TooManyRequests, stillLocked.StatusCode);
             Assert.False((await users.CreateAsync(new AccountUser { Email = "player@example.com" }, "GoodPassword123!")).Succeeded);
         }
         finally { await context.Client.DropDatabaseAsync(databaseName); }

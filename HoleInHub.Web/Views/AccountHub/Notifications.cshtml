@@ -14,9 +14,10 @@
         </nav>
         <form method="post" asp-action="NotificationAction" class="account-inbox-action">
             <input type="hidden" name="operation" value="read-all" /><input type="hidden" name="filter" value="@filter" />
-            <button type="submit" class="account-text-link">@T("Mark all as read")</button>
+            <button type="submit" class="notification-mark-all">@T("Mark all as read")</button>
         </form>
     </div>
+    <form method="post" asp-action="MarkNotificationsRead" data-read-visible hidden></form>
     @if (Model.Items.Count == 0 && Model.Page == 1)
     {
         <section class="account-inbox-empty" aria-labelledby="inbox-empty-title">
@@ -30,8 +31,7 @@
     }
     else
     {
-        <form method="post" asp-action="MarkNotificationsRead" data-read-visible data-read-on="click" hidden></form>
-        <ul class="account-inbox">
+        <ul class="account-inbox" data-unread-only="@(filter == "unread" ? "true" : null)">
             @foreach (var item in Model.Items)
             {
                 var local = TimeZoneInfo.ConvertTimeFromUtc(item.AtUtc, ReservationRules.Manila);
@@ -52,8 +52,8 @@
                             <span class="account-notification-age" data-received-at="@item.AtUtc.ToString("O")"></span>
                         </span>
                     </a>
-                    <details class="account-inbox-options">
-                        <summary aria-label="@T("Notification options")"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="12" cy="19" r="1.5"/></svg></summary>
+                    <details class="account-inbox-options" name="notification-options">
+                        <partial name="_NotificationOptionsSummary" />
                         <form method="post" asp-action="NotificationAction" class="account-inbox-action">
                             <input type="hidden" name="id" value="@item.Id" /><input type="hidden" name="activityTicks" value="@item.AtUtc.Ticks" /><input type="hidden" name="filter" value="@filter" />
                             @if (item.Unread) { <button type="submit" name="operation" value="read">@T("Mark as read")</button> }
@@ -63,6 +63,13 @@
                 </li>
             }
         </ul>
+        @if (filter == "unread")
+        {
+            <p class="account-inbox-empty account-inbox-read-feedback" role="status">
+                @(Model.Page > 1 || Model.HasMore ? T("You have no unread notifications on this page.") : T("You're all caught up"))
+                @if (Model.Page > 1 || Model.HasMore) { <a href="/notifications?filter=unread">@T("Unread")</a> }
+            </p>
+        }
         @if (Model.Page > 1 || Model.HasMore)
         {
             <nav class="account-inbox-pager" aria-label="@T("Notification pages")">

@@ -126,7 +126,7 @@ public sealed partial class ReservationPersistence
             (editing == null && occurrence.HeldSeats != 0) || occurrence.PricePerLearner < 0 || occurrence.Capacity is < 1 or > 10 ||
             bays.Count != occurrence.ResourceIds.Length ||
             bays.Any(bay => !(offering.AllowedBayIds?.Contains(bay.Id) ?? bay.Service == "Regular")) ||
-            occurrence.Capacity > bays.Sum(x => Math.Min(x.MaxPlayers ?? 6, x.MaxTotalGuests ?? (x.Service == "VIP" ? 10 : 8))))
+            occurrence.Capacity > bays.Sum(x => Math.Min(x.Service == "VIP" ? 8 : 6, Math.Min(x.MaxPlayers ?? int.MaxValue, x.MaxTotalGuests ?? int.MaxValue))))
         { throw new AllocationConflictException("Check the class offering, time, price, bookable bays and learner capacity."); }
         if (await HasAllocationConflictAsync(allocation, s, token, now))
         { throw new AllocationConflictException("A booking, block or class already holds these bays."); }
@@ -257,6 +257,10 @@ public sealed partial class ReservationPersistence
                     Actor = actor,
                     Reason = learnerId + (attendance is null ? "" : " " + attendance)
                 });
+            if (record.Status == "Cancelled")
+            {
+                update = update.Set(x => x.PosCancellation, new PosCancellation(now, now));
+            }
             await Reservations.UpdateOneAsync(s, x => x.Id == record.Id, update, cancellationToken: token);
             return true;
         }, cancellationToken: ct);

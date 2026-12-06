@@ -9,6 +9,19 @@ namespace HoleInHub.Data.Reservations;
 public sealed partial class ReservationPersistence
 {
     public Task<ReservationRecord?> ByIdAsync(string id, CancellationToken ct) => Reservations.Find(x => x.Id == id).FirstOrDefaultAsync(ct)!;
+
+    public Task<List<ReservationRecord>> NotificationBookingsAsync(string[] ids, CancellationToken ct) =>
+        Reservations.Find(Builders<ReservationRecord>.Filter.In(x => x.Id, ids))
+            .Project(x => new ReservationRecord
+            {
+                Id = x.Id,
+                ReservationId = x.ReservationId,
+                Status = x.Status,
+                Service = x.Service,
+                PaymentStatus = x.PaymentStatus,
+                CancellationRequested = x.CancellationRequested,
+                StartUtc = x.StartUtc
+            }).ToListAsync(ct);
     public Task<ReservationRecord?> ByAccessAsync(string id, string hash, CancellationToken ct) => Reservations.Find(x => (id == "" || x.Id == id) && x.AccessTokenHash == hash).FirstOrDefaultAsync(ct)!;
     public async Task<IReadOnlyDictionary<string, long>> ReviewCountsAsync(DateTime now, CancellationToken ct)
     {
@@ -30,8 +43,12 @@ public sealed partial class ReservationPersistence
         if (page > 0)
         {
             var pending = new BsonDocument("$eq", new BsonArray { "$Status", "Pending" });
+            var depositDeadline = new BsonDocument("$cond", new BsonArray {
+                new BsonDocument("$eq", new BsonArray { "$PaymentStatus", "AwaitingDeposit" }),
+                new BsonDocument("$ifNull", new BsonArray { "$DepositDeadlineUtc", "$ReviewDeadlineUtc" }), "$ReviewDeadlineUtc"
+            });
             BsonValue deadline = kind == "cancelled" ? new BsonString("$StartUtc")
-                : new BsonDocument("$cond", new BsonArray { pending, "$ReviewDeadlineUtc", new BsonDateTime(DateTime.SpecifyKind(DateTime.MaxValue, DateTimeKind.Utc)) });
+                : new BsonDocument("$cond", new BsonArray { pending, depositDeadline, new BsonDateTime(DateTime.SpecifyKind(DateTime.MaxValue, DateTimeKind.Utc)) });
             var sort = bySession
                 ? new BsonDocument { { "_queueOverdue", -1 }, { "StartUtc", 1 }, { "_id", 1 } }
                 : new BsonDocument { { "_queueDeadline", kind == "cancelled" ? -1 : 1 }, { "StartUtc", 1 }, { "_id", 1 } };
@@ -40,7 +57,7 @@ public sealed partial class ReservationPersistence
                 new("$match", selection.Render(new(Reservations.DocumentSerializer, BsonSerializer.SerializerRegistry))),
                 new("$set", new BsonDocument {
                     { "_queueDeadline", deadline },
-                    { "_queueOverdue", new BsonDocument("$and", new BsonArray { pending, new BsonDocument("$lte", new BsonArray { "$ReviewDeadlineUtc", now }) }) }
+                    { "_queueOverdue", new BsonDocument("$and", new BsonArray { pending, new BsonDocument("$lte", new BsonArray { depositDeadline, now }) }) }
                 }),
                 new("$sort", sort),
                 new("$skip", (Math.Clamp(page, 1, 1000) - 1) * 20),
@@ -60,14 +77,18 @@ public sealed partial class ReservationPersistence
         var pending = filters.Eq(x => x.Status, "Pending");
         var cancellation = filters.Eq(x => x.CancellationRequested, true);
         var changes = filters.Where(x => x.ScheduleChange != null && x.ScheduleChange.Status == "Pending");
-        var deposit = filters.Where(x => x.PaymentStatus == "LatePayment" || x.Service == "WholeShop" && x.Status == "Pending");
+        var collecting = filters.Where(x => x.DepositDeadlineUtc != null && x.PaymentStatus == "AwaitingDeposit");
+        var deposit = (pending & collecting) | filters.Where(x => x.PaymentStatus == "LatePayment" || x.Service == "WholeShop" && x.Status == "Pending"
+            || x.DepositDeadlineUtc != null && x.PaymentStatus == "DepositReceived"
+                && (x.Status == "Expired" || x.Status == "Cancelled" || x.Status == "Rejected"));
         var ordinary = pending & filters.Ne(x => x.Service, "WholeShop");
         return kind switch
         {
-            "overdue" => ordinary & filters.Lte(x => x.ReviewDeadlineUtc, now),
+            "overdue" => ordinary & filters.Not(collecting) & filters.Lte(x => x.ReviewDeadlineUtc, now),
             "pending" => ordinary & filters.Gt(x => x.ReviewDeadlineUtc, now) & filters.Not(cancellation) & filters.Not(changes) & filters.Not(deposit),
             "cancellations" => cancellation,
             "cancelled" => filters.Eq(x => x.Status, "Cancelled"),
+            "all-cancellations" => cancellation | filters.Eq(x => x.Status, "Cancelled"),
             "changes" => changes & filters.Not(cancellation),
             "deposit" => deposit & filters.Not(cancellation) & filters.Not(changes),
             "awaiting" => (pending | changes | deposit) & filters.Not(cancellation),
@@ -92,7 +113,8 @@ public sealed partial class ReservationPersistence
     }
 
     public Task<long> PendingReviewCountAsync(DateTime now, CancellationToken ct) =>
-        Reservations.CountDocumentsAsync(x => x.Status == "Pending" && !x.CancellationRequested && x.Service != "WholeShop" && x.StartUtc > now, cancellationToken: ct);
+        Reservations.CountDocumentsAsync(x => x.Status == "Pending" && !x.CancellationRequested && x.Service != "WholeShop" && x.StartUtc > now
+            && (x.DepositDeadlineUtc == null || x.PaymentStatus != "AwaitingDeposit"), cancellationToken: ct);
 
     public async Task<(long Past, long Cancellations)?> ReadCustomerContextAsync(ReservationRecord booking, DateTime now, CancellationToken ct)
     {
@@ -176,7 +198,7 @@ public sealed partial class ReservationPersistence
         var resources = Resources.Find(_ => true).SortBy(x => x.Id).ToListAsync(ct);
         var filters = Builders<ReservationRecord>.Filter;
         var bookings = Reservations.Find(filters.Where(x => x.StartUtc < endUtc && x.EndUtc > startUtc) &
-            (HoldingCapacity(now) | filters.In(x => x.Status, new[] { "Completed", "No-show" })))
+            (HoldingCapacity(now) | filters.In(x => x.Status, new[] { "Completed", "No-show", "Cancelled" })))
             .SortBy(x => x.StartUtc).ToListAsync(ct);
         var blocks = context.Database.GetCollection<ScheduleBlock>("schedule_blocks")
             .Find(x => x.ReleasedUtc == null && x.StartUtc < endUtc && x.EndUtc > startUtc).ToListAsync(ct);
@@ -220,7 +242,13 @@ public sealed partial class ReservationPersistence
             string history;
             switch (action)
             {
-                case "approve" when pending && record.Service != "WholeShop" && !record.CancellationRequested && (!(record.Service is "PhilippineCoach" or "KpgaPro" or "KpgaGroup") || record.CoachConfirmed):
+                case "approve" when pending && record.Service != "WholeShop" && !record.CancellationRequested
+                    && (record.DepositDeadlineUtc == null || record.PaymentStatus == "DepositReceived")
+                    && (!(record.Service is "PhilippineCoach" or "KpgaPro" or "KpgaGroup") || record.CoachConfirmed):
+                    if (record.ReviewDeadlineUtc <= now)
+                    {
+                        await EnsureCustomerBookingLimitsAsync(s, record, now, token, addingHold: true);
+                    }
                     if (await HasReviewConflictAsync(record, token, s, now))
                     {
                         throw new AllocationConflictException("The bay is no longer available for this session. Check the schedule before approving.");
@@ -242,6 +270,7 @@ public sealed partial class ReservationPersistence
                     }
                     break;
                 case "reschedule" when pending && record.Service != "WholeShop" && !record.CancellationRequested
+                    && (record.DepositDeadlineUtc == null || record.PaymentStatus == "DepositReceived")
                     && record.ReviewDeadlineUtc <= now && !string.IsNullOrWhiteSpace(record.Email) && rebookUrl is not null:
                     if (!await HasReviewConflictAsync(record, token, s, now)) { return false; }
                     record.Status = "Rejected"; history = "Reschedule requested";
@@ -249,7 +278,8 @@ public sealed partial class ReservationPersistence
                     change = update.Set(x => x.Status, record.Status); break;
                 case "reject" when pending:
                     record.Status = "Rejected"; history = "Rejected"; change = update.Set(x => x.Status, record.Status).Set(x => x.CancellationRequested, false); break;
-                case "coach" when pending && record.Service is "PhilippineCoach" or "KpgaPro" or "KpgaGroup":
+                case "coach" when pending && (record.DepositDeadlineUtc == null || record.PaymentStatus == "DepositReceived")
+                    && record.Service is "PhilippineCoach" or "KpgaPro" or "KpgaGroup":
                     if (requireCoach && (record.Service is "PhilippineCoach" or "KpgaPro") && record.CoachId == null) { return false; }
                     if (record.CoachConfirmed)
                     {
@@ -274,6 +304,7 @@ public sealed partial class ReservationPersistence
                     }
 
                     history = "Cancellation requested"; change = update.Set(x => x.CancellationRequested, true); break;
+                case "staff-cancel" when (record.Status is "Pending" or "Confirmed") && record.StartUtc > now && record.StartUtc < now.AddHours(1):
                 case "cancel" when record.CancellationRequested && record.Status is "Pending" or "Confirmed":
                     record.Status = "Cancelled"; history = "Cancelled"; change = update.Set(x => x.Status, record.Status).Set(x => x.CancellationRequested, false); break;
                 case "keep" when record.CancellationRequested && record.Status is "Pending" or "Confirmed":
@@ -292,10 +323,21 @@ public sealed partial class ReservationPersistence
                 "reject" or "reschedule" => "ReservationRejected",
                 "coach" => "CoachConfirmed",
                 "request-cancellation" => selfService ? "ReservationCancelled" : "CancellationRequested",
-                "cancel" => "ReservationCancelled",
+                "cancel" or "staff-cancel" => "ReservationCancelled",
                 "keep" => "CancellationDeclined",
                 _ => throw new InvalidOperationException("Unsupported reservation action.")
             };
+            if (eventType == "ReservationCancelled")
+            {
+                if (record.DemoDepositCheckout || !record.HasDemoDeposit())
+                {
+                    change = change.Set(x => x.PosCancellation, new PosCancellation(now, now));
+                }
+                if (!selfService && record.ScheduleChange?.Status == "Pending")
+                {
+                    change = change.Set(x => x.ScheduleChange!.Status, "Declined").Set(x => x.ScheduleChange!.DecidedUtc, now);
+                }
+            }
             change = change.Push(x => x.History, new HistoryRecord { EventType = eventType, ReservationStatus = record.Status, Status = history, Actor = actor, AtUtc = now, Reason = reason });
             await Reservations.UpdateOneAsync(s, x => x.Id == id, change.Inc(x => x.Revision, 1), cancellationToken: token);
             var message = action == "reschedule"

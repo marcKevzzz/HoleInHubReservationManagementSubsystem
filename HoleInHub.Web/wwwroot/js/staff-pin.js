@@ -6,11 +6,12 @@
     const input = form.querySelector('#Pin');
     const error = form.querySelector('[data-pin-error]');
     const button = form.querySelector('button[type="submit"]');
+    const pause = form.querySelector('[data-sign-in-pause]');
     let submitting = false;
 
     input.addEventListener('input', () => {
         error.hidden = true;
-        if (input.value.length === input.maxLength && !submitting) form.requestSubmit();
+        if (input.value.length === input.maxLength && !submitting && !button.disabled) form.requestSubmit();
     });
 
     form.addEventListener('submit', event => {
@@ -30,7 +31,7 @@
         submitting = false;
         input.value = '';
         input.readOnly = false;
-        button.disabled = false;
+        button.disabled = Boolean(pause && !pause.hidden);
         window.HoleInHubButtons?.setLabel(button, 'Sign in');
         form.setAttribute('aria-busy', 'false');
         input.dispatchEvent(new Event('input', { bubbles: true }));

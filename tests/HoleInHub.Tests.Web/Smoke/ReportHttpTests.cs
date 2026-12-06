@@ -113,7 +113,8 @@ public sealed partial class StaffBlockHttpTests
             var workbook = XDocument.Load(workbookXml);
             XNamespace sheet = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
             Assert.Equal(new[] { "Summary", "Status breakdown", "Reservation volume", "Service usage",
-                "Reserved bay-hours", "Customer trends", "Reservations" },
+                "Reserved bay-hours", "Customer trends", "Reservations", "All reservations", "New customers",
+                "Returning customers", "Cancellations", "Cancelled sessions", "No-shows", "Unmatched reservations", "Weekly outcomes" },
                 workbook.Descendants(sheet + "sheet").Select(tab => tab.Attribute("name")!.Value));
             using var reservationXml = archive.GetEntry("xl/worksheets/sheet7.xml")!.Open();
             var reservationSheet = XDocument.Load(reservationXml);

@@ -63,7 +63,8 @@ public sealed class CustomerProfileService(CustomerProfilePersistence persistenc
             p.Variants.Select(v => new CustomerContact(v.FirstName, v.LastName, v.Email, v.Phone, v.BookingId, v.RecordedUtc)).ToArray(),
             p.Sources, p.ContactRevision, p.MembershipRevision, snapshot.ReservationIds.Length)
         {
-            Birthdate = p.Birthdate ?? p.Variants.FirstOrDefault(v => v.Birthdate.HasValue)?.Birthdate
+            Birthdate = p.Birthdate ?? p.Variants.FirstOrDefault(v => v.Birthdate.HasValue)?.Birthdate,
+            Address = p.Address ?? p.Variants.FirstOrDefault(v => !string.IsNullOrWhiteSpace(v.Address))?.Address
         };
     }
     public async Task<CustomerProfile?> GetAsync(string key, CancellationToken ct)

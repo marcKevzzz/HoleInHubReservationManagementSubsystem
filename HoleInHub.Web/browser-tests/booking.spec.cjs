@@ -2,6 +2,100 @@ const { test, expect } = require('@playwright/test');
 const { randomUUID } = require('node:crypto');
 const { signInManager, verificationCode } = require('./fixture.cjs');
 
+test('selects a continuous booking across noon without crossing a gap', async ({ page }, info) => {
+    const bay = { id: 'bay-2', maxTotalGuests: 8 };
+    await page.route('**/Reservations/BayDay?*', route =>
+        route.fulfill({ json: Object.fromEntries([690, 720, 750, 780, 810, 870].map(minute => [minute, [bay.id]])) }));
+    await page.route('**/Reservations/CheckAvailability?*', route =>
+        route.fulfill({ json: [{ resource: bay, available: true }] }));
+    await page.goto('/Reservations/Create?service=Regular');
+    await page.locator('#booking-browse').click();
+    await page.locator('#step-next').click();
+    await page.getByRole('button', { name: 'Next month' }).click();
+    await page.locator('#calendar-days button:enabled').first().click();
+    await expect(page.getByRole('tab', { name: 'All day' })).toHaveAttribute('aria-selected', 'true');
+
+    const first = page.locator('#time-slots [data-minute="690"]');
+    const last = page.locator('#time-slots [data-minute="810"]');
+    if (info.project.use.hasTouch) {
+        await first.tap();
+        await last.tap();
+    } else {
+        await first.hover();
+        await page.mouse.down();
+        await last.hover();
+        await page.mouse.up();
+    }
+    await expect(page.locator('[name=StartTime]')).toHaveValue('11:30');
+    await expect(page.locator('[name=DurationMinutes]')).toHaveValue('150');
+    await expect(page.locator('#time-slots [aria-pressed="true"]')).toHaveCount(5);
+
+    await page.locator('#time-slots [data-minute="870"]').click();
+    await expect(page.getByText('Choose a continuous time range with an available bay.')).toBeVisible();
+    await expect(page.locator('[name=DurationMinutes]')).toHaveValue('150');
+    const clear = page.getByRole('button', { name: 'Clear selected time' });
+    const tabsBox = await page.getByRole('tablist', { name: 'Time of day' }).boundingBox();
+    const clearBox = await clear.boundingBox();
+    expect(clearBox.x).toBeGreaterThanOrEqual(tabsBox.x + tabsBox.width);
+    expect(Math.abs(clearBox.y + clearBox.height - (tabsBox.y + tabsBox.height))).toBeLessThanOrEqual(1);
+    await expect(page.locator('.time-period-bar')).toHaveCSS('border-bottom-width', '1px');
+    await clear.click();
+    await expect(page.locator('[name=StartTime]')).toHaveValue('');
+});
+
+test('rental dates start without a time and neighboring slots can use different bays', async ({ page }) => {
+    await page.route('**/Reservations/BayDay?*', route =>
+        route.fulfill({ json: { 840: ['bay-2'], 870: ['bay-3'] } }));
+    await page.route('**/Reservations/CheckAvailability?*', route => {
+        const query = new URL(route.request().url()).searchParams;
+        const id = { '14:00': 'bay-2', '14:30': 'bay-3' }[query.get('startTime')];
+        return route.fulfill({ json: id ? [{ resource: { id, maxTotalGuests: 8 }, available: true }] : [] });
+    });
+    await page.goto('/Reservations/Create?service=Regular');
+    await page.locator('#booking-browse').click();
+    await page.locator('#step-next').click();
+    const start = page.locator('[name=StartTime]');
+    await expect(start).toHaveValue('');
+    await expect(page.locator('#session-availability')).toHaveText('');
+    await page.getByRole('button', { name: 'Next month' }).click();
+    const days = page.locator('#calendar-days button:enabled');
+    await days.first().click();
+    await page.getByRole('tab', { name: 'Afternoon' }).click();
+    await page.locator('#time-slots [data-minute="840"]').click();
+    await page.locator('#time-slots [data-minute="870"]').click();
+    await expect(start).toHaveValue('14:30');
+    await expect(page.locator('[name=DurationMinutes]')).toHaveValue('30');
+    await days.nth(1).click();
+    await expect(start).toHaveValue('');
+    await expect(page.locator('#session-availability')).toHaveText('');
+});
+
+test('a free half hour can replace an unavailable longer selection', async ({ page }) => {
+    const bay = { id: 'bay-2', maxTotalGuests: 8 };
+    await page.route('**/Reservations/BayDay?*', async route => {
+        await route.fulfill({ json: { 840: [bay.id] } });
+    });
+    await page.route('**/Reservations/CheckAvailability?*', async route => {
+        const query = new URL(route.request().url()).searchParams;
+        await route.fulfill({ json: [{ resource: bay, available: query.get('durationMinutes') === '30' }] });
+    });
+    await page.goto('/Reservations/Create?service=Regular');
+    await page.locator('#booking-browse').click();
+    await page.locator('#step-next').click();
+    await page.getByRole('button', { name: 'Next month' }).click();
+    await page.locator('#calendar-days button:enabled').first().click();
+    await page.getByRole('tab', { name: 'Afternoon' }).click();
+    await page.locator('#time-slots [data-minute="840"]').click();
+    await expect(page.locator('[name=DurationMinutes]')).toHaveValue('30');
+    await expect(page.locator('#step-next')).toBeEnabled();
+    await page.locator('[name=DurationMinutes]').evaluate(field => { field.value = '60'; });
+    await page.locator('[name=StartTime]').dispatchEvent('change');
+    await expect(page.locator('[name=StartTime]')).toHaveValue('');
+    await page.locator('#time-slots [data-minute="840"]').click();
+    await expect(page.locator('[name=DurationMinutes]')).toHaveValue('30');
+    await expect(page.locator('[name=StartTime]')).toHaveValue('14:00');
+});
+
 test('guest receives a receipt and the approved reservation is visible to the guest', async ({ page, browser, request }, info) => {
     if (process.env.HIH_REPORT_BENCHMARK === '1') {
         // Before any page visit, confirm the background worker expired the historical pending request.
@@ -34,10 +128,18 @@ test('guest receives a receipt and the approved reservation is visible to the gu
     await page.locator('#Email').fill(email);
     await page.locator('#ContactBirthdate').fill('1990-01-02');
     await page.locator('#ContactAddress').fill('Quezon City');
-    const playerLimit = Number(await availableBay.locator('input').getAttribute('data-max-players'));
     const totalLimit = Number(await availableBay.locator('input').getAttribute('data-max-guests'));
-    await page.locator('#Attendees').fill(String(Math.min(playerLimit + 1, totalLimit)));
-    if (totalLimit > playerLimit) await page.locator('#NonPlayerGuests').fill('1');
+    await expect(page.locator('.booking-guest-counts')).toContainText('Include non-playing guests in your total.');
+    await expect(page.locator('#NonPlayerGuests')).toBeVisible();
+    const birthdate = await page.locator('#ContactBirthdate').boundingBox();
+    const address = await page.locator('#ContactAddress').boundingBox();
+    expect(Math.abs(birthdate.y - address.y)).toBeLessThanOrEqual(1);
+    expect(address.x).toBeGreaterThan(birthdate.x + birthdate.width);
+    await page.locator('#Attendees').fill(String(totalLimit));
+    await page.locator('#NonPlayerGuests').fill(String(totalLimit));
+    await page.locator('#NonPlayerGuests').blur();
+    await expect(page.locator('#NonPlayerGuests-feedback')).toContainText(String(totalLimit - 1));
+    await page.locator('#NonPlayerGuests').fill('4');
     const privacy = page.getByRole('checkbox', { name: /privacy policy/i });
     await privacy.focus();
     await page.keyboard.press('Space');

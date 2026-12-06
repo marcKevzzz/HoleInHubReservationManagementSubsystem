@@ -24,7 +24,7 @@ public sealed record BookingOutcomes(OutcomeRate NoShows, OutcomeRate Expired, O
                 if (row.Status == "Cancelled" && row.PreviouslyConfirmed) { cancelled++; }
             }
             if (row.DeadlineUtc < start || row.DeadlineUtc >= end) { continue; }
-            if (row.WholeShop) { deposits++; if (row.Status == "Expired") { lapsed++; } }
+            if (row.DepositDeadline) { deposits++; if (row.Status == "Expired") { lapsed++; } }
             else { ordinary++; if (row.Status == "Expired") { expired++; } }
         }
         return new(new(missed, attended + missed), new(expired + lapsed, ordinary + deposits), new(cancelled, confirmed),

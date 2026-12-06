@@ -14,6 +14,8 @@ public sealed record ServiceEdit(string Id, long Revision, string CommandId, boo
     string RateText, string Details, string BookingService, string Action, string ActionLabel, int Order, bool Active,
     string DepositType, decimal DepositValue, string[] Images)
 {
+    public int? DepositMinimumMinutes { get; init; }
+    public int? DepositMinimumBays { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string[]? BookingClips { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
@@ -62,7 +64,7 @@ public sealed partial class ServiceCatalog
         Guid.NewGuid().ToString("N"), false, record.Title, record.Summary, record.RateText, record.Details,
         record.BookingService, record.Action, record.ActionLabel, record.Order, record.Active,
         record.DepositType, record.DepositValue, ImagePaths(record))
-    { CoachIds = record.CoachIds, JuniorOnly = record.JuniorOnly, SeasonStart = record.SeasonStart, SeasonEnd = record.SeasonEnd, MaxPax = record.MaxPax, CustomerSelectsBays = record.CustomerSelectsBays, AllowedBayIds = record.AllowedBayIds, Pricing = record.Pricing, BookingTypeName = record.BookingTypeName, AvailabilityRules = record.AvailabilityRules, BookingClips = record.BookingClips, BookingCoverClip = record.BookingCoverClip };
+    { DepositMinimumMinutes = record.DepositMinimumMinutes, DepositMinimumBays = record.DepositMinimumBays, CoachIds = record.CoachIds, JuniorOnly = record.JuniorOnly, SeasonStart = record.SeasonStart, SeasonEnd = record.SeasonEnd, MaxPax = record.MaxPax, CustomerSelectsBays = record.CustomerSelectsBays, AllowedBayIds = record.AllowedBayIds, Pricing = record.Pricing, BookingTypeName = record.BookingTypeName, AvailabilityRules = record.AvailabilityRules, BookingClips = record.BookingClips, BookingCoverClip = record.BookingCoverClip };
     public async Task<IReadOnlyList<ServiceEdit>> GetAllAsync(CancellationToken ct) =>
         (await persistence.GetAllAsync(ct)).Select(Edit).ToArray();
     public async Task<ServiceEdit?> GetAsync(string id, CancellationToken ct) =>
@@ -143,6 +145,10 @@ public sealed partial class ServiceCatalog
         {
             throw new ArgumentException("Enter a deposit above zero, up to 100% or ₱1,000,000, with at most two decimal places.");
         }
+
+        if (edit.DepositType != "None" && (edit.DepositMinimumMinutes is int minutes
+            && (minutes is < 30 or > 840 || minutes % 30 != 0) || edit.DepositMinimumBays is < 1 or > 8))
+        { throw new ArgumentException("Use a deposit duration from 30 to 840 minutes in 30-minute increments and a bay threshold from 1 to 8."); }
 
         if (edit.MaxPax is < 1 or > 80)
         {
@@ -269,6 +275,8 @@ public sealed partial class ServiceCatalog
                 : string.IsNullOrEmpty(edit.BookingCoverClip) ? null : edit.BookingCoverClip,
             DepositType = edit.DepositType,
             DepositValue = edit.DepositType == "None" ? 0 : edit.DepositValue,
+            DepositMinimumMinutes = edit.DepositType == "None" ? null : edit.DepositMinimumMinutes,
+            DepositMinimumBays = edit.DepositType == "None" ? null : edit.DepositMinimumBays,
             CommandId = edit.CommandId,
             CommandHash = commandHash,
             UpdatedBy = actor,

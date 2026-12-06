@@ -51,9 +51,16 @@ public sealed partial class ReservationPersistence
             int skip, int take) => Reservations.Find(owner & criteria).Sort(order).Skip(skip).Limit(take)
                 .Project(row => new ReservationRecord
                 {
-                    Id = row.Id, Reference = row.Reference, Service = row.Service, Status = row.Status,
-                    StartUtc = row.StartUtc, EndUtc = row.EndUtc, ReviewDeadlineUtc = row.ReviewDeadlineUtc,
-                    ResourceIds = row.ResourceIds, ResourceNames = row.ResourceNames, Attendees = row.Attendees
+                    Id = row.Id,
+                    Reference = row.Reference,
+                    Service = row.Service,
+                    Status = row.Status,
+                    StartUtc = row.StartUtc,
+                    EndUtc = row.EndUtc,
+                    ReviewDeadlineUtc = row.ReviewDeadlineUtc,
+                    ResourceIds = row.ResourceIds,
+                    ResourceNames = row.ResourceNames,
+                    Attendees = row.Attendees
                 }).ToListAsync(ct);
 
         List<ReservationRecord> items;
@@ -77,10 +84,21 @@ public sealed partial class ReservationPersistence
     }
 
     public Task<List<ReservationRecord>> OwnedTransactionsAsync(string accountId, CancellationToken ct) =>
-        Reservations.Find(row => row.AccountId == accountId && row.Service == "WholeShop" && row.PaymentStatus != "NotRequired")
+        Reservations.Find(row => row.AccountId == accountId && (row.Service == "WholeShop" || row.DepositDeadlineUtc != null || row.PosDeposit != null) && row.PaymentStatus != "NotRequired")
             .SortByDescending(row => row.CreatedUtc).Project(row => new ReservationRecord
             {
-                Id = row.Id, Reference = row.Reference, CreatedUtc = row.CreatedUtc, Status = row.Status,
-                PaymentStatus = row.PaymentStatus, PaymentReference = row.PaymentReference, RentalTotal = row.RentalTotal, DepositAmount = row.DepositAmount
+                Id = row.Id,
+                Reference = row.Reference,
+                CreatedUtc = row.CreatedUtc,
+                Status = row.Status,
+                Service = row.Service,
+                PaymentStatus = row.PaymentStatus,
+                PaymentReference = row.PaymentReference,
+                RentalTotal = row.RentalTotal,
+                DepositAmount = row.DepositAmount,
+                PosDeposit = row.PosDeposit,
+                PosDepositRefund = row.PosDepositRefund,
+                History = row.History.Where(entry => entry.EventType == "ReservationCancelled"
+                    || (entry.EventType == "DemoPaymentRecorded" && (entry.Actor == "Local checkout" || entry.Actor == "Demo POS"))).ToList()
             }).ToListAsync(ct);
 }

@@ -203,7 +203,13 @@ body.legal-policy-open { overflow: hidden; }
 .legal-policy-dialog-content ul { display: grid; gap: 9px; margin: 0 0 20px; padding-left: 22px; list-style: disc; }
 .legal-policy-dialog-content li { padding-left: 3px; }
 .legal-policy-dialog-content a { text-decoration: underline; text-underline-offset: 3px; }
-.auth-policy-notice { display: block; margin: 18px 0 20px; color: var(--muted); font-size: 12px; line-height: 1.8; }
+.auth-page .account-inner .auth-policy-field { margin-block: 18px 20px; }
+.auth-policy-notice { display: flex; align-items: center; gap: .625rem; color: var(--muted); font-size: 12px; line-height: 1.8; }
+.auth-page .account-inner .field .auth-policy-notice input[type=checkbox] {
+    appearance: auto; width: 1rem; height: 1rem; min-height: 0; padding: 0; flex: none; margin: 0; accent-color: var(--green);
+}
+.auth-policy-notice input:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
+.auth-policy-notice input[aria-invalid=true] { outline: 2px solid var(--color-error); outline-offset: 3px; }
 .auth-policy-notice a { color: var(--ink); font-family: inherit; font-size: inherit; font-weight: 600; line-height: inherit; letter-spacing: inherit; text-decoration: none; white-space: nowrap; }
 .auth-policy-notice a:is(:hover,:focus-visible) { color: var(--green); }
 

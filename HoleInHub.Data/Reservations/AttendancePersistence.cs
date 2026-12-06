@@ -67,6 +67,14 @@ public sealed partial class ReservationPersistence
             {
                 return AttendanceWriteResult.NotEligible;
             }
+            if (change.Status is ("Confirmed" or "Checked-In") && record.Status is ("No-show" or "Completed"))
+            {
+                await EnsureCustomerBookingLimitsAsync(s, record, change.AtUtc, token, addingHold: true);
+            }
+            else if (change.EndUtc.HasValue && record.EndUtc > before.EndUtc)
+            {
+                await EnsureCustomerBookingLimitsAsync(s, record, change.AtUtc, token);
+            }
             var update = Builders<ReservationRecord>.Update.Set(x => x.Status, change.Status).Inc(x => x.Revision, 1)
                 .Push(x => x.History, new HistoryRecord
                 {

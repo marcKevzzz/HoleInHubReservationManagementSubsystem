@@ -5,11 +5,11 @@
     var now = Model.Queue.Now;
     var date = Model.ScheduleDate;
     var fromQueue = Model.FromQueue ? "true" : null;
-    var closes = booking.Service == "WholeShop" ? booking.ReviewDeadlineUtc : booking.StartUtc;
+    var closes = booking.PaymentStatus == "AwaitingDeposit" ? booking.DepositDeadlineUtc ?? booking.ReviewDeadlineUtc : booking.StartUtc;
     var open = booking.Status == "Pending" && !booking.CancellationRequested && closes > now;
     var overdue = ReservationService.IsReviewOverdue(booking, now);
     var coaching = BookingRules.IsCoaching(booking.Service);
-    var canApprove = open && booking.Service != "WholeShop" && (!coaching || booking.CoachConfirmed) && !Model.Context.HasConflict;
+    var canApprove = open && !StaffReviewQueue.IsDepositReview(booking) && (!coaching || booking.CoachConfirmed) && !Model.Context.HasConflict;
     var canReviewCancellation = booking.CancellationRequested && booking.Status is "Pending" or "Confirmed";
     var actions = new (string Key, string Label, string Consequence, bool Show)[]
     {
@@ -17,7 +17,7 @@
         ("reject", "Reject booking", "This declines the request and releases any remaining bay hold.", open),
         ("reschedule", "Request reschedule", "This closes the original request and emails the customer a link to choose another time.",
             open && overdue && Model.Context.HasConflict && Model.Context.HasEmail),
-        ("coach", "Record coach confirmation", "This records the coach’s agreement. Venue approval is a separate step.", open && coaching && !booking.CoachConfirmed),
+        ("coach", "Record coach confirmation", "This records the coach’s agreement. Venue approval is a separate step.", open && !StaffReviewQueue.IsDepositReview(booking) && coaching && !booking.CoachConfirmed),
         ("cancel", "Cancel reservation", "This cancels the reservation and releases its bay hold.", canReviewCancellation),
         ("keep", "Keep reservation", "The reservation stays in place.", canReviewCancellation)
     };
@@ -32,9 +32,11 @@
                 {
                     <p class="staff-error">Approval is unavailable while the requested slot is in conflict.</p>
                 }
-                @if (booking.Service == "WholeShop" && (open || booking.PaymentStatus == "LatePayment"))
+                @if (StaffReviewQueue.IsDepositReview(booking))
                 {
-                    <p>@(booking.PaymentStatus == "LatePayment" ? "Reconcile the late payment through the venue’s payment process." : "This reservation confirms after a verified deposit.")</p>
+                    <p>@(booking.PaymentStatus is "LatePayment" or "DepositReceived" ? "Reconcile this deposit with POS." : "Waiting for POS to verify the deposit.")</p>
+                    @if (booking.DepositAmount is decimal deposit)
+                    { <p>Deposit: ₱@deposit.ToString("N2")</p> }
                 }
                 @if (!actions.Any(x => x.Show))
                 {
@@ -57,7 +59,7 @@
                         <form asp-action="Decide" asp-route-id="@booking.Id" asp-route-date="@date" asp-route-fromQueue="@fromQueue" asp-route-returnSchedule="@ViewData["ScheduleListUrl"]"
                               asp-route-filter="@(Model.FromQueue ? Model.Queue.Filter : null)" asp-route-day="@Model.Queue.Day"
                               asp-route-page="@(Model.Queue.Page > 1 ? Model.Queue.Page : (int?)null)" asp-route-sort="@(Model.FromQueue ? Model.Queue.Sort : null)"
-                              asp-route-returnToQueue="@(ViewData["QueueActions"] is true && Model.Queue.Filter is ("cancellations" or "cancellation-requests") ? "true" : null)" method="post">
+                              asp-route-returnToQueue="@(ViewData["QueueActions"] is true && StaffReviewQueue.IsCancellationSection(Model.Queue.Filter) ? "true" : null)" method="post">
                             <input type="hidden" name="expectedRevision" value="@booking.Revision" />
                             <p>@action.Consequence @(Model.Context.HasEmail ? "The customer will be notified by email." : "Contact the guest by phone to share the outcome.")</p>
                             @if (action.Key == "reject")

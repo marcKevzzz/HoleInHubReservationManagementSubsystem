@@ -64,14 +64,35 @@ public sealed class AccountHubIdentityTests
             var now = DateTime.UtcNow;
             var rows = Enumerable.Range(1, 21).Select(number => new ReservationRecord
             {
-                Id = $"upcoming-{number:D2}", Reference = $"HIH-PAGE-{number:D2}", AccountId = owner.Id,
-                Service = "Regular", Status = "Confirmed", StartUtc = now.AddDays(2), EndUtc = now.AddDays(2).AddHours(1)
+                Id = $"upcoming-{number:D2}",
+                Reference = $"HIH-PAGE-{number:D2}",
+                AccountId = owner.Id,
+                Service = "Regular",
+                Status = "Confirmed",
+                StartUtc = now.AddDays(2),
+                EndUtc = now.AddDays(2).AddHours(1)
             }).ToList();
-            rows.Add(new ReservationRecord { Id = "past", Reference = "HIH-PAST", AccountId = owner.Id,
-                Service = "Regular", Status = "Completed", StartUtc = now.AddDays(-2), EndUtc = now.AddDays(-2).AddHours(1),
-                History = [new HistoryRecord { Status = "Completed", Actor = "staff", Reason = "Detail-only audit history", AtUtc = now.AddDays(-2) }] });
-            rows.Add(new ReservationRecord { Id = "foreign", Reference = "HIH-FOREIGN", AccountId = "another-account",
-                Service = "Regular", Status = "Confirmed", StartUtc = now.AddDays(2), EndUtc = now.AddDays(2).AddHours(1) });
+            rows.Add(new ReservationRecord
+            {
+                Id = "past",
+                Reference = "HIH-PAST",
+                AccountId = owner.Id,
+                Service = "Regular",
+                Status = "Completed",
+                StartUtc = now.AddDays(-2),
+                EndUtc = now.AddDays(-2).AddHours(1),
+                History = [new HistoryRecord { Status = "Completed", Actor = "staff", Reason = "Detail-only audit history", AtUtc = now.AddDays(-2) }]
+            });
+            rows.Add(new ReservationRecord
+            {
+                Id = "foreign",
+                Reference = "HIH-FOREIGN",
+                AccountId = "another-account",
+                Service = "Regular",
+                Status = "Confirmed",
+                StartUtc = now.AddDays(2),
+                EndUtc = now.AddDays(2).AddHours(1)
+            });
             await context.Database.GetCollection<ReservationRecord>("reservations").InsertManyAsync(rows);
 
             using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
@@ -189,15 +210,29 @@ public sealed class AccountHubIdentityTests
             Assert.Contains("value=\"1990-01-01\"", booking);
             Assert.Contains("value=\"09987654321\"", booking);
             var now = DateTime.UtcNow;
+            var refunded = Record(owner.Id, "OWN-REFUND", "Regular", "Refunded", now);
+            refunded.Status = "Cancelled";
+            refunded.DepositDeadlineUtc = now.AddDays(-3);
+            refunded.PaymentReference = "ORIGINAL-POS-RECEIPT";
+            refunded.PosDeposit = new("paid-event", refunded.PaymentReference, 20000m, now.AddDays(-3), "venue");
+            refunded.PosDepositRefund = new("refund-event", refunded.PaymentReference, 20000m, now, "manager")
+            { RefundReference = "RETURNED-RECEIPT" };
             await context.Database.GetCollection<ReservationRecord>("reservations").InsertManyAsync(new[]
             {
                 Record(owner.Id, "OWN-DEMO", "WholeShop", "DepositReceived", now),
                 Record(other.Id, "OTHER-DEMO", "WholeShop", "DepositReceived", now),
-                Record(owner.Id, "ORDINARY-BOOKING", "Regular", "NotRequired", now)
+                Record(owner.Id, "ORDINARY-BOOKING", "Regular", "NotRequired", now),
+                refunded
             });
             var transactions = await client.GetStringAsync("/transactions");
             Assert.Contains("OWN-DEMO", transactions);
             Assert.Contains("DEMO-PAYMENT-REF", transactions);
+            Assert.Contains("OWN-REFUND", transactions);
+            Assert.Contains("ORIGINAL-POS-RECEIPT", transactions);
+            Assert.Contains("Deposit refunded", transactions);
+            Assert.Contains("Amount refunded", transactions);
+            Assert.Contains("Refund recorded", transactions);
+            Assert.Contains("Deposit refunded", await client.GetStringAsync($"/Reservations/Details/{refunded.Id}"));
             Assert.Contains("₱40,000.00", WebUtility.HtmlDecode(transactions));
             Assert.Contains("₱20,000.00", WebUtility.HtmlDecode(transactions));
             Assert.DoesNotContain("OTHER-DEMO", transactions);

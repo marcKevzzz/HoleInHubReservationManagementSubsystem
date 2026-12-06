@@ -92,7 +92,7 @@ public sealed partial class LeadershipController(ReservationService reservations
     public IActionResult Activity() => RedirectToAction("Index", "Activity");
 
     [Authorize(Roles = StaffRoles.VenueManagement), HttpGet("/manager/notifications")]
-    public IActionResult Notifications() => RedirectToAction(nameof(Settings));
+    public IActionResult Notifications() => RedirectToAction("Index", "StaffNotifications");
 
     [Authorize(Roles = StaffRoles.Admin), HttpGet("/admin")]
     public IActionResult Admin() => RedirectToAction(nameof(Dashboard));

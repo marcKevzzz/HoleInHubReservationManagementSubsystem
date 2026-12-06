@@ -5,6 +5,7 @@ public sealed record CustomerProfile(string Id, string BookingId, string FirstNa
     CustomerContact[] Variants, string[] Sources, long ContactRevision, long MembershipRevision, int BookingCount)
 {
     public DateOnly? Birthdate { get; init; }
+    public string? Address { get; init; }
 }
 public sealed record CustomerMergeBooking(string Id, string Reference, string FirstName, string LastName, string Phone, DateTime StartUtc, DateTime EndUtc, string Status);
 public sealed record CustomerMergePreview(CustomerProfile Source, CustomerProfile Target, CustomerMergeBooking[] SourceBookings,

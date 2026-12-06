@@ -60,12 +60,12 @@ public sealed partial class AttendanceTests(MongoDbFixture fixture) : IClassFixt
     private static ReservationService Service(ReservationPersistence store, HoleInHub.Data.Context.IMongoDbContext context, Clock clock) =>
         new(store, new OutboxPersistence(context), Options.Create(new ReservationPolicy()), clock);
 
-    private sealed class PosLookup(PosCheckoutEvidence evidence) : IPosCheckoutClient
+    private sealed class PosLookup(string expectedId, PosBillingStatus status) : IPosCheckoutClient
     {
-        public Task<PosCheckoutEvidence> LookupAsync(string reservationId, CancellationToken ct)
+        public Task<PosBillingStatus> LookupAsync(string reservationId, CancellationToken ct)
         {
-            Assert.Equal(evidence.ReservationId, reservationId);
-            return Task.FromResult(evidence);
+            Assert.Equal(expectedId, reservationId);
+            return Task.FromResult(status);
         }
     }
 
@@ -78,14 +78,17 @@ public sealed partial class AttendanceTests(MongoDbFixture fixture) : IClassFixt
         await migration.UpAsync(context.Database, default);
         var clock = new Clock();
         var service = new ReservationService(store, new(context), Options.Create(new ReservationPolicy { RequirePosSettlement = true }), clock);
-        var booking = await store.InsertAsync(Booking(), default);
+        var booking = await store.InsertAsync(Booking(resources: ["bay-2", "bay-3"]), default);
         Task<AttendanceResult> Apply(AttendanceCommand command) => service.RecordAttendanceAsync(command, "staff", default);
         Assert.Equal(AttendanceResult.Applied, await Apply(Command(booking.Id)));
         clock.Now = Start.AddMinutes(30);
         Assert.Equal(AttendanceResult.NotEligible, await Apply(Command(booking.Id, "check-out", 1, "Finished")));
         Assert.Equal(AttendanceResult.Applied, await Apply(Command(booking.Id, "end-session", 1, "Guest left")));
-        var released = await store.InsertAsync(Booking(), default);
-        Assert.NotEqual(booking.Id, released.Id);
+        foreach (var bay in booking.ResourceIds)
+        {
+            var released = await store.InsertAsync(Booking(resources: [bay]), default);
+            Assert.NotEqual(booking.Id, released.Id);
+        }
         var departed = await store.ByIdAsync(booking.Id, default);
         Assert.Equal(AttendanceRules.AwaitingSettlement, departed!.Status);
         var correction = Command(booking.Id, "correct", 2, "Correct departure") with
@@ -108,12 +111,18 @@ public sealed partial class AttendanceTests(MongoDbFixture fixture) : IClassFixt
         Assert.Equal(booking.Id, row.Booking.Id);
         Assert.Equal(booking.Id, Assert.Single(await service.GetSettlementQueueAsync("alex santos", 1, default)).Booking.Id);
         Assert.Empty(await service.GetSettlementQueueAsync("alex.*", 1, default));
-        var evidence = new PosCheckoutEvidence(booking.Reference, "partially_settled", null, null, null);
-        Assert.Equal(SettlementConfirmation.Unsettled, await service.CheckPosCheckoutAsync(booking.Id, new PosLookup(evidence), default));
+        Assert.Equal(SettlementConfirmation.Unsettled, await service.CheckPosCheckoutAsync(booking.Id, new PosLookup(booking.Id, PosBillingStatus.OpenBalance), default));
+        Assert.Equal(SettlementConfirmation.AwaitingPosConfirmation, await service.CheckPosCheckoutAsync(booking.Id, new PosLookup(booking.Id, PosBillingStatus.AllPaid), default));
         Assert.False(Assert.Single(await service.GetSettlementQueueAsync(null, 1, default)).Ready);
-        evidence = new PosCheckoutEvidence(booking.Reference, "fully_settled", "bill-1", "event-1", verifiedAt);
-        Assert.Equal(SettlementConfirmation.Recorded, await service.CheckPosCheckoutAsync(booking.Id, new PosLookup(evidence), default));
-        Assert.True(Assert.Single(await service.GetSettlementQueueAsync(null, 1, default)).Ready);
+        Assert.Equal(AttendanceResult.NotEligible, await Apply(final));
+        Assert.Equal(SettlementConfirmation.Recorded, await service.ConfirmFinalSettlementAsync(
+            booking.Id, "bill-1", "event-1", verifiedAt, "pos-key", default));
+        var older = Booking(status: AttendanceRules.AwaitingSettlement);
+        older.CheckedOutUtc = Start.AddMinutes(10);
+        await context.Database.GetCollection<ReservationRecord>("reservations").InsertOneAsync(older);
+        Assert.Collection(await service.GetSettlementQueueAsync(null, 1, default),
+            ready => { Assert.True(ready.Ready); Assert.Equal(booking.Id, ready.Booking.Id); },
+            waiting => { Assert.False(waiting.Ready); Assert.Equal(older.Id, waiting.Booking.Id); });
         Assert.Equal(SettlementConfirmation.Recorded, await service.ConfirmFinalSettlementAsync(
             booking.Reference, "bill-1", "event-1", verifiedAt, "rotated-key", default));
         Assert.Equal(SettlementConfirmation.Conflict, await service.ConfirmFinalSettlementAsync(
@@ -122,11 +131,13 @@ public sealed partial class AttendanceTests(MongoDbFixture fixture) : IClassFixt
         final = Command(booking.Id, "complete-checkout", 3);
         Assert.Equal(AttendanceResult.Applied, await Apply(final));
         Assert.Equal(AttendanceResult.AlreadyApplied, await Apply(final));
+        Assert.Equal(SettlementConfirmation.Recorded, await service.ConfirmFinalSettlementAsync(
+            booking.Id, "bill-1", "event-1", verifiedAt, "pos-key", default));
         var completed = await store.ByIdAsync(booking.Id, default);
         Assert.Equal("Completed", completed!.Status);
         Assert.Equal(Start.AddMinutes(30), completed.CheckedOutUtc);
         Assert.Equal(clock.Now, completed.CheckoutCompletedUtc);
-        Assert.Empty(await service.GetSettlementQueueAsync(null, 1, default));
+        Assert.Equal(older.Id, Assert.Single(await service.GetSettlementQueueAsync(null, 1, default)).Booking.Id);
     }
 
     [Fact]

@@ -1,62 +1,56 @@
-# POS checkout API handoff
+# POS checkout pilot handoff
 
 Hi POS team,
 
-We’re connecting the Reservation staff checkout screen to your POS. When a party leaves, staff record departure and release the bays. They then use **Check POS** to verify that every bill linked to the reservation is settled before completing the visit in Reservation. POS continues to handle payments, receipts, voids, and refunds.
+We verified that our key can read rates on the live POS. We’d like to run a joint checkout test using one synthetic two-bay Regular reservation. Reservation displays its own booking price. Your cashier opens and calculates the bill in POS using POS rates and any extras or discounts. The integration uses the Reservation API’s `id` to link the booking, billing lookup, and settlement callback.
 
-Please reply with the sandbox connection details, the API contract, and the test records below. If your API already exists and uses different fields or behavior, send the actual contract and sample responses so we can map them.
+## Test setup
 
-## 1. Sandbox connection
+- Please share the sandbox HTTPS API base URL and a POS contact for the walkthrough. If a sandbox is unavailable, please identify an approved test record and a no-charge payment method that can exercise partial and full settlement.
+- Please confirm the POS key has `billings:read` in that environment. We’ll provide a separate Reservation credential for reservation reads and the final settlement callback through our private channel.
+- Before the walkthrough, please confirm that a failed callback can be replayed with the original event ID, bill reference, and timestamp. Let us know who handles reconciliation if a bill changes after POS confirms final settlement.
 
-- Send the **full HTTPS lookup URL template**, including the HTTP method and where the public reservation ID goes. The current Reservation client is set up for a read-only `GET`, for example `https://pos-sandbox.example.test/api/v1/reservations/{reservationId}/checkout`.
-- Confirm the **authentication method and read permission**. The current client sends a dedicated key in the `X-Api-Key` header. Share the sandbox credential through our agreed private channel. In your reply, include only the header name, credential scope, and expiry or rotation instructions.
-- Include any sandbox network requirements, such as an IP allowlist or VPN. Let us know the typical response time and any rate limit. The current client times out after five seconds. Please include a POS contact for the joint test.
-- If the endpoint also closes a bill or collects payment, describe those side effects and how a caller can safely retry after a timeout. Our current lookup assumes the call only reads status.
+## POS implementation
 
-## 2. Reservation ID and response
+1. Let the cashier enter the visible Reservation reference, for example `HIH-EXAMPLE`. Call `GET /api/v1/reservations/{id}` with that reference or with an API ID already selected in POS. Send the Reservation-issued key as `X-Api-Key`. The lookup requires `reservations.read`.
+2. Use the response's exact `id` as the bill's `externalId` and for bay lookups and the settlement callback. Display the returned `reference` to the cashier. Start billing only for `Checked-In` or `Awaiting settlement` bookings, and calculate the bill using POS rules. Link every split bill to the same `externalId`.
+3. When every linked bill is paid, send `PUT /api/v1/reservations/{id}/final-settlement` with the Reservation-issued key granted `settlements.write`. Send `status: "fully_settled"`, `eventId`, `billReference`, and the original UTC `verifiedAt`. Treat HTTP `200` as acknowledgement. To replay a failed delivery, use the same ID, event, bill reference, and timestamp.
 
-Tell us how the POS receives and stores the **public Reservation ID** (`reservationId`, called `reservation_id` in parts of our API), and how every bill in a split checkout stays linked to it. Our lookup sends that exact public ID.
+## Joint walkthrough
 
-Please send an OpenAPI spec, Postman collection, or a request and real sandbox response for each outcome. The current client expects the following mapping.
-
-| POS result | Expected response |
+| Step | Expected result |
 | --- | --- |
-| Visit exists and payment has yet to start | HTTP `200`, exact `reservationId`, `status: "unpaid"` |
-| Some payment received or a split bill is still open | HTTP `200`, exact `reservationId`, `status: "partially_settled"` |
-| Entire visit settled across all linked bills | HTTP `200`, exact `reservationId`, `status: "fully_settled"`, plus the final evidence below |
-| No matching POS record | HTTP `404` |
-| Auth failure, rate limit, or service failure | Send the status codes your API uses and any retry guidance |
+| Create a two-bay Regular booking and check in. The cashier opens it using the visible Reservation reference. | Reservation displays its own booking price. POS uses the returned API ID to find the assigned bays and calculates its test bill independently. |
+| End the session in Reservation and leave part of the test balance open in POS. | Both bays become bookable. **Check POS** shows an open balance. Complete checkout stays unavailable. |
+| Settle every test bill in POS. | POS sends `PUT /api/v1/reservations/{id}/final-settlement` with `fully_settled`. Reservation acknowledges the callback with HTTP `200`. |
+| Complete checkout in Reservation, then replay the same callback. | Reservation completes the visit once, preserves the departure time, and returns HTTP `200` for the replay. |
 
-Example final response with synthetic values
+The [checkout and callback contract](specs/pos-settlement-checkout.md) has the lookup and callback fields. Please send the test-environment details and a time that works for your team.
 
-```json
-{
-  "reservationId": "RES-EXAMPLE-001",
-  "status": "fully_settled",
-  "billReference": "POS-CHECKOUT-1842",
-  "eventId": "POS-SETTLEMENT-6210",
-  "verifiedAt": "2026-11-30T09:12:00Z"
-}
-```
+## Reservation deposits
 
-For split bills, we need one reference and one event ID for the **entire reservation settlement**. Keep the bill reference, event ID, and original verification timestamp stable on repeated lookups. The current client accepts up to 100 characters each for the reference and event ID. Use ISO 8601 with an explicit offset for the verification timestamp, preferably UTC (`Z`). Reservation only needs the fields shown here.
+The booking lookup `GET /api/v1/reservations/{id}` includes a `billing` object for the cashier. All amounts are in PHP. `reservationTotal` is the saved Reservation price, or null for a booking without a saved price. `depositRequired` is the saved deposit amount, or zero when none is required. `depositCollected` comes from a verified POS payment or an authorized staff receipt. `depositRefunded` comes from a verified POS refund or a completed refund recorded by a manager or admin. `depositStatus` can report `RefundPending` for cancelled paid bookings, `Refunded` after a completed return, or `DepositRetained` for paid no-shows. Preview deposits report `Unverified` and zero collected.
 
-## 3. What makes a settlement final?
+For final billing, calculate the bill with POS rates and apply only the available deposit credit from the POS ledger. The Reservation price and deposit fields provide context for the cashier.
 
-- Confirm exactly when POS returns `fully_settled`. It should cover the entire balance across all linked bills, including any balance left after a deposit. Explain how POS treats open tabs, voids, and refunds when calculating that result.
-- Can POS withdraw a final confirmation after returning it, before our staff complete checkout? Reservation keeps the first valid final confirmation and uses it for staff checkout. If POS can revoke it or add another bill during that window, tell us whether POS offers an idempotent finalization operation and how to recover after a timeout.
-- For a void, refund, or correction after checkout, tell us which POS reference staff should use, where they can see what changed, and who handles reconciliation.
+Use the Reservation-issued key with `deposits.write`. Look up the customer's `HIH-…` reference through `GET /api/v1/reservations/{reference}/deposit`. The response contains `id`, `reference`, `amount`, `currency`, and `deadline`. A 404 means there is no active deposit hold to collect. Use the exact amount in PHP. Use the returned `id` to link the POS credit to final billing.
 
-## 4. Sandbox records for a joint test
+Report verified collection through `PUT /api/v1/reservations/{reference}/deposit` with `status: "held"`, `amount`, `currency: "PHP"`, `paymentReference`, `eventId`, and `verifiedAt` in UTC. Verification confirms an eligible reservation automatically and returns `confirmed`. Late or conflicting payments that are accepted as evidence return `requires_reconciliation`. Replay with the original evidence after a delivery failure. A replay of evidence originally accepted for staff review can still return `pending_review`. The existing `paid` callback remains supported.
 
-Please provide linked sandbox reservation IDs or a way to create or reset them. One reservation that can progress through the first three states is sufficient.
+For a POS-originated full refund on an expired, cancelled, or rejected booking, POS can report `status: "refunded"`, the original amount and payment reference, and a new refund event ID and timestamp. Reservation acknowledges this as `refunded`. A new refund for a no-show is rejected. A previously recorded refund can still be replayed.
 
-| Case | What we’ll verify together |
-| --- | --- |
-| Unpaid → partial → fully settled | Staff record departure on a two-bay visit. Both bays become bookable. The visit stays in the queue through partial payment and becomes ready only after full settlement. Staff complete checkout once, with the original departure time preserved. |
-| Split payment or a deposit with a remaining balance | Checkout stays pending while any linked balance is open. Repeated final lookups return the same evidence once all bills close. |
-| Unknown reservation ID | Reservation shows that POS has no matching record and leaves checkout pending. |
-| Timeout or temporary service failure | A failed lookup leaves checkout pending. A later successful retry works without duplicate settlement or payment. |
-| Void or refund example | Both teams confirm the expected lookup result and who handles reconciliation if a final confirmation was already issued. |
+Reservation rollout uses `ReservationPolicy__ReservationDepositsEnabled`, which defaults to false. Apply the reservation deposit migration and verify the joint flow in an isolated environment before enabling the flag. The customer gives staff their reservation reference and follows the venue's POS payment instructions.
 
-Please send the **sandbox URL and auth instructions**, **API spec or sample payloads**, **finality and reversal rules**, and **test IDs plus a POS contact**. We’ll use those to configure the sandbox and run the joint checkout test before enabling this at the venue.
+### Deposits collected before POS checkout
+
+For the pilot, a venue manager or admin uses **Record a deposit receipt** on the staff booking page after verifying the original receipt. Reservation saves the exact receipt and confirms an eligible hold, then sends `POST /deposits` using the POS-issued key with `orders:write`. It sends the Reservation API's `id` as `externalId`, `source: "reservation"`, the customer name and phone, the exact PHP amount, the actual payment method, and the original payment reference. If acknowledgement fails, **Retry POS delivery** resends the saved payload. The cashier applies the credit shown in POS. The isolated payment preview creates no POS credit.
+
+Apply `037_StaffDepositReceipts` through the Migrator before deploying this build. The pilot uses `ReservationPolicy__StaffDepositReceiptsEnabled` alongside `ReservationPolicy__ReservationDepositsEnabled`. Configure `PosCheckout__BaseUrl` and `PosCheckout__ApiKey` privately. With no POS sandbox available, keep real delivery disabled until the POS team approves an isolated test or a no-charge walkthrough. Confirm Regular, VIP, and other enabled services, a replay after a lost acknowledgement, and the credit on the final POS bill.
+
+### Cancellations and refunds
+
+Ordinary customers can cancel online at least one hour before the session. Staff decide whole-shop cancellation requests. A manager or admin can accept a late request before the session starts. A cancelled reservation with a verified deposit shows **Refund pending**. An authorized manager or admin returns the full amount through the venue’s payment channel and records the completed refund in Reservation. Reservation updates the original deposit entry to **Deposit refunded** without a POS callback. No-show bookings retain the deposit. A simulated payment creates no refund obligation.
+
+The cancellation is committed with its outbound event. Reservation releases the bays immediately and sends the event independently. The supplied guide does not define a cancellation receiver. Agree with the POS team on the HTTPS POST path and key scope before setting `PosCheckout__CancellationPath` relative to `PosCheckout__BaseUrl`. The payload contains `externalId` (the exact API `id`), `reference`, `eventId`, `cancelledAt` (UTC), `status: "cancelled"`, and `source: "reservation"`. The same `eventId` is also sent as `Idempotency-Key`. HTTP 200, 201, or 204 acknowledges delivery. Pending events retry with the same payload and event ID. The POS should treat that ID idempotently and prevent credit from being applied to a cancelled booking, even if an earlier in-flight deposit arrives after the cancellation. A cancellation event does not tell POS to issue a refund.
+
+Apply `038_CancellationRefunds` through the Migrator before deploying. Leave the POS path unset until a joint test verifies duplicate delivery and that cancelled reservations and their unused credits are handled correctly.

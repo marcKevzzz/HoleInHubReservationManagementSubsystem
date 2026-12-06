@@ -192,8 +192,32 @@ public sealed class CustomersAccessTests
             Assert.Contains("Back to customer", create);
             Assert.Contains($"href=\"/staff/customers/{profileId}\"", create);
             Assert.DoesNotContain("Back to reservations", create);
+            Assert.Contains("Existing customer", create);
+            Assert.Contains("New customer", create);
+            Assert.Matches("<input[^>]*required[^>]*name=\"Address\"", create);
+            Assert.Matches("<input[^>]*required[^>]*name=\"Birthdate\"", create);
+            var customerMatches = await client.GetStringAsync("/staff/reservations/new/customers?search=" + record.CustomerId);
+            Assert.Contains(record.CustomerId, customerMatches);
+            Assert.Contains(a.Id, customerMatches);
+            Assert.DoesNotContain(b.Id, customerMatches);
             var directory = await client.GetStringAsync("/staff/customers");
             Assert.Contains("data-merge-handle", directory);
+            using var incompleteContact = new HttpRequestMessage(HttpMethod.Post, "/staff/customers/new");
+            incompleteContact.Headers.Add("X-People-Panel", "true");
+            var addCustomer = await client.GetStringAsync("/staff/customers/new");
+            incompleteContact.Content = new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["__RequestVerificationToken"] = WebUtility.HtmlDecode(Regex.Match(addCustomer, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value),
+                ["CommandId"] = Guid.NewGuid().ToString("N"),
+                ["FirstName"] = "Taylor",
+                ["LastName"] = "Reyes",
+                ["Phone"] = "09175550124"
+            });
+            using var rejectedContact = await client.SendAsync(incompleteContact);
+            var invalidContact = WebUtility.HtmlDecode(await rejectedContact.Content.ReadAsStringAsync());
+            Assert.Contains("Enter the customer's email.", invalidContact);
+            Assert.Contains("Enter the customer's birthdate.", invalidContact);
+            Assert.Contains("Enter the customer's address.", invalidContact);
             Assert.Contains("data-customer-row-merge", directory);
             Assert.DoesNotContain("data-row-merge-action", directory);
             var picker = await client.GetStringAsync($"/staff/customers/{a.Id}/merge");
@@ -263,6 +287,36 @@ public sealed class CustomersAccessTests
             Assert.DoesNotContain("data-toast-seed", await client.GetStringAsync(reversed.Headers.Location));
             Assert.Single((await new HoleInHub.Data.Customers.CustomerProfilePersistence(context).ReadAsync(a.Id, default))!.ReservationIds);
             Assert.Equal("Alexander", (await context.Database.GetCollection<ReservationRecord>("reservations").Find(x => x.Id == b.Id).SingleAsync()).FirstName);
+            var birthdate = new DateOnly(1990, 1, 1);
+            var bookingDay = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, HoleInHub.Business.Reservations.ReservationRules.Manila)).AddDays(10);
+            using var manual = new HttpRequestMessage(HttpMethod.Post, "/staff/reservations/new");
+            manual.Headers.Accept.ParseAdd("application/json");
+            var bookingKey = Guid.NewGuid().ToString("N");
+            manual.Content = new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["__RequestVerificationToken"] = WebUtility.HtmlDecode(Regex.Match(create, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value),
+                ["ExistingCustomer"] = "true",
+                ["CustomerProfileId"] = a.Id,
+                ["ResourceIds"] = "bay-2",
+                ["Date"] = bookingDay.ToString("yyyy-MM-dd"),
+                ["StartTime"] = "14:00",
+                ["DurationMinutes"] = "30",
+                ["FirstName"] = "Alex",
+                ["LastName"] = "Santos",
+                ["Phone"] = "+639175550123",
+                ["Address"] = "50 Holy Spirit Drive",
+                ["Birthdate"] = birthdate.ToString("yyyy-MM-dd"),
+                ["Attendees"] = "1",
+                ["Source"] = "Walk-in",
+                ["IdempotencyKey"] = bookingKey
+            });
+            using var booked = await client.SendAsync(manual);
+            Assert.True(booked.IsSuccessStatusCode, await booked.Content.ReadAsStringAsync());
+            var manualBooking = await context.Database.GetCollection<ReservationRecord>("reservations").Find(x => x.IdempotencyKey == bookingKey).SingleAsync();
+            Assert.Equal("639175550123", manualBooking.Phone);
+            Assert.Equal("50 Holy Spirit Drive", manualBooking.ContactAddress);
+            Assert.Equal(birthdate, manualBooking.ContactBirthdate);
+            Assert.Equal(profileId, (await new HoleInHub.Data.Customers.CustomerProfilePersistence(context).ReadAsync(manualBooking.Id, default))!.Profile.Id);
         }
         finally { await context.Client.DropDatabaseAsync(database); }
     }
@@ -303,7 +357,9 @@ public sealed class CustomersAccessTests
             var photo = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a93sAAAAASUVORK5CYII=");
             var enriched = new
             {
-                contact.firstName, contact.lastName, contact.phone,
+                contact.firstName,
+                contact.lastName,
+                contact.phone,
                 email = "ordering@example.test",
                 birthdate = "1990-01-01",
                 address = "50 Holy Spirit Drive",
@@ -355,10 +411,12 @@ public sealed class CustomersAccessTests
             await new Migration_002_Reservations().UpAsync(context.Database, default);
             var booking = new ReservationRecord
             {
-                Reference = "POS-123",
+                Reference = "HIH-POS123",
                 FirstName = "Private",
                 Status = "Confirmed",
-                Service = "Regular",
+                Service = "PhilippineCoach",
+                CoachId = "coach-1",
+                CoachName = "Alex",
                 StartUtc = new DateTime(2026, 11, 25, 16, 0, 0, DateTimeKind.Utc),
                 EndUtc = new DateTime(2026, 11, 25, 17, 0, 0, DateTimeKind.Utc),
                 ResourceIds = ["bay-2"],
@@ -372,19 +430,29 @@ public sealed class CustomersAccessTests
             var schedule = await client.GetFromJsonAsync<JsonElement>(day);
             Assert.Equal(1, schedule.GetProperty("total").GetInt32());
             Assert.Equal(booking.Id, schedule.GetProperty("items")[0].GetProperty("id").GetString());
+            var nextPage = await client.GetFromJsonAsync<JsonElement>(day + "&page=2");
+            Assert.Empty(nextPage.GetProperty("items").EnumerateArray());
             var row = await client.GetFromJsonAsync<JsonElement>(detail);
             Assert.Equal("Confirmed", row.GetProperty("status").GetString());
             Assert.False(row.TryGetProperty("firstName", out _));
             Assert.False(row.TryGetProperty("resourceIds", out _));
+            var byReference = await client.GetFromJsonAsync<JsonElement>("/api/v1/reservations/hih-pos123");
+            Assert.Equal(booking.Id, byReference.GetProperty("id").GetString());
+            Assert.Equal(booking.Reference, byReference.GetProperty("reference").GetString());
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/v1/reservations/HIH-MISSING")).StatusCode);
             Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync(day + "&page=0")).StatusCode);
             Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(detail + "/bays")).StatusCode);
             await UseKey(IntegrationAccess.ReadReservedBays);
             var assigned = await client.GetFromJsonAsync<JsonElement>(detail + "/bays");
-            Assert.Equal("bay-2", assigned.GetProperty("bayIds")[0].GetString());
+            var bayId = assigned.GetProperty("bayIds")[0].GetString();
+            Assert.Equal("bay-2", bayId);
+            Assert.Equal(booking.CoachId, assigned.GetProperty("coachId").GetString());
+            Assert.Equal(booking.CoachName, assigned.GetProperty("coachName").GetString());
             Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/v1/bays")).StatusCode);
             await UseKey(IntegrationAccess.ReadBays);
             var bays = await client.GetFromJsonAsync<JsonElement>("/api/v1/bays");
-            Assert.Contains(bays.EnumerateArray(), bay => bay.GetProperty("id").GetString() == "bay-2");
+            var reservedBay = Assert.Single(bays.EnumerateArray(), bay => bay.GetProperty("id").GetString() == bayId);
+            Assert.Equal("Bay 2", reservedBay.GetProperty("name").GetString());
             Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(day)).StatusCode);
 
             var sessionDay = DateTime.UtcNow.Date.AddDays(14);

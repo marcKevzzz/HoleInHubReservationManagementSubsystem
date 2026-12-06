@@ -37,7 +37,6 @@ public sealed class AccountHubController(UserManager<AccountUser> users, Reserva
     [HttpGet("/notifications")]
     public async Task<IActionResult> Notifications(int page, CancellationToken ct, string? filter = null)
     {
-        if (StaffRoles.Workspace.Any(User.IsInRole)) { return Forbid(); }
         ViewData["NotificationFilter"] = filter == "unread" ? "unread" : "all";
         return View(await reservations.GetCustomerNotificationsAsync(User.FindFirstValue(ClaimTypes.NameIdentifier)!, page, ct, filter == "unread"));
     }
@@ -45,7 +44,6 @@ public sealed class AccountHubController(UserManager<AccountUser> users, Reserva
     [HttpPost("/notifications/action"), ValidateAntiForgeryToken, RequestSizeLimit(32768)]
     public async Task<IActionResult> NotificationAction(string operation, string? id, long activityTicks, string? filter, CancellationToken ct)
     {
-        if (StaffRoles.Workspace.Any(User.IsInRole)) { return Forbid(); }
         if (!ModelState.IsValid) { return BadRequest(); }
         var accountId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
         if (operation == "read-all") { await reservations.MarkAllCustomerNotificationsReadAsync(accountId, ct); }
@@ -62,15 +60,13 @@ public sealed class AccountHubController(UserManager<AccountUser> users, Reserva
     [HttpGet("/notifications/unread")]
     public async Task<IActionResult> NotificationUnread(CancellationToken ct)
     {
-        if (StaffRoles.Workspace.Any(User.IsInRole)) { return Forbid(); }
         var unread = await reservations.GetCustomerNotificationBadgeAsync(User.FindFirstValue(ClaimTypes.NameIdentifier)!, ct);
-        return unread.HasValue ? Json(new { unread = unread.Value }) : StatusCode(StatusCodes.Status503ServiceUnavailable);
+        return unread is int count ? Json(new { unread = count > 0, count }) : StatusCode(StatusCodes.Status503ServiceUnavailable);
     }
 
     [HttpPost("/notifications/read-visible"), ValidateAntiForgeryToken, RequestSizeLimit(32768)]
     public async Task<IActionResult> MarkNotificationsRead([FromForm] NotificationReadRow[] rows, CancellationToken ct)
     {
-        if (StaffRoles.Workspace.Any(User.IsInRole)) { return Forbid(); }
         if (!ModelState.IsValid || rows.Length is 0 or > ReservationService.CustomerNotificationPageSize) { return BadRequest(); }
         var unread = await reservations.MarkCustomerNotificationsReadAsync(User.FindFirstValue(ClaimTypes.NameIdentifier)!, rows, ct);
         return Json(new { unread });

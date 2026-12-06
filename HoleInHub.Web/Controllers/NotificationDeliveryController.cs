@@ -31,6 +31,26 @@ public sealed class NotificationDeliveryController(NotificationDeliveryService d
         return Json(new { unread });
     }
 
+    [HttpPost("read-all")]
+    public async Task<IActionResult> MarkAllRead(string? status, int page, CancellationToken ct)
+    {
+        await delivery.MarkAllReadAsync(User.FindFirstValue(ClaimTypes.NameIdentifier)!, ct);
+        return RedirectToAction(nameof(Index), new { status, page });
+    }
+
+    [HttpPost("action"), RequestSizeLimit(32768)]
+    public async Task<IActionResult> NotificationAction(NotificationReadRow row, string? operation, string? status, int page, CancellationToken ct)
+    {
+        if (!ModelState.IsValid || operation is not ("read" or "archive")) { return BadRequest(); }
+        var accountId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+        if (operation == "read") { await delivery.MarkRowsReadAsync(accountId, [row], ct); }
+        else if (!await delivery.ArchiveAsync(accountId, row, ct))
+        {
+            new ToastNotice("warning", CustomerText.T("This notification changed. Review it and try again.")).Store(TempData);
+        }
+        return RedirectToAction(nameof(Index), new { status, page });
+    }
+
     [HttpPost("retry")]
     public async Task<IActionResult> Retry(string? id, string? status, int page, CancellationToken ct)
     {

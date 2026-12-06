@@ -78,9 +78,34 @@
                 <p class="service-field-help" data-whole-shop-bays hidden>@(seasonalRental ? "This package reserves every included bay together for eight hours." : "Whole-shop bookings reserve all active bays.")</p>
             </section>
             <section class="service-editor-section">
-                <label class="service-switch"><span>Deposit</span><input type="checkbox" role="switch" disabled="@seasonalRental" data-deposit-enabled checked="@(Model.DepositType != "None")" /><span class="service-switch-track" aria-hidden="true"></span></label>
+                <div class="service-bay-toggle">
+                    <div class="service-bay-label">
+                        <label for="service-deposit-enabled">Deposit</label>
+                        @if (!seasonalRental)
+                        {
+                            <span data-deposit-help hidden="@(Model.BookingService == "WholeShop")"><partial name="_StaffHelp" model='("deposit-threshold-help", "About deposit thresholds", "Either threshold triggers the deposit. Leave both blank to require it for every booking.")' /></span>
+                        }
+                    </div>
+                    <label class="service-switch"><input id="service-deposit-enabled" type="checkbox" role="switch" disabled="@seasonalRental" data-deposit-enabled checked="@(Model.DepositType != "None")" /><span class="service-switch-track" aria-hidden="true"></span></label>
+                </div>
                 <input asp-for="DepositType" type="hidden" data-deposit-type />
                 <div class="service-money-field" data-deposit-value><div class="auth-input-wrap"><input asp-for="DepositValue" readonly="@seasonalRental" type="number" min="0.01" max="1000000" step="0.01" placeholder=" " /><label asp-for="DepositValue">Deposit amount</label><span asp-validation-for="DepositValue" data-error-for="DepositValue"></span></div><select disabled="@seasonalRental" data-deposit-unit aria-label="Deposit unit"><option value="Peso" selected="@(Model.DepositType != "Percentage")">&#8369;</option><option value="Percentage" selected="@(Model.DepositType == "Percentage")">%</option></select></div>
+                @if (!seasonalRental)
+                {
+                    var showThresholds = Model.DepositType != "None" && Model.BookingService != "WholeShop";
+                    <div class="grid grid-cols-2 gap-3" data-deposit-thresholds hidden="@(!showThresholds)">
+                        <div class="auth-input-wrap min-w-0">
+                            <input asp-for="DepositMinimumMinutes" type="number" min="30" max="840" step="30" placeholder=" " disabled="@(!showThresholds)" />
+                            <label asp-for="DepositMinimumMinutes">Minimum duration (minutes)</label>
+                            <span asp-validation-for="DepositMinimumMinutes" data-error-for="DepositMinimumMinutes"></span>
+                        </div>
+                        <div class="auth-input-wrap min-w-0">
+                            <input asp-for="DepositMinimumBays" type="number" min="1" max="8" step="1" placeholder=" " disabled="@(!showThresholds)" />
+                            <label asp-for="DepositMinimumBays">Minimum bays</label>
+                            <span asp-validation-for="DepositMinimumBays" data-error-for="DepositMinimumBays"></span>
+                        </div>
+                    </div>
+                }
             </section>
         </aside>
             </section>

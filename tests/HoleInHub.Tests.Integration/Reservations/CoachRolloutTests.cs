@@ -43,8 +43,13 @@ public sealed class CoachRolloutTests(MongoDbFixture fixture) : IClassFixture<Mo
                 StartUtc = start, EndUtc = start.AddHours(1) }
         ]);
         var classes = db.Database.GetCollection<ClassSessionRecord>("class_sessions");
-        var junior = new ClassSessionRecord { ServiceEntryId = "junior", CoachId = "coach",
-            StartUtc = start.AddMinutes(30), EndUtc = start.AddHours(2) };
+        var junior = new ClassSessionRecord
+        {
+            ServiceEntryId = "junior",
+            CoachId = "coach",
+            StartUtc = start.AddMinutes(30),
+            EndUtc = start.AddHours(2)
+        };
         await classes.InsertManyAsync([
             junior,
             new() { ServiceEntryId = "junior", StartUtc = start, EndUtc = start.AddHours(1), State = "Released" }

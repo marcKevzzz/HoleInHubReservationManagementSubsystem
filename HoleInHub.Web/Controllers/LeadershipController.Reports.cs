@@ -36,7 +36,7 @@ public sealed partial class LeadershipController
                 var list = await reservations.GetReportListAsync(start, end, service, status, page, ct);
                 return PartialView("_ReportList", new ReportListViewModel(start, end, service, status, list.Page, list.Pages, list.Rows, list.Counts));
             }
-            var report = await reservations.GetReportAsync(start, end, service, ct);
+            var report = await reservations.GetReportAsync(start, end, service, ct, includeExportDetails: export is not null);
             var matches = string.IsNullOrEmpty(status) ? report.Rows : report.Rows.Where(x => x.Status == status).ToArray();
             if (export == "xlsx")
             {
@@ -66,10 +66,10 @@ public sealed partial class LeadershipController
                 LocalTime(row.StartUtc), LocalTime(row.EndUtc), row.Status];
             csv.AppendJoin(",", fields.Select(Escape)).Append("\r\n");
         }
-        if (rows.Any(x => x.PackageDates.Length > 0))
+        if (report.Rows.Any(x => x.PackageDates.Length > 0))
         {
             Section("Package reservation ID", "Included dates (Manila)", "Learners marked present");
-            foreach (var row in rows.Where(x => x.PackageDates.Length > 0))
+            foreach (var row in report.Rows.Where(x => x.PackageDates.Length > 0))
             { Write(row.Reference, string.Join(" · ", row.PackageDates.Select(LocalTime)), row.AttendedLessons.ToString()); }
         }
         Section("Report filters (Manila)", "Value");
@@ -95,7 +95,7 @@ public sealed partial class LeadershipController
         Section("Service usage", "Reservations");
         foreach (var point in report.ServiceCounts.OrderByDescending(pair => pair.Value).ThenBy(pair => pair.Key))
         {
-            Write(point.Key, Number(point.Value));
+            Write(report.Services.GetValueOrDefault(point.Key, point.Key), Number(point.Value));
         }
 
         Section("Reserved bay-hours (Manila hour)", "Bay-hours");
@@ -105,6 +105,12 @@ public sealed partial class LeadershipController
         Write("New customers", Number(report.NewCustomers));
         Write("Returning customers", Number(report.ReturningCustomers));
         Write("Reservations without a matched customer", Number(report.UnmatchedReservations));
+        foreach (var tab in ReportWorkbook.DetailTabs(report, rows, status))
+        {
+            Section(tab.Name);
+            Write(tab.Headers);
+            foreach (var row in tab.Rows) { Write(row.Select(value => Convert.ToString(value, CultureInfo.InvariantCulture) ?? "").ToArray()); }
+        }
 
         return Encoding.UTF8.GetBytes(csv.ToString());
 

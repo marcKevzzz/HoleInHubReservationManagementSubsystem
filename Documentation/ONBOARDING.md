@@ -208,6 +208,10 @@ Use the controlled database administration process to bootstrap the first Admin 
 
 ### Enable a local demonstration
 
+To rehearse production-style demo checkout locally, apply migration 040 to local MongoDB and set `ReservationPolicy__ReservationDepositsEnabled=true` and `ReservationPolicy__DemoDepositCheckoutEnabled=true`. New online reservations that require a deposit store demo checkout mode. Existing reservations awaiting a real deposit keep their checkout mode. The booking holds bays, the demo completion confirms it, and POS receives no payment credit. On a linked live reservation, cancellation still uses the normal POS cancellation notification. Disabling the flag stops new demo checkout and blocks outstanding demo checkout forms.
+
+For a hosted deposit demo, use a separate Web deployment and a database with a name beginning with `hih_demo_`. Apply the migrations to that database, then configure `ASPNETCORE_ENVIRONMENT=Demo`, `ReservationPolicy__ReservationDepositsEnabled=true`, and `ReservationPolicy__PreviewDepositsEnabled=true`. Keep staff deposit receipts, POS settlement, and POS credentials disabled on the demo deployment. Configure its own public email URL and persistent `DataProtection__KeyDirectory`. Demo checkout records a simulated deposit and confirms an eligible reservation. Reservation details and Transactions label the entry **Deposit paid · Demo**. Completed cancellations show **Deposit refunded · Demo** on the same entry with the original deposit amount and cancellation time. No-shows show **Deposit retained · Demo**.
+
 Use the same local MongoDB/database variables as above. In the Web launch session only, explicitly configure:
 
 ```powershell

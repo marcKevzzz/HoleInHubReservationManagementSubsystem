@@ -1,10 +1,11 @@
 using HoleInHub.Data.Context;
 using HoleInHub.Data.Services;
+using Microsoft.Extensions.Options;
 using MongoDB.Bson;
 using MongoDB.Driver;
 namespace HoleInHub.Data.Reservations;
 
-public sealed partial class ReservationPersistence(IMongoDbContext context)
+public sealed partial class ReservationPersistence(IMongoDbContext context, IOptions<CustomerBookingLimits>? bookingLimits = null)
 {
     public const int LifecycleBatchSize = 50;
     public Task<bool> ExistsAsync(string id, CancellationToken ct) => Reservations.Find(x => x.Id == id).AnyAsync(ct);
@@ -22,7 +23,9 @@ public sealed partial class ReservationPersistence(IMongoDbContext context)
         var filter = Builders<ReservationRecord>.Filter;
         var rental = filter.Eq(x => x.Service, "WholeShop");
         var legacyRental = rental & !filter.Gte(x => x.PolicyVersion, 1);
-        var liveHold = filter.Gt(x => x.ReviewDeadlineUtc, now) & (rental | filter.Gt(x => x.StartUtc, now));
+        var collecting = filter.Where(x => x.DepositDeadlineUtc != null && x.PaymentStatus == "AwaitingDeposit");
+        var liveHold = (collecting & filter.Gt(x => x.DepositDeadlineUtc, now))
+            | (filter.Not(collecting) & filter.Gt(x => x.ReviewDeadlineUtc, now) & (rental | filter.Gt(x => x.StartUtc, now)));
         return filter.In(x => x.Status, ["Confirmed", "Checked-In"]) |
             (filter.Eq(x => x.Status, "Pending") & (liveHold | legacyRental));
     }
@@ -60,7 +63,7 @@ public sealed partial class ReservationPersistence(IMongoDbContext context)
     }
     public async Task<ReservationRecord> InsertAsync(ReservationRecord record, CancellationToken ct, string? encryptedReceipt = null,
         string? customerProfileId = null, Action<ReservationRecord, IReadOnlyList<ResourceRecord>>? validateCapacity = null,
-        Func<ResourceRecord, bool>? automaticBay = null, bool requireCoach = false)
+        Func<ResourceRecord, bool>? automaticBay = null, bool requireCoach = false, string? verifiedEmail = null)
     {
         var requestedCoach = record.CoachId;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct); timeout.CancelAfter(TimeSpan.FromSeconds(15)); ct = timeout.Token;
@@ -78,6 +81,16 @@ public sealed partial class ReservationPersistence(IMongoDbContext context)
                     return prior;
                 }
 
+                var now = record.CreatedUtc == default ? DateTime.UtcNow : record.CreatedUtc;
+                record.BookingCustomerKey = record.ClassSessionId is not null || record.PackageId is not null
+                    ? null
+                    : !string.IsNullOrWhiteSpace(verifiedEmail) ? CustomerBookingLimits.KeyFor(verifiedEmail)
+                    : customerProfileId is not null
+                        ? await new HoleInHub.Data.Customers.CustomerProfilePersistence(context)
+                            .ReadVerifiedBookingKeyAsync(s, customerProfileId, token)
+                        : null;
+                await EnsureCustomerBookingLimitsAsync(s, record, now, token, addingHold: true);
+
                 var offering = await ReadAllocationServiceAsync(s, record, token);
                 if (record.ServiceEntryId is not null && record.ServiceRevision is { } serviceRevision)
                 {
@@ -90,7 +103,6 @@ public sealed partial class ReservationPersistence(IMongoDbContext context)
                     var bayType = record.Service == "VIP" ? "VIP" : "Regular";
                     catalog = catalog.Where(bay => offering?.AllowedBayIds?.Contains(bay.Id) ?? bay.Service == bayType).ToList();
                 }
-                var now = record.CreatedUtc == default ? DateTime.UtcNow : record.CreatedUtc;
                 if (automaticBay is not null)
                 {
                     record.ResourceIds = [];
@@ -159,7 +171,8 @@ public sealed partial class ReservationPersistence(IMongoDbContext context)
                     throw new HoleInHub.Data.Customers.CustomerProfileConflictException("Apply the customer-profile database update before selecting a profile.");
                 }
 
-                await NotifyAsync(s, record, "submitted", "Reservation request received", token, encryptedReceipt);
+                await NotifyAsync(s, record, "submitted", record.DepositDeadlineUtc.HasValue
+                    ? "Deposit required" : "Reservation request received", token, encryptedReceipt);
                 return record;
             }, new TransactionOptions(readConcern: ReadConcern.Snapshot, writeConcern: WriteConcern.WMajority), ct);
         }
@@ -187,9 +200,11 @@ public sealed partial class ReservationPersistence(IMongoDbContext context)
     public async Task ExpireAsync(DateTime now, string[] staffEmails, CancellationToken ct)
     {
         var filters = Builders<ReservationRecord>.Filter;
-        var eligible = filters.Where(x => x.Status == "Pending" &&
-            (x.PackageId != null && x.ReviewDeadlineUtc <= now || x.Service != "WholeShop" && x.StartUtc <= now ||
-             x.Service == "WholeShop" && x.PolicyVersion >= 1 && x.ReviewDeadlineUtc <= now));
+        var collecting = filters.Where(x => x.DepositDeadlineUtc != null && x.PaymentStatus == "AwaitingDeposit");
+        var eligible = filters.Eq(x => x.Status, "Pending") & ((collecting & filters.Lte(x => x.DepositDeadlineUtc, now))
+            | (filters.Not(collecting) & filters.Where(x => x.PackageId != null && x.ReviewDeadlineUtc <= now
+                || x.Service != "WholeShop" && x.StartUtc <= now
+                || x.Service == "WholeShop" && x.PolicyVersion >= 1 && x.ReviewDeadlineUtc <= now)));
         var due = await Reservations.Find(eligible).SortBy(x => x.ReviewDeadlineUtc).ThenBy(x => x.Id)
             .Limit(LifecycleBatchSize).ToListAsync(ct);
         foreach (var record in due)
@@ -339,6 +354,7 @@ public sealed partial class ReservationPersistence(IMongoDbContext context)
         var filters = Builders<ReservationRecord>.Filter;
         const string marker = "Review overdue";
         var eligible = filters.Where(x => x.Status == "Pending" && x.Service != "WholeShop" && x.PackageId == null &&
+            (x.DepositDeadlineUtc == null || x.PaymentStatus != "AwaitingDeposit") &&
             x.ReviewDeadlineUtc <= now && x.StartUtc > now) & filters.Not(filters.ElemMatch(x => x.History, entry => entry.Status == marker));
         var due = await Reservations.Find(eligible).SortBy(x => x.ReviewDeadlineUtc).ThenBy(x => x.Id)
             .Limit(LifecycleBatchSize).ToListAsync(ct);
@@ -381,9 +397,10 @@ public sealed partial class ReservationPersistence(IMongoDbContext context)
     }
 
 }
-public sealed class AllocationConflictException(string message, bool sessionUnavailable = false) : Exception(message)
+public sealed class AllocationConflictException(string message, bool sessionUnavailable = false, bool customerBookingLimit = false) : Exception(message)
 {
     public bool SessionUnavailable { get; } = sessionUnavailable;
+    public bool CustomerBookingLimit { get; } = customerBookingLimit;
 }
 
 

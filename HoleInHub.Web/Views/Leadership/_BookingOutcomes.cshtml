@@ -12,10 +12,10 @@
         {
         <partial name="_OutcomeBar" model='@(("No-shows", totals.NoShows, "bookings with recorded attendance"))' />
         <partial name="_OutcomeBar" model='@(("Cancellations", totals.Cancelled, "confirmed bookings"))' />
-        <partial name="_OutcomeBar" model='@(("Expired requests", totals.Expired, "requests due for review"))' />
+        <partial name="_OutcomeBar" model='@(("Expired requests", totals.Expired, "review and deposit deadlines"))' />
         <h3>Expired by deadline type</h3>
         <partial name="_OutcomeBar" model='@(("Ordinary review", totals.Ordinary, "ordinary review deadlines"))' />
-        <partial name="_OutcomeBar" model='@(("Whole-shop deposit", totals.Deposits, "deposit deadlines"))' />
+        <partial name="_OutcomeBar" model='@(("Deposit checkout", totals.Deposits, "deposit deadlines"))' />
         }
     </section>
     <section class="reports-panel outcome-panel" data-outcome-trend>
@@ -43,7 +43,7 @@
                 @foreach (var week in Model.Weeks)
                 {
                     var rate = label == "No-shows" ? week.Outcomes.NoShows : label == "Expired requests" ? week.Outcomes.Expired : week.Outcomes.Cancelled;
-                    var basis = label == "No-shows" ? "bookings with recorded attendance" : label == "Expired requests" ? "requests due for review" : "confirmed bookings";
+                    var basis = label == "No-shows" ? "bookings with recorded attendance" : label == "Expired requests" ? "review and deposit deadlines" : "confirmed bookings";
                     var dates = week.From == week.To ? week.From.ToString("d MMM") : $"{week.From:d MMM} – {week.To:d MMM}";
                     <partial name="_OutcomeBar" model="@((dates, rate, basis))" />
                 }

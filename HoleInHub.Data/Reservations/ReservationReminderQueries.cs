@@ -16,6 +16,7 @@ public sealed partial class ReservationPersistence
     {
         var filter = Builders<ReservationRecord>.Filter;
         var eligible = filter.Where(x => x.Status == "Pending" && x.ReviewDeadlineUtc > now && x.StartUtc > now
+            && (x.DepositDeadlineUtc == null || x.PaymentStatus != "AwaitingDeposit")
             && (x.Service != "WholeShop" || x.PolicyVersion >= 1));
         var due = filter.AnyLte(x => x.ReviewAlertsUtc!, now) |
             filter.Where(x => x.ReviewAlertsUtc == null && x.CreatedUtc <= now.AddMinutes(-15));

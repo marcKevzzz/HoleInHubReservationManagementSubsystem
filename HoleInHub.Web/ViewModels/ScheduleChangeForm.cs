@@ -15,6 +15,18 @@ public sealed class ScheduleChangeForm
     [StringLength(500)] public string? Reason { get; set; }
     public string[] ResourceIds { get; set; } = [];
     public bool ChooseBays { get; set; }
+    public string? Service { get; set; }
+    public string? FirstName { get; set; }
+    public string? LastName { get; set; }
+    public string? Phone { get; set; }
+    public string? Email { get; set; }
+    public DateOnly? ContactBirthdate { get; set; }
+    public string? ContactAddress { get; set; }
+    public int Attendees { get; set; }
+    public int? NonPlayerGuests { get; set; }
+    public string? Notes { get; set; }
+    public string? QuoteKey { get; set; }
+    public string? EmailCode { get; set; }
     [BindNever, ValidateNever] public ReservationDto Booking { get; set; } = null!;
     [BindNever, ValidateNever] public IReadOnlyList<ResourceDto> Bays { get; set; } = [];
 }

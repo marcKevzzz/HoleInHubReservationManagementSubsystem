@@ -23,7 +23,7 @@ const venueAnswers = {
         followUps: ['First visit', 'How does the simulator work?']
     },
     'Compare Regular and VIP': {
-        answer: 'A Regular bay fits up to eight guests total. A VIP bay fits up to ten. Both allow up to six players per bay. Count everyone coming, including guests who will only watch, and request multiple bays if your group needs more room.',
+        answer: 'A Regular bay fits up to eight guests and six players. A VIP bay fits up to ten guests and eight players. Non-playing guests can use the remaining spaces. Each booking needs at least one player.',
         media: [
             regularBayClip,
             { title: 'Tour a VIP bay', src: '/media/bays/vip-a.mp4', poster: '/media/bays/vip-a.webp' }
@@ -31,7 +31,7 @@ const venueAnswers = {
         followUps: ['Regular availability', 'VIP availability']
     },
     'Coaching and classes': {
-        answer: 'Individual coaching can help you get started or work on a specific part of your game. KPGA group classes run on published dates. Browse the current services for individual, junior and group coaching options.',
+        answer: 'Individual coaching is limited to one guest per booking and can help you get started or work on your game. KPGA group classes run on published dates. Browse the current services for individual, junior and group coaching options.',
         media: [coachingPhoto],
         links: [['Browse coaching services', '/Home/Services']],
         followUps: ['First visit', 'Coaching rates']
@@ -58,8 +58,41 @@ const venueAnswers = {
         answer: 'Choose a service, date and time, then select your bay and enter your guest count. Ordinary simulator sessions start at 30 minutes and can be booked in half-hour increments. You can request a booking as a guest or sign in to manage it from My reservations. Wait for confirmation before counting on your session.',
         links: [['Start a booking', '/Reservations/Create']],
         followUps: ['Check dates', 'Pending bookings']
+    },
+    'Booking status': {
+        answer: 'Open My reservations if you booked with an account. If you booked as a guest, use your private booking link or find your booking with the email address you used. The booking page shows the latest status, any deposit deadline, and the actions available to you.',
+        links: [['My reservations', '/my-reservations'], ['Find a guest booking', '/guest/reservations/find']],
+        followUps: ['Pending bookings', 'Lost booking link']
+    },
+    'Whole-shop deposits': {
+        answer: 'Whole-shop rentals require a 50% deposit within 60 minutes of the request. The bays are held together during that window, and the reservation confirms after the deposit is verified. The booking page shows the deadline and payment instructions. In demo mode, the deposit is simulated.',
+        links: [['My reservations', '/my-reservations'], ['Find a guest booking', '/guest/reservations/find']],
+        followUps: ['Private events', 'Contact staff']
     }
 };
+
+const capabilityPrompt = 'What can you do?';
+const capabilities = [
+    'Here’s what I can help you with:',
+    '• Venue and first visits — How simulator golf works, what to expect as a beginner, equipment questions, the lounge, and venue photos and videos.',
+    '• Bays and availability — Regular vs. VIP, player and guest limits, planning for larger groups, live availability, and session quotes.',
+    '• Services and rates — Coaching and classes, current services, published rates, packages and promos, most-booked bays and services, and where to ask about guest feedback.',
+    '• Bookings — How to book as a guest or with an account, where to see your status or recover a guest booking, what Pending means, how to cancel or reschedule, and what to do if you’re running late.',
+    '• Events and visits — Private events, whole-shop rentals and deposits, directions, opening hours, phone, email, and social links.',
+    '• Staff and chat help — Get staff contact options, save the chat, prepare an email draft for staff, or restart the conversation.'
+];
+const greetings = [
+    'Hi! Planning a visit? Ask me about bays, rates, or how to get here.',
+    'Hello! Happy to help you plan a round, find a lesson, or see what’s available.',
+    'Hey there! First time at Hole In Hub? I can walk you through how simulator golf works.',
+    'Welcome! Ask me a question or choose a topic to get started.'
+];
+const fallbacks = [
+    'I can’t confirm that. Try a venue topic below, or contact staff for help.',
+    'I don’t have a reliable answer to that question. Try asking another way or reach out to the venue team.',
+    'I’m unsure about that one. You can see what I can help with or ask Hole In Hub staff directly.',
+    'I don’t have that detail handy. Pick a topic below to keep exploring, or contact staff for more information.'
+];
 
 const contactChannels = [
     { key: 'phone', label: 'Phone', match: /\b(?:phone|cellphone|mobile number|telephone|call|contact number|tel)\b|전화번호/ },
@@ -79,12 +112,15 @@ function venueTopic(input) {
     const q = input.toLowerCase().trim();
     if (/\b(?:restart(?: the chat)?|start over|reset (?:the )?chat)\b/.test(q)) return 'Restart';
     if (/^(?:more topics|main menu|menu|show me the menu|show options)[?.! ]*$/.test(q)) return 'Menu';
+    if (/\b(?:what can (?:you|u|this chatbot) (?:do|answer|help(?: me| us)? with)|what (?:are you|you[’']?re|you are) (?:capable of|able to do)|what (?:are your|can you tell me about your) capabilities|what (?:questions|topics) (?:can|do) you (?:answer|cover|know about))\b|^(?:help|capabilities)[?.! ]*$|무엇을 도와|어떤 질문|뭘 할 수|어떤 도움/.test(q)) return 'Capabilities';
     if (/\b(cancel(?:led|ed|ling|ing|lation|lations)?|call off)\b/.test(q)) return 'Cancel a booking';
     if (/\b(reschedul\w*|postpone|rebook for|(?:move|change|switch) (?:my |our |the |a |to )?(?:booking|reservation|session|slot|date|time|another day)|schedule change)\b/.test(q)) return 'Reschedule a booking';
     if (/\b(running late|arriv\w* late|minutes? late|going to be late|late arrival|i.m late)\b/.test(q)) return 'Running late';
     if (/\b(lost|missing|recover|find|forgot|resend|never received|didn.t get)\b/.test(q) &&
         /\b(booking|reservation|confirmation|email|(?:my|our|guest) link)\b/.test(q)) return 'Lost booking link';
     if (/\b(pending|awaiting approval|under review|hold expired|hold ended)\b/.test(q)) return 'Pending bookings';
+    if (/\b(?:booking status|reservation status|status of (?:my |our |the )?(?:booking|reservation)|(?:my|our) (?:booking|reservation) (?:status|confirmed|approved)|(?:check|track|view|find) (?:my|our) (?:booking|reservation)s?)\b/.test(q)) return 'Booking status';
+    if (/\b(?:deposits?|down payment)\b/.test(q) && !/\b(?:refund\w*|card|receipt)\b/.test(q)) return 'Whole-shop deposits';
     if (/\b(?:contact (?:the )?staff|talk to (?:a |your )?(?:human|staff|agent)|customer support)\b/.test(q)) return 'Staff';
     if (requestedChannels(q).length || /\b(?:socials?|social media|contacts?|reach (?:you|them))\b|연락처|문의처/.test(q)) return 'Contacts';
     if (/\b(?:address|directions|located|locations?|where (?:are|r) (?:you|u|they)|where is (?:it|hole in hub)|where can (?:i|we) find (?:you|them)|how (?:do|can) (?:i|we) get there|saan (?:kayo|po))\b|주소|위치|오시는 길/.test(q)) return 'Directions';
@@ -112,7 +148,7 @@ function venueTopic(input) {
     if (/\b(pack\w*|bundles?)\b/.test(q)) return 'Packages';
     if (/\b(rates?|prices?|pric\w*|costs?|much|magkano|hm)\b/.test(q)) return 'Rates';
     if (/\b(servi\w*|servce\w*|coaching|lessons?|vip|regular|bays?)\b/.test(q)) return 'Services';
-    if (/^(hi+|hey+|hello+|good (morning|evening|afternoon)|kumusta|kamusta)[!. ?]*$/.test(q)) return 'Greeting';
+    if (/^(?:hi+|he+y+|hell+o+|hiya|good (?:morning|evening|afternoon|day)|(?:ku|ka)musta|magandang (?:umaga|hapon|gabi)|안녕(?:하세요)?)(?:[ ,]+(?:there|po|everyone|hole in hub))?[!. ?]*$/.test(q)) return 'Greeting';
     if (/^(thanks?\b|thank you\b|salamat\b|awesome[!. ]*$|great[!. ]*$|love (it|this)|nice (place|venue)|you.re (great|helpful))/.test(q)) return 'Thanks';
     return 'Unknown';
 }
@@ -156,11 +192,12 @@ if (typeof document !== 'undefined') (() => {
     const log = get('[role=log]'), options = get('[data-options]'), slots = get('[data-slots]');
     const compose = get('[data-compose]'), input = compose.elements.message;
     const { t, locale } = window.HoleInHubText;
-    const starters = ['Rates', 'Check dates', 'Location & hours', 'Contacts', 'How does the simulator work?'];
+    const starters = [capabilityPrompt, 'Rates', 'Check dates', 'Location & hours', 'Contacts', 'How does the simulator work?'];
     const viewer = get('[data-chat-viewer]'), stage = get('[data-chat-media-stage]');
     const viewerTitle = get('#chat-media-title'), viewerError = get('[data-chat-media-error]');
     let mediaOpener;
     let generation = 0, services = [], lastBooking = null;
+    let nextGreeting = 0, nextFallback = 0;
     const tags = new Set();
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
     const typing = get('[data-typing]');
@@ -380,8 +417,12 @@ if (typeof document !== 'undefined') (() => {
         if (topic !== 'Check dates') lastBooking = null;
         const answer = venueAnswers[topic];
         const isContact = contactTopics.includes(topic);
-        if (!['Menu', 'Restart', 'Greeting', 'Thanks', 'Unknown'].includes(topic)) tags.add(topic);
+        if (!['Menu', 'Restart', 'Capabilities', 'Greeting', 'Thanks', 'Unknown'].includes(topic)) tags.add(topic);
         if (topic === 'Menu') { say(t('Choose a topic.')); menu(); }
+        else if (topic === 'Capabilities') {
+            say(capabilities.map(line => t(line)).join('\n'));
+            suggest(['Check dates', 'Services', 'Booking basics', 'Contact staff']);
+        }
         else if (topic === 'Restart') {
             say('Start a fresh conversation?');
             choice('Restart chat', () => { log.replaceChildren(); tags.clear(); services = []; slots.reset(); compose.reset(); menu(); input.focus(); });
@@ -397,7 +438,7 @@ if (typeof document !== 'undefined') (() => {
             link('Find a guest booking', '/guest/reservations/find');
             link('My reservations', '/my-reservations');
         } else if (topic === 'Choose a bay') {
-            say('Count everyone coming, including people who will only watch. If up to six people will play, choose Regular for up to eight guests total, or VIP for up to ten. For example, four players and three spectators fit in one Regular bay. With seven or more players or over ten guests, plan for multiple bays. Tell staff how many will play so they can check the layout.');
+            say(t(venueAnswers['Compare Regular and VIP'].answer));
             choice('Check Regular availability', () => ask('Regular availability'));
             choice('Check VIP availability', () => ask('VIP availability'));
             choice('Plan multiple bays with staff', () => ask('Contacts'));
@@ -422,7 +463,7 @@ if (typeof document !== 'undefined') (() => {
             suggest(answer.followUps);
         }
         else if (topic === 'Greeting' || topic === 'Thanks') {
-            say(topic === 'Greeting' ? 'Hi! Planning a visit? Choose a topic or ask me a question.' : 'Thank you! What else can I help with?');
+            say(t(topic === 'Greeting' ? greetings[nextGreeting++ % greetings.length] : 'Thank you! What else can I help with?'));
             menu();
         } else if (topic === 'Check dates') {
             lastBooking = bayRequest(question, Date.now(), lastBooking || {});
@@ -487,8 +528,8 @@ if (typeof document !== 'undefined') (() => {
                 if (turn === generation) say('The service catalog is unavailable right now. Try again or contact staff.');
             }
         } else {
-            say(t('I can’t confirm that. Would you like to check a venue topic or contact staff?'));
-            menu();
+            say(t(fallbacks[nextFallback++ % fallbacks.length]));
+            suggest([capabilityPrompt, 'Contact staff', ...starters.slice(1)]);
         }
         if (turn === generation && !options.children.length && slots.hidden && topic !== 'Check dates' && !isContact) {
             choice('Check dates', () => ask('Check dates'));

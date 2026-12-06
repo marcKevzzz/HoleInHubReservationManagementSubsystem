@@ -77,7 +77,10 @@ public sealed class ScheduleChangeTests(MongoDbFixture fixture) : IClassFixture<
             service.CreateStaffBookingAsync(request with { AdditionalResourceIds = ["vip-7"] }, "staff", default));
 
         var open = request with { StartTime = new(13, 0) };
+        open = open with { Address = "50 Holy Spirit Drive", Birthdate = new DateOnly(1990, 1, 1) };
         var saved = await service.CreateStaffBookingAsync(open, "staff", default);
+        Assert.Equal(open.Address, saved.ContactAddress);
+        Assert.Equal(open.Birthdate, saved.ContactBirthdate);
         var retry = await service.CreateStaffBookingAsync(open with { ResourceId = "bay-3", AdditionalResourceIds = ["bay-2"] }, "staff", default);
         Assert.Equal(saved.Id, retry.Id);
         Assert.Equal(["bay-2", "bay-3"], saved.ResourceIds);
@@ -361,6 +364,60 @@ public sealed class ScheduleChangeTests(MongoDbFixture fixture) : IClassFixture<
     }
 
     [Fact]
+    public async Task ReservationChangeAppliesServiceAndContactTogetherAfterRecheckingConflicts()
+    {
+        var (_, store, context) = await Setup();
+        await new Migration_008_ServiceCatalog().UpAsync(context.Database, default);
+        var service = new ReservationService(store, new OutboxPersistence(context), Options.Create(new ReservationPolicy
+        {
+            Approved = true,
+            DurationsApproved = true,
+            ReviewStart = TimeSpan.FromHours(10),
+            ReviewEnd = TimeSpan.FromDays(1),
+            ReviewDays = [0, 1, 2, 3, 4, 5, 6],
+            StaffEmails = ["staff@example.test"]
+        }), new Clock(), serviceCatalog: new HoleInHub.Data.Services.ServiceCatalogPersistence(context));
+        var original = await store.InsertAsync(Booking(), default);
+        var request = Proposal(original) with { ResourceIds = ["vip-7"] };
+        var booking = (await service.GetOwnedAsync(original.AccountId, original.Id, default))!;
+        var quote = await service.GetReservationChangeQuoteAsync(booking, request.Date, request.StartTime, request.DurationMinutes, "VIP", null, 1, default);
+        request = request with
+        {
+            Edits = new()
+            {
+                Service = "VIP",
+                FirstName = original.FirstName,
+                LastName = original.LastName,
+                Phone = "09175550125",
+                Attendees = 2,
+                QuoteKey = ReservationService.QuoteKey(quote, "VIP", null, request.Date, request.StartTime, request.DurationMinutes, 1)
+            }
+        };
+        await service.RequestScheduleChangeAsync(request, "Customer", default);
+        await service.RequestScheduleChangeAsync(request, "Customer", default);
+        var pending = (await store.ByIdAsync(original.Id, default))!;
+        Assert.Equal("Regular", pending.Service);
+        Assert.Equal(original.Phone, pending.Phone);
+        Assert.Equal(original.StartUtc, pending.StartUtc);
+        var conflict = Booking("vip-7");
+        conflict.Service = "VIP";
+        (conflict.StartUtc, conflict.EndUtc) = ReservationRules.Interval(request.Date, request.StartTime, request.DurationMinutes);
+        conflict = await store.InsertAsync(conflict, default);
+        await Assert.ThrowsAsync<ReservationValidationException>(() => service.DecideScheduleChangeAsync(original.Id,
+            request.CommandId, pending.Revision, true, ["vip-7"], "staff", null, default));
+        Assert.Equal("Regular", (await store.ByIdAsync(original.Id, default))!.Service);
+        await context.Database.GetCollection<ReservationRecord>("reservations").DeleteOneAsync(item => item.Id == conflict.Id);
+        await service.DecideScheduleChangeAsync(original.Id, request.CommandId, pending.Revision, true, ["vip-7"], "staff", null, default);
+        var approved = (await store.ByIdAsync(original.Id, default))!;
+        Assert.Equal("VIP", approved.Service);
+        Assert.Equal(["vip-7"], approved.ResourceIds);
+        Assert.Equal(conflict.StartUtc, approved.StartUtc);
+        Assert.Equal("09175550125", approved.Phone);
+        Assert.Equal(2, approved.Attendees);
+        Assert.Equal(quote.Total, approved.RentalTotal);
+    }
+
+    [Fact]
     public async Task SameTimeBayChangeKeepsTheOriginalUntilApprovalAndRemapsOnlyTheReplacedBay()
     {
         var (service, store, _) = await Setup();
@@ -371,7 +428,10 @@ public sealed class ScheduleChangeTests(MongoDbFixture fixture) : IClassFixture<
         var original = await store.InsertAsync(candidate, default);
         var request = Proposal(original) with
         {
-            Date = new(2026, 11, 4), StartTime = new(12, 0), DurationMinutes = 60, ResourceIds = ["bay-3", "bay-5"]
+            Date = new(2026, 11, 4),
+            StartTime = new(12, 0),
+            DurationMinutes = 60,
+            ResourceIds = ["bay-3", "bay-5"]
         };
         await store.InsertAsync(Booking("bay-4"), default);
         var booking = (await service.GetOwnedAsync(original.AccountId, original.Id, default))!;

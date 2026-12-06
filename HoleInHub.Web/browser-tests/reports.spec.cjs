@@ -47,7 +47,7 @@ test('customer slices support pointer, touch and keyboard with reduced motion', 
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
-test('status and Back preserve charts, focus the list and export the filtered workbook', async ({ page }) => {
+test('status and Back preserve charts, focus the list and export the whole period', async ({ page }) => {
     const canvas = page.locator('[data-customer-donut] canvas');
     await expect(canvas).toBeVisible();
     const original = await canvas.elementHandle();
@@ -66,7 +66,7 @@ test('status and Back preserve charts, focus the list and export the filtered wo
     expect(statuses.every(status => status === 'Completed')).toBe(true);
     expect(await original.evaluate(el => el.isConnected)).toBe(true);
     const exportLink = page.getByRole('link', { name: /Export Excel/ });
-    await expect(exportLink).toHaveAttribute('href', /status=Completed/);
+    await expect(exportLink).not.toHaveAttribute('href', /status=/);
     const downloading = page.waitForEvent('download');
     await exportLink.click();
     const download = await downloading;

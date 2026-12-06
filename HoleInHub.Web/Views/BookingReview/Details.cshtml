@@ -1,4 +1,6 @@
 @using HoleInHub.Business.Reservations
+@using HoleInHub.Business.Accounts
+@inject ReservationService Reservations
 @model StaffReviewDetail
 @{
     Layout = "_StaffLayout";
@@ -10,6 +12,7 @@
     var start = StaffReviewQueue.Local(booking.StartUtc);
     var end = StaffReviewQueue.Local(booking.EndUtc);
     var date = Model.ScheduleDate;
+    var managesRefunds = User.IsInRole(StaffRoles.Manager) || User.IsInRole(StaffRoles.Admin);
     var fromQueue = Model.FromQueue ? "true" : null;
     var scheduleDay = DateOnly.FromDateTime(start);
     var duration = (int)(end - start).TotalMinutes;
@@ -54,10 +57,10 @@
                 <a class="flow-back" asp-controller="Customers" asp-action="Details" asp-route-id="@customerId"
                    asp-route-view="@ViewData["CustomerView"]" asp-route-page="@ViewData["CustomerPage"]"><partial name="_BackArrow" /> Back to customer</a>
             }
-            else if (Model.FromQueue && Model.Queue.Filter is ("cancellations" or "cancellation-requests"))
+            else if (Model.FromQueue && StaffReviewQueue.IsCancellationSection(Model.Queue.Filter))
             {
                 <a class="flow-back" asp-action="Cancellations" asp-route-date="@date" asp-route-day="@Model.Queue.Day" asp-route-page="@(Model.Queue.Page > 1 ? Model.Queue.Page : (int?)null)" asp-route-sort="@Model.Queue.Sort"
-                   asp-route-view="@(Model.Queue.Filter == "cancellation-requests" ? "requests" : null)">
+                   asp-route-view="@StaffReviewQueue.CancellationView(Model.Queue.Filter)">
                     <partial name="_BackArrow" /> Back to cancellations
                 </a>
             }
@@ -117,6 +120,92 @@
             else { <strong class="review-booking-status">@statusLabel</strong> }
         </div>
     </section>
+    @if (booking.Status == "Cancelled" || booking.CancellationRequested)
+    {
+        var cancellationReason = StaffReviewQueue.CancellationReason(booking);
+        <section class="review-section" aria-labelledby="cancellation-reason-heading">
+            <h2 id="cancellation-reason-heading">Cancellation reason</h2>
+            <p class="staff-cancellation-reason">@(string.IsNullOrWhiteSpace(cancellationReason) ? "No reason provided" : cancellationReason)</p>
+        </section>
+    }
+    @if (Reservations.StaffDepositReceiptsEnabled && managesRefunds && !booking.DemoDepositCheckout
+        && (booking.StaffDepositPendingDelivery || booking.DepositAmount > 0 && (booking.Service == "WholeShop" || booking.DepositDeadlineUtc.HasValue)
+            && booking.PaymentStatus is ("AwaitingDeposit" or "Failed" or "CheckoutCancelled")
+            && booking.Status is ("Pending" or "Expired" or "Cancelled" or "Rejected")))
+    {
+        <section class="review-section" aria-labelledby="staff-deposit-title">
+            <h2 id="staff-deposit-title">@(booking.StaffDepositPendingDelivery ? "Deposit delivery to POS" : "Record a deposit receipt")</h2>
+            <form method="post" asp-action="StaffDeposit" asp-route-id="@booking.Id" asp-route-date="@date"
+                  asp-route-fromQueue="@fromQueue" asp-route-filter="@Model.Queue.Filter" asp-route-day="@Model.Queue.Day"
+                  asp-route-sort="@Model.Queue.Sort" asp-route-page="@Model.Queue.Page" asp-route-returnSchedule="@ViewData["ScheduleListUrl"]">
+                @if (booking.StaffDepositPendingDelivery)
+                {
+                    <p>The receipt is saved. POS acknowledgement is pending.</p>
+                    <button type="submit" class="button button-secondary focus-visible:ring-2" name="retry" value="true">Retry POS delivery</button>
+                }
+                else
+                {
+                    <p>Deposit due ₱@booking.DepositAmount.GetValueOrDefault().ToString("N2"). Enter the details from the original receipt for money already collected.</p>
+                    <div class="grid gap-3 sm:grid-cols-3">
+                        <div class="auth-input-wrap">
+                            <input id="staff-deposit-amount" name="amount" type="number" min="0.01" step="0.01" placeholder=" " required class="focus-visible:ring-2" />
+                            <label for="staff-deposit-amount">Amount collected (PHP)</label>
+                        </div>
+                        <div class="auth-input-wrap">
+                            <input id="staff-deposit-method" name="method" type="text" maxlength="50" placeholder=" " required class="focus-visible:ring-2" />
+                            <label for="staff-deposit-method">Payment method</label>
+                        </div>
+                        <div class="auth-input-wrap">
+                            <input id="staff-deposit-reference" name="paymentReference" type="text" maxlength="100" placeholder=" " required class="focus-visible:ring-2" />
+                            <label for="staff-deposit-reference">Original receipt reference</label>
+                        </div>
+                    </div>
+                    <button type="submit" class="button mt-3 focus-visible:ring-2">Save receipt and send to POS</button>
+                }
+            </form>
+        </section>
+    }
+    @if (managesRefunds && booking.DepositDisplayStatus == "RefundPending")
+    {
+        <section class="review-section" aria-labelledby="staff-refund-title">
+            <h2 id="staff-refund-title">Record a full refund</h2>
+            <p>Refund due ₱@booking.VerifiedPosDepositAmount?.ToString("N2"). Check the original payment channel before returning funds. Enter the receipt after the full amount is returned.</p>
+            <form method="post" asp-action="StaffRefund" asp-route-id="@booking.Id" asp-route-date="@date"
+                  asp-route-fromQueue="@fromQueue" asp-route-filter="@Model.Queue.Filter" asp-route-day="@Model.Queue.Day"
+                  asp-route-sort="@Model.Queue.Sort" asp-route-page="@Model.Queue.Page" asp-route-returnSchedule="@ViewData["ScheduleListUrl"]">
+                <div class="grid gap-3 sm:grid-cols-2">
+                    <div class="auth-input-wrap">
+                        <input id="staff-refund-amount" name="amount" type="number" min="0.01" step="0.01" placeholder=" " required class="focus-visible:ring-2" />
+                        <label for="staff-refund-amount">Amount returned (PHP)</label>
+                    </div>
+                    <div class="auth-input-wrap">
+                        <input id="staff-refund-reference" name="refundReference" type="text" maxlength="100" placeholder=" " required class="focus-visible:ring-2" />
+                        <label for="staff-refund-reference">Refund receipt reference</label>
+                    </div>
+                </div>
+                <button type="submit" class="button mt-3 focus-visible:ring-2">Record completed refund</button>
+            </form>
+        </section>
+    }
+    @if (managesRefunds && !booking.CancellationRequested && booking.Status is ("Pending" or "Confirmed")
+        && booking.StartUtc > now && booking.StartUtc < now.AddHours(1))
+    {
+        <details class="review-section review-disclosure">
+            <summary class="focus-visible:ring-2">Cancel on behalf of the customer</summary>
+            <form method="post" asp-action="Decide" asp-route-id="@booking.Id" asp-route-date="@date"
+                  asp-route-fromQueue="@fromQueue" asp-route-filter="@Model.Queue.Filter" asp-route-day="@Model.Queue.Day"
+                  asp-route-sort="@Model.Queue.Sort" asp-route-page="@Model.Queue.Page" asp-route-returnSchedule="@ViewData["ScheduleListUrl"]">
+                <input type="hidden" name="decision" value="staff-cancel" />
+                <input type="hidden" name="expectedRevision" value="@booking.Revision" />
+                <p>Cancel the booking and release its bays. Any verified deposit will be due for a full refund.</p>
+                <div class="auth-input-wrap">
+                    <input id="late-cancellation-reason" name="reason" type="text" maxlength="1000" placeholder=" " required class="focus-visible:ring-2" />
+                    <label for="late-cancellation-reason">Cancellation reason</label>
+                </div>
+                <button type="submit" class="button mt-3 focus-visible:ring-2">Confirm cancellation</button>
+            </form>
+        </details>
+    }
     @if (!string.IsNullOrWhiteSpace(booking.Notes))
     {
         <p class="review-booking-note"><strong>Customer note</strong> @booking.Notes</p>
@@ -141,8 +230,9 @@
                     <dt>Arrived</dt><dd>@(booking.CheckedInUtc is DateTime arrived ? StaffReviewQueue.Local(arrived).ToString("d MMM yyyy, h:mm tt") : "Not recorded")</dd>
                     <dt>Departed</dt><dd>@(booking.CheckedOutUtc is DateTime departed ? StaffReviewQueue.Local(departed).ToString("d MMM yyyy, h:mm tt") : "Not recorded")</dd>
                     <dt>Guests</dt><dd>@booking.Attendees <small>Includes non-players</small></dd>
-                    <dt>Deposit</dt><dd>@ReservationLabels.Payment(booking.PaymentStatus) @if (booking.DepositAmount is { } amount) { <span>· ₱@amount.ToString("N2")</span> }</dd>
+                    <dt>Deposit</dt><dd>@ReservationLabels.Payment(booking.DepositDisplayStatus) @if (booking.DepositAmount is { } amount) { <span>· ₱@amount.ToString("N2")</span> }</dd>
                     @if (booking.PaymentReference is not null) { <dt>Payment ref.</dt><dd>@booking.PaymentReference</dd> }
+                    @if (booking.RefundReference is not null) { <dt>Refund ref.</dt><dd>@booking.RefundReference</dd> }
                     @if (booking.Service is "PhilippineCoach" or "KpgaPro") {
                         <dt>Assigned coach</dt><dd>@(booking.CoachName ?? "Unassigned")
                         @if (booking.Status is "Pending" or "Confirmed" && booking.StartUtc > DateTime.UtcNow) {

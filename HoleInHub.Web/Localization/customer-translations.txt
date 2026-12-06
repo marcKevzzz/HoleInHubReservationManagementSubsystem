@@ -1,4 +1,37 @@
 Language|언어
+Demo payment|데모 결제
+Demo payment is unavailable|데모 결제를 이용할 수 없습니다
+Deposit paid · Demo|보증금 결제 완료 · 데모
+Deposit refunded · Demo|보증금 환불 완료 · 데모
+Deposit retained · Demo|보증금 미환불 · 데모
+All day|하루 전체
+Tap the first and last slots or drag across the times you want.|첫 시간과 마지막 시간을 누르거나 원하는 시간대를 드래그하세요.
+Clear selected time|선택한 시간 지우기
+Choose a continuous time range with an available bay.|같은 베이를 이용할 수 있는 연속된 시간을 선택해 주세요.
+No available times on this date.|이 날짜에 예약 가능한 시간이 없습니다.
+Booking limit|예약 한도
+This time overlaps one of your active reservations. Choose a different time.|이미 진행 중인 예약과 시간이 겹칩니다. 다른 시간을 선택해 주세요.
+You already have 3 active reservations. Cancel an eligible reservation or book again after one ends.|이미 활성 예약이 3건 있습니다. 취소 가능한 예약을 취소하거나 예약이 끝난 후 다시 예약해 주세요.
+Find my reservations|내 예약 찾기
+Review & deposit|예약 확인 및 보증금
+Continue to deposit|보증금 결제로 계속
+Complete your deposit|보증금을 결제해 주세요
+Contact the venue to pay through POS. Give staff the reservation ID shown above. Return here to check your status after payment.|매장에 연락해 POS로 결제해 주세요. 직원에게 위 예약 번호를 알려 주시고 결제 후 이 페이지에서 상태를 확인해 주세요.
+Payment preview|결제 미리보기
+Proceed to payment|결제로 진행
+Completed in payment preview|결제 미리보기에서 완료
+This hold can no longer be completed. Choose another time or contact the venue.|이 임시 예약을 더 이상 완료할 수 없습니다. 다른 시간을 선택하거나 매장에 문의해 주세요.
+Reservation confirmed — no charge|예약 확정 — 청구 없음
+Deposit refunded|보증금 환불 완료
+Refund pending|환불 대기 중
+Deposit retained|보증금 미환불
+Amount refunded|환불 금액
+Refund recorded|환불 기록일
+Staff review this cancellation before releasing the reservation.|직원이 취소 요청을 검토한 후 예약을 해제합니다.
+A full deposit refund is due once the reservation is cancelled.|예약이 취소되면 보증금 전액이 환불됩니다.
+Reservation deposit|예약 보증금
+View your reservation deposits and payment status.|예약 보증금과 결제 상태를 확인하세요.
+Reservation deposits will appear here.|예약 보증금 내역이 여기에 표시됩니다.
 Account: {0}, {1}|계정: {0}, {1}
 Admin|관리자
 Manager|매니저
@@ -321,6 +354,8 @@ Request cancellation|취소 요청
 Cancel reservation|예약 취소
 Send cancellation request|취소 요청 보내기
 Confirm cancellation|취소 확정
+Cancel registration|등록 취소
+This cancels your registration and releases any remaining lesson seats.|등록이 취소되고 남은 수업 좌석이 반환됩니다.
 Choose another time|다른 시간 선택
 The original slot is unavailable. You can choose another time.|기존 시간대는 이용할 수 없습니다. 다른 시간을 선택해 주세요.
 The bay hold has been released. Staff can still review this request before the session starts. Confirmation depends on availability.|베이 확보가 해제되었습니다. 이용 시작 전까지 직원이 요청을 검토할 수 있으며, 이용 가능 여부에 따라 확정됩니다.
@@ -414,6 +449,9 @@ Code expired. Resend a code.|인증 코드가 만료되었습니다. 새 코드�
 Code expired. Return to your booking.|인증 코드가 만료되었습니다. 예약 작성으로 돌아가 주세요.
 Code expires in {0}:{1}.|인증 코드 만료까지 {0}:{1}
 Unable to sign in. Check your details or try again later.|로그인할 수 없습니다. 입력 내용을 확인하거나 잠시 후 다시 시도해 주세요.
+Sign-in temporarily locked|로그인이 일시적으로 잠겼습니다
+Too many sign-in attempts. Wait for the sign-in button to become available.|로그인 시도 횟수를 초과했습니다. 로그인 버튼이 활성화될 때까지 기다려 주세요.
+Too many sign-in attempts. Try again in {0} seconds.|로그인 시도 횟수를 초과했습니다. {0}초 후에 다시 시도해 주세요.
 If an eligible account exists, password-reset instructions have been queued for delivery.|해당 계정이 있으면 비밀번호 재설정 안내가 발송됩니다.
 Your password has been reset. Sign in with your new password.|비밀번호가 재설정되었습니다. 새 비밀번호로 로그인해 주세요.
 This reset link is invalid or expired. Request a new link.|재설정 링크가 유효하지 않거나 만료되었습니다. 새 링크를 요청해 주세요.
@@ -437,6 +475,9 @@ Choose a future reservation time.|미래의 예약 시간을 선택해 주세요
 Whole-shop online checkout is not enabled. Please contact the venue.|전체 매장 대관 온라인 결제를 이용할 수 없습니다. 매장에 문의해 주세요.
 Complete your contact details, consent, and bay selection.|연락처, 동의 여부, 베이 선택을 모두 입력해 주세요.
 Your selected bays are unavailable. Choose another time or bay before submitting.|선택한 베이를 이용할 수 없습니다. 다른 시간이나 베이를 선택한 후 제출해 주세요.
+Availability changed|예약 가능 시간이 변경되었습니다
+Choose another time or bay|다른 시간이나 베이를 선택하세요
+Choose another time or bay to continue.|계속하려면 다른 시간이나 베이를 선택하세요.
 Choose a session after the staff review window finishes.|직원 검토 시간이 끝난 이후의 세션을 선택해 주세요.
 Checkout is unavailable.|결제를 이용할 수 없습니다.
 Choose a valid session date.|올바른 이용 날짜를 선택해 주세요.
@@ -666,6 +707,9 @@ Resources|시설
 Activity|활동 내역
 Notifications|알림
 Notifications, {0} new|알림, 새 알림 {0}건
+You have 1 unread notification|읽지 않은 알림이 1개 있습니다
+You have {0} unread notifications|읽지 않은 알림이 {0}개 있습니다
+View notifications|알림 보기
 Venue management|매장 관리
 Daily report|일일 보고서
 Settings|설정
@@ -796,6 +840,7 @@ Help us understand how the site is used.|사이트 이용 방식을 파악하는
 Marketing cookies|마케팅 쿠키
 Help measure marketing campaigns.|마케팅 캠페인의 효과를 측정하는 데 도움이 됩니다.
 I agree to the|동의합니다:
+Agree to the Terms and Conditions and Privacy Policy to create an account.|계정을 만들려면 이용약관과 개인정보 처리방침에 동의해 주세요.
 Use 8–128 characters. Symbols are welcome.|8~128자를 입력하세요. 기호도 사용할 수 있습니다.
 Use 8–128 characters.|8~128자를 입력하세요.
 and|및
@@ -880,7 +925,7 @@ To book online, verify your email with a one-time code, or sign in with a verifi
 When an ordinary online request is submitted, the requested bays are held for you immediately. Browsing alone, or an unverified draft, holds nothing.|일반 온라인 예약 요청을 제출하면 요청한 베이가 즉시 예약 대기 상태로 확보됩니다. 둘러보기만 하거나 인증되지 않은 임시 작성 내용은 베이를 확보하지 않습니다.
 The venue is open Monday from 11:00 AM to midnight and Tuesday through Sunday from 10:00 AM to midnight. All times are Asia/Manila time. The available booking times shown on the website control on holidays, special events, and temporary closures.|매장은 월요일 오전 11시부터 자정까지, 화요일부터 일요일까지는 오전 10시부터 자정까지 운영합니다. 모든 시간은 필리핀 마닐라 현지 시간입니다. 공휴일, 특별 행사 및 임시 휴무일에는 웹사이트에 표시된 예약 가능 시간이 적용됩니다.
 Bay and guest capacity|베이 및 방문 인원
-Each bay accommodates up to six players. Total guest capacity is up to eight guests in a Regular bay and up to ten guests in a VIP bay. Your reservation confirmation and the limit shown for the selected service control. Coaching uses a Regular bay. A whole-shop rental reserves all active bays.|각 베이에서는 최대 6명이 플레이할 수 있습니다. 일반 베이의 총 정원은 최대 8명, VIP 베이는 최대 10명입니다. 예약 확정 내용과 선택한 서비스에 표시된 인원 제한이 우선 적용됩니다. 코칭은 일반 베이를 사용합니다. 매장 전체 대관은 운영 중인 모든 베이를 예약합니다.
+A Regular bay accommodates up to eight guests and six players. A VIP bay accommodates up to ten guests and eight players. Non-playing guests can use the remaining spaces, and each booking needs at least one player. Individual coaching is limited to one guest. Your reservation confirmation and the limit shown for the selected service control. A whole-shop rental reserves all active bays.|일반 베이는 총 8명까지 이용할 수 있으며 최대 6명이 플레이할 수 있습니다. VIP 베이는 총 10명까지 이용할 수 있으며 최대 8명이 플레이할 수 있습니다. 남은 자리는 관람객이 이용할 수 있으며 예약에는 플레이어가 한 명 이상 있어야 합니다. 개인 코칭은 1명만 예약할 수 있습니다. 예약 확정 내용과 선택한 서비스에 표시된 인원 제한이 적용됩니다. 매장 전체 대관은 운영 중인 모든 베이를 예약합니다.
 Arrival and session time|도착 및 이용 시간
 Please arrive ready to use the bay at your confirmed start time. A late arrival does not automatically extend the scheduled end time. Any extension requires staff approval and available capacity. Staff manage attendance and no-show decisions; a booking is not automatically marked as a no-show by the website.|확정된 시작 시간에 바로 베이를 이용할 수 있도록 도착해 주세요. 늦게 도착해도 예정된 종료 시간이 자동으로 연장되지는 않습니다. 이용 시간 연장에는 직원의 승인과 여유 정원이 필요합니다. 출석 확인과 노쇼 여부는 직원이 관리하며, 웹사이트가 예약을 자동으로 노쇼 처리하지 않습니다.
 Equipment and conduct|장비 이용 및 시설 내 예절
@@ -964,6 +1009,8 @@ Delete notification|알림 삭제
 Notification options|알림 옵션
 You're all caught up|모든 알림을 확인했습니다
 You have no unread notifications.|읽지 않은 알림이 없습니다.
+You have no unread notifications on this page.|이 페이지에 읽지 않은 알림이 없습니다.
+This notification changed. Review it and try again.|알림이 변경되었습니다. 확인한 후 다시 시도해 주세요.
 Edit information|정보 수정
 Edit|수정
 Save|저장
@@ -1012,6 +1059,12 @@ Your address *|주소 *
 ContactAddress|주소
 NonPlayerGuests|플레이하지 않는 동반 인원
 Non-playing guests (included in total)|플레이하지 않는 동반 인원(총인원에 포함)
+Non-playing guests|플레이하지 않는 동반 인원
+Total guests *|전체 인원 *
+Include non-playing guests in your total. At least one guest must play.|플레이하지 않는 동반 인원도 전체 인원에 포함해 주세요. 한 명 이상은 플레이해야 합니다.
+Include at least one player in the total guest count.|전체 인원에는 플레이어가 한 명 이상 포함되어야 합니다.
+Check the player and non-playing guest limits for the selected bays.|선택한 베이의 플레이어와 동반 인원 한도를 확인해 주세요.
+Individual coaching is limited to one guest.|개인 코칭은 1명만 예약할 수 있습니다.
 Registration closed|등록 마감
 Fully booked|정원 마감
 {0} seats left|잔여 {0}석
@@ -1075,6 +1128,18 @@ Assigned coach|담당 코치
 Next class reminder|다음 수업 알림
 Reason for cancelling (optional)|취소 사유(선택)
 Reason for rescheduling (optional)|일정 변경 사유(선택)
+Change reservation|예약 변경
+Reservation change|예약 변경
+Request reservation change|예약 변경 요청
+Requested reservation|변경 요청 내용
+Reason for change (optional)|변경 사유(선택)
+Current experience|기존 서비스
+Current booking total|기존 예약 요금
+Email verification code|이메일 인증 코드
+A verification code was sent to your new email address.|새 이메일 주소로 인증 코드를 보냈습니다.
+Review the updated price before submitting.|제출하기 전에 변경된 요금을 확인해 주세요.
+Edit at least one reservation detail before submitting.|제출하기 전에 예약 정보를 한 가지 이상 변경해 주세요.
+Choose an eligible experience for this reservation change.|변경 가능한 서비스를 선택해 주세요.
 Schedule change|일정 변경
 Requested schedule|변경 요청 일정
 Original schedule|기존 일정
@@ -1210,7 +1275,25 @@ Explore services and rates|서비스 및 요금 보기
 This media couldn’t load.|사진이나 영상을 불러올 수 없습니다.
 More topics|더 많은 주제
 Choose a topic.|궁금한 주제를 선택해 주세요.
-I can’t confirm that. Would you like to check a venue topic or contact staff?|해당 내용을 확인하기 어렵습니다. 다른 주제를 선택하거나 직원에게 문의해 주세요.
+What can you do?|어떤 도움을 받을 수 있나요?
+Here’s what I can help you with:|다음과 같은 내용을 안내해 드릴 수 있습니다.
+• Venue and first visits — How simulator golf works, what to expect as a beginner, equipment questions, the lounge, and venue photos and videos.|• 시설 및 첫 방문 — 스크린 골프 이용 방법, 초보자 안내, 장비 문의, 라운지, 시설 사진 및 영상
+• Bays and availability — Regular vs. VIP, player and guest limits, planning for larger groups, live availability, and session quotes.|• 베이 및 예약 가능 시간 — 일반과 VIP 비교, 플레이 인원과 전체 인원 제한, 단체 이용, 실시간 예약 가능 여부 및 이용 요금
+• Services and rates — Coaching and classes, current services, published rates, packages and promos, most-booked bays and services, and where to ask about guest feedback.|• 서비스 및 요금 — 코칭과 수업, 현재 서비스와 공개 요금, 패키지와 프로모션, 인기 베이와 서비스, 고객 후기 문의처
+• Bookings — How to book as a guest or with an account, where to see your status or recover a guest booking, what Pending means, how to cancel or reschedule, and what to do if you’re running late.|• 예약 — 회원 및 비회원 예약 방법, 예약 상태 확인과 비회원 예약 찾기, 검토 대기 상태, 예약 취소 및 변경, 늦을 경우 대처 방법
+• Events and visits — Private events, whole-shop rentals and deposits, directions, opening hours, phone, email, and social links.|• 행사 및 방문 — 비공개 행사, 전체 대관 및 예약금, 오시는 길, 영업시간, 전화, 이메일, 소셜 미디어 링크
+• Staff and chat help — Get staff contact options, save the chat, prepare an email draft for staff, or restart the conversation.|• 직원 문의 및 채팅 — 직원 연락처 확인, 대화 저장, 문의 이메일 초안 작성, 대화 다시 시작
+Hi! Planning a visit? Ask me about bays, rates, or how to get here.|안녕하세요! 방문을 계획 중이신가요? 베이, 요금, 오시는 길을 물어보세요.
+Hello! Happy to help you plan a round, find a lesson, or see what’s available.|안녕하세요! 라운드 계획, 레슨 찾기, 예약 가능 시간 확인을 도와드릴게요.
+Hey there! First time at Hole In Hub? I can walk you through how simulator golf works.|안녕하세요! Hole In Hub에 처음 방문하시나요? 스크린 골프 이용 방법을 알려드릴게요.
+Welcome! Ask me a question or choose a topic to get started.|환영합니다! 궁금한 점을 입력하거나 아래에서 주제를 선택해 주세요.
+I can’t confirm that. Try a venue topic below, or contact staff for help.|해당 내용을 확인하기 어렵습니다. 아래에서 주제를 선택하거나 직원에게 문의해 주세요.
+I don’t have a reliable answer to that question. Try asking another way or reach out to the venue team.|해당 질문에 정확한 답변을 드리기 어렵습니다. 질문을 바꿔 보시거나 매장 직원에게 문의해 주세요.
+I’m unsure about that one. You can see what I can help with or ask Hole In Hub staff directly.|해당 내용은 확실하지 않습니다. 제가 안내할 수 있는 주제를 확인하거나 Hole In Hub 직원에게 직접 문의해 주세요.
+I don’t have that detail handy. Pick a topic below to keep exploring, or contact staff for more information.|해당 정보는 현재 확인하기 어렵습니다. 아래 주제를 선택하거나 직원에게 자세한 내용을 문의해 주세요.
+Thank you! What else can I help with?|감사합니다! 또 어떤 점이 궁금하신가요?
+Open My reservations if you booked with an account. If you booked as a guest, use your private booking link or find your booking with the email address you used. The booking page shows the latest status, any deposit deadline, and the actions available to you.|회원으로 예약하셨다면 내 예약을 열어 주세요. 비회원이라면 전용 예약 링크를 사용하거나 예약 시 입력한 이메일로 예약을 찾아 주세요. 예약 페이지에서 최신 상태, 예약금 납부 기한, 이용 가능한 메뉴를 확인할 수 있습니다.
+Whole-shop rentals require a 50% deposit within 60 minutes of the request. The bays are held together during that window, and the reservation confirms after the deposit is verified. The booking page shows the deadline and payment instructions. In demo mode, the deposit is simulated.|전체 대관은 신청 후 60분 이내에 예약금 50%를 납부해야 합니다. 이 시간 동안 모든 베이가 함께 확보되며 예약금이 확인되면 예약이 확정됩니다. 예약 페이지에서 납부 기한과 결제 방법을 확인할 수 있습니다. 데모 모드에서는 예약금 결제가 시뮬레이션됩니다.
 How does the simulator work?|시뮬레이터는 어떻게 작동하나요?
 Check dates|예약 가능 날짜 확인
 Rates|요금
@@ -1257,8 +1340,8 @@ Start a booking|예약 시작
 Hit a real golf ball from the mat toward the screen. The simulator tracks the shot and shows where it lands on a virtual course. You can practice individual shots or take turns playing a round with friends.|매트 위에서 실제 골프공을 스크린을 향해 칩니다. 시뮬레이터가 공을 추적해 가상 코스에서 공이 떨어진 위치를 보여 줍니다. 샷을 연습하거나 친구들과 번갈아 라운드를 즐길 수 있습니다.
 You can start with a few practice shots or take a lesson to learn grip and setup. Hole In Hub offers individual coaching and small-group lessons. If you need clubs, ask the venue what equipment is available before you visit.|연습 샷으로 시작하거나 레슨을 통해 그립과 기본 자세를 배울 수 있습니다. 홀인허브에서는 개인 및 소그룹 레슨을 제공합니다. 골프채가 필요하면 방문 전에 이용 가능한 장비를 문의해 주세요.
 Ask staff before booking if you need clubs or have questions about bringing your own gear. Let them know whether you need left-handed or junior clubs so they can check what is available for your session.|골프채가 필요하거나 개인 장비를 가져와도 되는지 궁금하다면 예약 전에 직원에게 문의해 주세요. 왼손잡이용 또는 주니어용 골프채가 필요하다면 함께 알려 주시면 이용 가능 여부를 확인해 드립니다.
-A Regular bay fits up to eight guests total. A VIP bay fits up to ten. Both allow up to six players per bay. Count everyone coming, including guests who will only watch, and request multiple bays if your group needs more room.|일반 베이는 총 8명, VIP 베이는 총 10명까지 이용할 수 있습니다. 두 종류 모두 베이당 플레이어는 최대 6명입니다. 관람객을 포함해 전체 인원을 계산하고 공간이 더 필요하면 베이를 여러 개 예약해 주세요.
-Individual coaching can help you get started or work on a specific part of your game. KPGA group classes run on published dates. Browse the current services for individual, junior and group coaching options.|개인 레슨에서 골프를 처음 배우거나 개선하고 싶은 부분을 연습할 수 있습니다. KPGA 그룹 레슨은 공지된 날짜에 진행합니다. 서비스 페이지에서 개인, 주니어 및 그룹 레슨을 확인해 주세요.
+A Regular bay fits up to eight guests and six players. A VIP bay fits up to ten guests and eight players. Non-playing guests can use the remaining spaces. Each booking needs at least one player.|일반 베이는 총 8명까지 이용할 수 있으며 최대 6명이 플레이할 수 있습니다. VIP 베이는 총 10명까지 이용할 수 있으며 최대 8명이 플레이할 수 있습니다. 남은 자리는 관람객이 이용할 수 있습니다. 예약에는 플레이어가 한 명 이상 있어야 합니다.
+Individual coaching is limited to one guest per booking and can help you get started or work on your game. KPGA group classes run on published dates. Browse the current services for individual, junior and group coaching options.|개인 레슨은 예약당 1명만 이용할 수 있으며, 골프를 처음 배우거나 실력을 향상하는 데 도움이 됩니다. KPGA 그룹 레슨은 공지된 날짜에 진행합니다. 서비스 페이지에서 개인, 주니어 및 그룹 레슨을 확인해 주세요.
 The lounge is on the same floor as the simulators. You can take a seat while friends play or stay together after the round. Include spectators in your guest count when you book a bay.|라운지는 시뮬레이터와 같은 층에 있습니다. 친구들이 플레이하는 동안 앉아서 관람하거나 라운드가 끝난 뒤 함께 쉴 수 있습니다. 베이 예약 시 관람객도 총인원에 포함해 주세요.
 For a group outing, you can request several bays together. A whole-shop booking reserves the venue’s full bay set. Ask staff about current private event options and any deposit requirements for your date.|단체 모임에는 여러 베이를 함께 예약할 수 있습니다. 전체 대관 시 매장의 모든 베이를 단독으로 이용할 수 있습니다. 희망 날짜의 행사 옵션과 예약금 조건은 직원에게 문의해 주세요.
 Take a look at the simulator bays and the lounge before you visit. Open any preview for a closer look.|방문하기 전에 시뮬레이터 베이와 라운지를 둘러보세요. 미리보기를 선택하면 크게 볼 수 있습니다.

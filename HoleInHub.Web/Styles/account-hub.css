@@ -40,6 +40,11 @@
 @media(prefers-reduced-motion:no-preference){.account-avatar-camera{transition:opacity .2s var(--ease)}}
 .site-header .account-menu-avatar{display:block;width:100%;height:100%;border-radius:50%;object-fit:cover;clip-path:circle(50%)}
 .site-header .profile-link:is(:hover,:focus-visible) .account-menu-avatar{filter:brightness(.88)}
+@media(prefers-reduced-motion:no-preference){
+    .site-header .profile-link{transition:background-color .2s var(--ease),color .2s var(--ease)}
+    .site-header .profile-link > :is(svg,.account-menu-avatar,.account-unread-badge){transition:translate .2s var(--ease),filter .2s var(--ease)}
+    .site-header .profile-link:is(:hover,:focus-visible) > :is(svg,.account-menu-avatar,.account-unread-badge){translate:0 -2px}
+}
 @media(prefers-reduced-motion:no-preference){.site-header .account-menu-avatar{transition:filter .2s var(--ease)}}
 .account-profile-person{flex:1;min-width:0}
 .account-hub .account-profile-name{margin:0;font-size:clamp(18px,2vw,23px);font-weight:600;line-height:1.2;overflow-wrap:anywhere}
@@ -68,7 +73,7 @@
 
 .account-unread-dot{display:block;width:6px;height:6px;border-radius:50%;background:var(--color-error);flex:none}
 .profile-link{position:relative}
-.profile-link .account-unread-badge{position:absolute;inset-block-start:8px;inset-inline-end:8px}
+.profile-link .account-unread-badge{position:absolute;inset-block-start:4px;inset-inline-end:3px;pointer-events:none}
 
 .profile-phone-field{display:flex;align-items:stretch;border-bottom:1px solid var(--color-ink);margin-bottom:8px}
 .profile-phone-field:focus-within{border-bottom-width:3px}
@@ -93,8 +98,8 @@
 .account-profile-form .profile-phone-field .app-select-trigger { padding-bottom:8px }
 
 .account-notification-link{position:relative}
-.account-notification-link .account-unread-badge{position:absolute;inset-block-start:calc(50% - .65em);inset-inline-start:calc(100% + 4px);pointer-events:none}
-.account-menu .account-notification-link{width:fit-content}
+.account-notification-link .account-unread-badge{margin-left:0;pointer-events:none}
+.account-menu .account-notification-link{display:inline-flex;align-items:center;gap:8px;width:fit-content}
 .account-menu .account-notification-link:is(:hover,:focus-visible) .prototype-link::after{transform:scaleX(1);transform-origin:left}
 .account-unread-badge[hidden]{display:none}
 .account-heading h1 + p{margin:12px 0 0}
@@ -104,21 +109,26 @@
 .account-inbox-link{color:var(--color-ink);text-decoration:none}
 .account-inbox-item:where([data-unread-id]:not([data-unread-id=""])) .account-inbox-link{background:var(--color-staff-surface)}
 .account-inbox-item:where([data-unread-id]:not([data-unread-id=""])) .account-inbox-link:is(:hover,:focus-visible){background:color-mix(in srgb,var(--color-green) 15%,var(--color-paper))}
-.account-inbox-link:is(:hover,:focus-visible) .account-inbox-copy>strong{text-decoration:underline;text-underline-offset:3px}
+.account-inbox-copy>strong{text-decoration:underline 1px transparent;text-underline-offset:3px}
+.account-inbox-link:is(:hover,:focus-visible) .account-inbox-copy>strong{text-decoration-color:currentColor}
 .account-inbox-link:focus-visible{outline-offset:-2px}
 .account-inbox-icon{display:grid;place-items:center;width:40px;height:40px;background:var(--color-staff-surface);color:var(--color-green)}
 .account-inbox-copy{display:grid;gap:4px;overflow-wrap:anywhere}
 .account-inbox-copy>strong{font-size:1rem;line-height:1.4}
-.account-inbox-copy .notification-new{display:inline-flex;align-items:center;vertical-align:middle;margin-inline-start:8px}
+.account-inbox-copy .notification-new{display:inline-flex;align-items:center;vertical-align:middle;margin-inline-start:6px;translate:0 -3px}
 .account-inbox-copy>span,.account-inbox-empty p{color:var(--color-muted);font-size:.875rem}
 .account-inbox-copy>small,.account-inbox-side time{font-size:.75rem;color:var(--color-muted);font-variant-numeric:tabular-nums}
 .account-inbox-side{display:flex;align-items:center;gap:12px;white-space:nowrap;color:var(--color-green)}
 .account-inbox-side>.staff-icon{width:16px;height:16px}
 .account-inbox-empty{grid-template-columns:40px minmax(0,1fr);border-block:1px solid var(--color-line);padding-block:32px}
 .account-inbox-empty h2{margin-bottom:4px}
+.account-inbox[data-unread-only] > :not([data-unread-id]):not(:focus-within),
+.account-inbox[data-unread-only]:has(> :is([data-unread-id],:focus-within)) + .account-inbox-read-feedback{display:none}
+.account-inbox-read-feedback{display:block}
+.account-inbox-read-feedback a{margin-inline-start:8px;text-decoration:underline}
 .account-inbox-pager{display:flex;justify-content:flex-end;gap:20px;margin-top:24px}
 .account-inbox-pager a{color:var(--color-green);text-decoration:underline;text-underline-offset:4px}
-@media(prefers-reduced-motion:no-preference){.account-inbox-link{transition:background-color .18s var(--ease)}}
+@media(prefers-reduced-motion:no-preference){.account-inbox-link{transition:background-color .18s var(--ease)}.account-inbox-copy>strong{transition:text-decoration-color .2s var(--ease)}}
 @media(max-width:540px){.account-inbox-link,.account-inbox-empty{gap:10px;padding-inline:8px;grid-template-columns:32px minmax(0,1fr) auto}.account-inbox-icon{width:32px;height:32px}.account-inbox-side{gap:6px}.account-inbox-side>.staff-icon{display:none}}
 
 :is(.account-navigation, .account-reservation-tabs)[data-hover-indicator] { position: relative; }
@@ -150,8 +160,8 @@
 @media(max-width:700px){.page-content.account-hub{padding-top:100px}.account-navigation{--account-tab-bleed:var(--account-page-gutter,var(--gutter));width:calc(100% + 2 * var(--account-tab-bleed));margin-inline:calc(-1 * var(--account-tab-bleed))}}
 @media(max-width:700px){.account-navigation > a{padding-inline:4px;font-size:11px;line-height:1.4;overflow-wrap:anywhere}}
 .account-navigation .account-tab-label{display:inline-flex;align-items:center;gap:8px}
-.account-navigation .account-notification-link .account-unread-badge{position:static;inset:auto;pointer-events:none}
-.account-navigation .account-notification-link[aria-current=page] .account-unread-dot{background:var(--color-paper)}
+@media(max-width:700px){.account-navigation .account-tab-label{flex-wrap:wrap;justify-content:center;gap:2px 4px}}
+.account-navigation .account-notification-link[aria-current=page] .account-unread-badge{background:var(--color-paper)}
 .account-navigation>a[aria-current=page]{transition:none}
 .account-navigation>a{position:relative}
 .account-navigation:not([data-hover-indicator])>a:not([aria-current=page])::after{content:'';position:absolute;bottom:0;left:0;right:0;height:1px;background:var(--color-ink);transform:scaleX(0);transform-origin:right}
@@ -162,8 +172,9 @@
 .account-inbox-item[data-unread-id]:not([data-unread-id=""]) .account-inbox-icon { background: color-mix(in srgb,var(--color-paper) 15%,var(--color-green)); color: var(--color-paper) }
 .account-inbox-item[data-unread-id]:not([data-unread-id=""]) .account-unread-dot { background: var(--color-paper) }
 
-.account-inbox-tools { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 24px }
-.account-inbox-tools .account-reservation-tabs { flex: 1; min-width: 180px }
+.account-inbox-tools { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 24px; border-bottom:1px solid var(--color-line) }
+.account-inbox-tools .account-reservation-tabs { flex: 1; min-width: 180px; border-bottom:0 }
+.account-inbox-tools > form { margin-inline-start:auto }
 .account-inbox-action button { font: inherit; color: var(--color-ink); background: transparent; border: 0; cursor: pointer; min-height: 44px; padding: 10px 12px; text-align: left }
 .account-inbox-action button:is(:hover,:focus-visible) { background: var(--color-staff-surface) }
 .account-inbox-item { position: relative }
@@ -172,6 +183,8 @@
 .account-inbox-options summary { list-style: none; width: 44px; height: 44px; display: grid; place-items: center; cursor: pointer; color: var(--color-ink) }
 .account-inbox-options summary::-webkit-details-marker { display: none }
 .account-inbox-options{border:0;padding:0}
+.account-inbox-options[open]{z-index:4}
+[data-activity-ticks]:not([data-unread-id]) .account-inbox-options button[value=read]:not(:focus){display:none}
 .account-inbox-options form button .staff-icon{width:16px;height:16px;display:inline-block;vertical-align:middle;margin-inline-end:8px}
 .account-inbox-side{flex-direction:column;align-self:stretch;align-items:flex-end;justify-content:space-between;gap:4px;text-align:right}
 .account-inbox-side time{display:block;white-space:nowrap}
@@ -213,11 +226,12 @@
 .account-profile-form [data-profile-edit]{margin-bottom:0}
 .account-profile-form [hidden]{display:none!important}
 .account-profile-form fieldset:disabled input{color:var(--color-ink);opacity:1;cursor:default}
-.account-inbox-tools .account-text-link{text-decoration:none;position:relative;background:transparent}
-.account-inbox-tools .account-text-link::after{content:'';position:absolute;left:12px;right:12px;bottom:8px;height:1px;background:currentColor;transform:scaleX(0);transform-origin:right}
-.account-inbox-tools .account-text-link:is(:hover,:focus-visible){background:transparent;color:var(--color-green)}
-.account-inbox-tools .account-text-link:is(:hover,:focus-visible)::after{transform:scaleX(1);transform-origin:left}
-@media(prefers-reduced-motion:no-preference){.account-inbox-tools .account-text-link::after{transition:transform .35s var(--ease)}}
+.notification-mark-all{position:relative;background:transparent;color:var(--color-ink);border:0;cursor:pointer;font:inherit;min-height:44px;padding:10px 12px}
+.notification-mark-all::after{content:'';position:absolute;left:12px;right:12px;bottom:8px;height:1px;background:currentColor;transform:scaleX(0);transform-origin:right}
+.notification-mark-all:is(:hover,:focus-visible){color:var(--color-green)}
+.account-inbox-action .notification-mark-all:is(:hover,:focus-visible){background:transparent}
+.notification-mark-all:is(:hover,:focus-visible)::after{transform:scaleX(1);transform-origin:left}
+@media(prefers-reduced-motion:no-preference){.notification-mark-all::after{transition:transform .35s var(--ease)}}
 .account-reservation-overview{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 24px;margin:0 0 24px;border-bottom:1px solid var(--color-line)}
 .account-reservation-overview>div{display:flex;align-items:center;gap:8px;padding:14px 0;color:var(--color-green)}
 .account-reservation-overview dt{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--color-green)}

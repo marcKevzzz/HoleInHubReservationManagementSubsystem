@@ -1,0 +1,7 @@
+@if (ViewData["SignInRetrySeconds"] is int seconds)
+{
+    <span id="sign-in-pause" class="field-error block" role="timer" data-sign-in-pause="@seconds"
+          data-sign-in-countdown="@T("Too many sign-in attempts. Try again in {0} seconds.")">
+        @F("Too many sign-in attempts. Try again in {0} seconds.", seconds)
+    </span>
+}

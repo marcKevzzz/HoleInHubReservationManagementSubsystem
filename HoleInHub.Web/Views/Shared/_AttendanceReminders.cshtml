@@ -2,16 +2,18 @@
 @model IReadOnlyList<AttendanceReminder>
     @if (Model.Count > 0)
     {
-        <h2>Attendance needs review</h2>
+        <section class="staff-inbox-attendance" aria-labelledby="staff-attendance-reminders">
+        <h2 id="staff-attendance-reminders" class="staff-inbox-section-title">Attendance needs review</h2>
         <ul class="staff-notification-list">
         @foreach (var reminder in Model)
         {
-            <li><a asp-controller="BookingReview" asp-action="Details" asp-route-id="@reminder.BookingId">
-                <partial name="_StaffIcon" model='"notifications"' />
-                <span><strong>@reminder.Reference · No check-in recorded</strong>
+            <li><a class="focus-visible:ring-2" asp-controller="BookingReview" asp-action="Details" asp-route-id="@reminder.BookingId">
+                <partial name="_StaffIcon" model='"user-clock"' />
+                <span><strong>@reminder.Reference Â· No check-in recorded</strong>
                     <time datetime="@reminder.DeadlineUtc.ToString("O")">Automatic no-show at @StaffReviewQueue.Local(reminder.DeadlineUtc).ToString("d MMM, h:mm tt") Manila time</time></span>
                 <partial name="_StaffIcon" model='"arrow-right"' />
             </a></li>
         }
         </ul>
+        </section>
     }

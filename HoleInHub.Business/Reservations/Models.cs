@@ -40,7 +40,7 @@ public sealed record ResourceDto(string Id, string Name, string Service)
     public string Location { get; init; } = "";
     public string Description { get; init; } = "";
     public string[] Images { get; init; } = [];
-    public int MaxPlayers { get; init; } = 6;
+    public int MaxPlayers { get; init; } = Service == "VIP" ? 8 : 6;
     public int MaxTotalGuests { get; init; } = Service == "VIP" ? 10 : 8;
     public int? MaxNonPlayers { get; init; }
 }
@@ -65,6 +65,7 @@ public sealed record ReservationDto(string Id, string Reference, string Service,
     public int PolicyVersion { get; init; }
     public Dictionary<string, string> ResourceNames { get; init; } = [];
     public BayParticipants[] Participants { get; init; } = [];
+    public int? NonPlayerGuests { get; init; }
     public string? PaymentReference { get; init; }
     public DateTime CreatedUtc { get; init; }
     public string PaymentStatus { get; init; } = "NotRequired";
@@ -74,6 +75,30 @@ public sealed record ReservationDto(string Id, string Reference, string Service,
     public bool WasVipUpgrade => Service == "VIP" && (AgreedVipPrice.HasValue ||
         History.Any(entry => entry.Reason.StartsWith("Regular to VIP upgrade:", StringComparison.Ordinal)));
     public decimal? DepositAmount { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore] public decimal? VerifiedPosDepositAmount { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore] public bool StaffDepositPendingDelivery { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore] public decimal? VerifiedPosRefundAmount { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore] public DateTime? RefundRecordedUtc { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore] public string? RefundReference { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore] public bool DemoDepositPaid { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore] internal DateTime? CancelledUtc { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore] public DateTime? DemoRefundedUtc => DemoDepositPaid ? CancelledUtc : null;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public decimal? DisplayRefundAmount =>
+        DemoRefundedUtc.HasValue ? DepositAmount : VerifiedPosRefundAmount;
+    [System.Text.Json.Serialization.JsonIgnore] public DateTime? DisplayRefundUtc => DemoRefundedUtc ?? RefundRecordedUtc;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string DepositDisplayStatus =>
+        DemoRefundedUtc.HasValue ? "DemoDepositRefunded" :
+        DemoDepositPaid ? (Status == "No-show" ? "DemoDepositRetained" : "DemoDepositPaid") :
+        VerifiedPosDepositAmount is not > 0 || PaymentStatus == "Refunded" ? PaymentStatus : Status switch
+        {
+            "Cancelled" => "RefundPending",
+            "No-show" => "DepositRetained",
+            _ => PaymentStatus
+        };
+    public DateTime? DepositDeadlineUtc { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore] public bool DemoDepositCheckout { get; init; }
     public string? CoachId { get; init; }
     public DateOnly? ContactBirthdate { get; init; }
     public int? ContactAge { get; init; }
@@ -92,9 +117,12 @@ public sealed record ReservationHistoryDto(string Status, DateTime AtUtc, string
     public AttendanceSnapshotDto? AttendanceAfter { get; init; }
 }
 public sealed record AttendanceSnapshotDto(string Status, DateTime StartUtc, DateTime EndUtc, DateTime? ArrivalUtc, DateTime? DepartureUtc);
-public sealed class ReservationValidationException(string message, string? field = null) : Exception(message)
+public sealed class ReservationValidationException(string message, string? field = null, bool availabilityChanged = false,
+    bool customerBookingLimit = false) : Exception(message)
 {
     public string? Field { get; } = field;
+    public bool AvailabilityChanged { get; } = availabilityChanged;
+    public bool CustomerBookingLimit { get; } = customerBookingLimit;
 }
 public sealed class ReservationPolicy
 {
@@ -108,6 +136,10 @@ public sealed class ReservationPolicy
     public int[] ReviewDays { get; set; } = []; public string[] StaffEmails { get; set; } = [];
     public string? StaffEmailOverride { get; set; }
     public string TestDepositOutcome { get; set; } = "success";
+    public bool ReservationDepositsEnabled { get; set; }
+    public bool StaffDepositReceiptsEnabled { get; set; }
+    public bool PreviewDepositsEnabled { get; set; }
+    public bool DemoDepositCheckoutEnabled { get; set; }
     public bool DemoPaymentsEnabled { get; set; }
     public bool HasReviewWindow => ReviewStart >= TimeSpan.Zero && ReviewEnd <= TimeSpan.FromDays(1) && ReviewEnd > ReviewStart &&
         ReviewDays.Any(day => day is >= 0 and <= 6 && ReviewEnd > TimeSpan.FromHours(ReservationRules.OpeningHour((DayOfWeek)day)));
@@ -164,6 +196,8 @@ public sealed class BayParticipants
 
 public static class BookingRules
 {
+    public static bool IsIndividualCoaching(string service) => service is "PhilippineCoach" or "KpgaPro";
+
     public static bool IsCoaching(string service) => service is "PhilippineCoach" or "KpgaPro" or "KpgaGroup";
     public static int ReviewMinutes(string service) => service == "Regular" ? 30 : 60;
     public static string ResourceService(string service) => service == "VIP" ? "VIP" : "Regular";
@@ -190,7 +224,7 @@ public static class BookingRules
         if (service == "KpgaGroup") { capacity = Math.Min(capacity, 8); }
         if (guests < 1 || guests > capacity)
         {
-            throw new ReservationValidationException($"Enter between 1 and {capacity} guests, including non-players, for your selected bays.");
+            throw new ReservationValidationException($"Enter between 1 and {capacity} guests, including non-players, for your selected bays.", nameof(SubmitReservationRequest.Attendees));
         }
     }
     public static BayParticipants[] AssignOverdueParticipants(IReadOnlyList<ResourceDto> bays, int attendees)

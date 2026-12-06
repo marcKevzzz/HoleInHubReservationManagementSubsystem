@@ -6,7 +6,10 @@ const path = require('node:path');
 const source = fs.readFileSync(path.join(__dirname, '../HoleInHub.Web/wwwroot/js/account-menu.js'), 'utf8');
 function setup(withPopup = true, fetch = undefined, deferred = false) {
     const triggerEvents={}, popupEvents={}, modalEvents={}, formEvents={}, windowEvents={}, documentEvents={};
-    const badges=[{hidden:deferred},{hidden:deferred}];badges.forEach(badge=>badge.hasAttribute=name=>deferred&&name==='data-unread-deferred');
+    const badges=Array.from({length:2},()=>{
+        const count={textContent:''};
+        return {hidden:deferred,count,querySelector:()=>count,hasAttribute:name=>deferred&&name==='data-unread-deferred'};
+    });
     const trigger={setAttribute(key,value){this[key]=value;},addEventListener:(name,callback)=>triggerEvents[name]=callback};
     const popup={id:'account-menu',open:false,showPopover(){this.open=true;popupEvents.toggle?.({newState:'open'});},hidePopover(){this.open=false;popupEvents.toggle?.({newState:'closed'});},matches(){return this.open;},contains:()=>false,addEventListener:(name,callback)=>popupEvents[name]=callback};
     const cancel={},logout={hasAttribute:()=>false,focus(){this.focused=true;}};
@@ -67,23 +70,25 @@ test('account links close the popup before navigation but preserve modified clic
     ui.popupEvents.click(event);assert.equal(ui.popup.open,false);assert.equal(ui.trigger['aria-expanded'],'false');
 });
 
-test('customer unread dots stay in sync when the inbox marks rows read',()=>{
+test('customer unread counts stay in sync and show 99+ at the cap',()=>{
     const ui=setup();ui.documentEvents['notifications:read']({detail:0});
     assert.ok(ui.badges.every(badge=>badge.hidden));
-    ui.documentEvents['notifications:read']({detail:1});
-    assert.ok(ui.badges.every(badge=>!badge.hidden));
+    ui.documentEvents['notifications:read']({detail:100});
+    assert.ok(ui.badges.every(badge=>!badge.hidden&&badge.count.textContent==='99+'));
+    ui.documentEvents['notifications:read']({detail:2});
+    assert.ok(ui.badges.every(badge=>!badge.hidden&&badge.count.textContent==='2'));
 });
 
 test('visible pages pick up new unread notifications without a reload',async()=>{
     let calls=0;
     const ui=setup(true,async url=>{
         assert.equal(url,'/notifications/unread');calls++;
-        return {ok:true,json:async()=>({unread:true})};
+        return {ok:true,json:async()=>({unread:true,count:3})};
     });
     ui.documentEvents['notifications:read']({detail:0});
     ui.document.hidden=true;await ui.windowEvents.poll();assert.equal(calls,0);
     ui.document.hidden=false;await ui.documentEvents.visibilitychange();
-    assert.equal(calls,1);assert.ok(ui.badges.every(badge=>!badge.hidden));
+    assert.equal(calls,1);assert.ok(ui.badges.every(badge=>!badge.hidden&&badge.count.textContent==='3'));
 });
 
-test('deferred account badges refresh immediately once for all four tabs',async()=>{let calls=0;const ui=setup(true,async url=>{calls++;assert.equal(url,'/notifications/unread');return {ok:true,redirected:false,json:async()=>({unread:true})};},true);await new Promise(resolve=>setImmediate(resolve));assert.equal(calls,1);assert.ok(ui.badges.every(b=>!b.hidden));});
+test('deferred account badges refresh immediately',async()=>{let calls=0;const ui=setup(true,async url=>{calls++;assert.equal(url,'/notifications/unread');return {ok:true,redirected:false,json:async()=>({unread:true,count:1})};},true);await new Promise(resolve=>setImmediate(resolve));assert.equal(calls,1);assert.ok(ui.badges.every(b=>!b.hidden&&b.count.textContent==='1'));});

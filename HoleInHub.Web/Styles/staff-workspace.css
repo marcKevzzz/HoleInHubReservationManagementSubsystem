@@ -276,6 +276,7 @@ a.staff-timeline-bar{cursor:pointer}a.staff-timeline-bar:hover{filter:brightness
 
 .staff-status[data-status="Completed"]{border-style:dashed;background:var(--color-paper);color:var(--color-muted)}
 .staff-timeline-bar[data-status="Completed"]{background:var(--color-staff-canvas);color:var(--color-muted)}
+.staff-timeline-bar[data-status="Cancelled"],.staff-status[data-status="Cancelled"]{background:color-mix(in srgb,var(--color-error) 9%,var(--color-paper));color:var(--color-error)}
 
 
 .staff-customers{max-width:1200px}

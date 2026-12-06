@@ -21,11 +21,12 @@
                 <div class="code-entry" data-code-entry data-code-secret>
                     <input id="Pin" name="Pin" type="password" inputmode="numeric" autocomplete="off"
                            pattern="[0-9]{6}" minlength="6" maxlength="6" required aria-invalid="@(pinInvalid ? "true" : "false")"
-                           aria-describedby="staff-pin-error" />
+                           aria-describedby="@(ViewData["SignInRetrySeconds"] is int ? "staff-pin-error sign-in-pause" : "staff-pin-error")" />
                     <partial name="_CodeSlots" />
                 </div>
+                <partial name="_SignInPause" />
             </div>
-            <button class="button" type="submit">Sign in</button>
+            <button class="button" type="submit" disabled="@(ViewData["SignInRetrySeconds"] is int)">Sign in</button>
         </form>
         <div class="staff-auth-help staff-auth-links">
             @if (presentation)

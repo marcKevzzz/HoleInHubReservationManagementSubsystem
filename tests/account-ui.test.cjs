@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const source = fs.readFileSync(path.join(__dirname, '../HoleInHub.Web/wwwroot/js/account.js'), 'utf8');
 const ProfilePhone = require('../HoleInHub.Web/wwwroot/js/profile-contact.js');
-function setup(withContact=false) {
+function setup(withContact=false, withPolicies=false) {
     const tasks = new Map(); let timer = 0;
     const errors = {};
     function input(name, type, rules) {
@@ -22,6 +22,9 @@ function setup(withContact=false) {
     const password = input('Password', 'password', true);
     const confirm = input('ConfirmPassword', 'password');
     const inputs = [email, password, confirm];
+    const policies = input('PoliciesAccepted', 'checkbox');
+    policies.dataset.requiredMessage = 'Agree to the Terms and Conditions and Privacy Policy to create an account.';
+    if (withPolicies) inputs.push(policies);
     const firstName=input('FirstName','text'),lastName=input('LastName','text'),phone=input('Phone','tel');
     phone.dataset.phonePattern = '639[0-9]{9}|8210[0-9]{8}';
     const country = { value: 'PH', addEventListener() {} };
@@ -42,11 +45,12 @@ function setup(withContact=false) {
         querySelector: () => withContact ? contact : null,
         addEventListener: (name, callback) => { form[name] = callback; } };
     const content = { querySelector: () => form, querySelectorAll: selector => selector === '[data-password-toggle]' ? toggles : [] };
-    vm.runInNewContext(source, { ProfilePhone, window: { matchMedia: () => ({ matches: true, addEventListener() {} }), addEventListener(name,handler) {(windowEvents[name]??=[]).push(handler);} },
+    const invalidFields = [];
+    vm.runInNewContext(source, { ProfilePhone, window: { HoleInHubAuthFeedback: { shake() {}, invalid: fields => invalidFields.push(...fields) }, matchMedia: () => ({ matches: true, addEventListener() {} }), addEventListener(name,handler) {(windowEvents[name]??=[]).push(handler);} },
         document: { querySelector: () => content, getElementById: id => inputs.find(input => input.id === id) || errors[id] },
         setTimeout: (callback, ms) => { assert.equal(ms, 450); tasks.set(++timer, callback); return timer; },
         clearTimeout: id => tasks.delete(id) });
-    return { email, password, confirm, firstName,lastName,phone,country,errors, form, toggles, submitButton, restore:()=>windowEvents.pageshow?.forEach(handler=>handler({persisted:true})), flush: () => { const pending = [...tasks.values()]; tasks.clear(); pending.forEach(callback => callback()); } };
+    return { email, password, confirm, firstName,lastName,phone,country,errors, form, toggles, submitButton, policies, invalidFields, restore:()=>windowEvents.pageshow?.forEach(handler=>handler({persisted:true})), flush: () => { const pending = [...tasks.values()]; tasks.clear(); pending.forEach(callback => callback()); } };
 }
 test('contact fields use contact-specific errors and validate phone format',()=>{
     const ui=setup(true);ui.firstName.value=' ';ui.firstName.fire('blur');assert.match(ui.errors['FirstName-error'].textContent,/first name/);
@@ -102,6 +106,24 @@ test('invalid submit stays on the form and focuses its first error', () => {
     ui.email.value = 'player@example.com'; ui.password.value = ui.confirm.value = 'GoodPassword123';
     prevented = false; ui.form.submit({ preventDefault: () => prevented = true });
     assert.equal(prevented, false);
+});
+
+test('sign-up requires policy consent and uses the shared invalid feedback', () => {
+    const ui = setup(false, true);
+    ui.email.value = 'player@example.com';
+    ui.password.value = ui.confirm.value = 'GoodPassword123';
+    let blocked = false;
+    ui.form.submit({ preventDefault: () => blocked = true });
+    assert.equal(blocked, true);
+    assert.equal(ui.policies.focused, true);
+    assert.equal(ui.policies['aria-invalid'], 'true');
+    assert.equal(ui.errors['PoliciesAccepted-error'].textContent, ui.policies.dataset.requiredMessage);
+    assert.deepEqual(ui.invalidFields, [ui.policies]);
+
+    ui.policies.checked = true;
+    ui.policies.fire('change');
+    assert.equal(ui.errors['PoliciesAccepted-error'].textContent, '');
+    ui.form.submit({ preventDefault: () => assert.fail('Checked consent must allow submission') });
 });
 
 

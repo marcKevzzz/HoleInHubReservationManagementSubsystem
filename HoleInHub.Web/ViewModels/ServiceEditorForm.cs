@@ -58,6 +58,8 @@ public sealed partial class ServiceEditorForm
     public bool Active { get; set; }
     [Required] public string DepositType { get; set; } = "None";
     public decimal DepositValue { get; set; }
+    public int? DepositMinimumMinutes { get; set; }
+    public int? DepositMinimumBays { get; set; }
     [Range(1, 80)] public int? MaxPax { get; set; }
     [Range(typeof(decimal), "0.01", "1000000")] public decimal? RateAmount { get; set; }
     public string RateUnit { get; set; } = "Peso";
@@ -86,6 +88,8 @@ public sealed partial class ServiceEditorForm
         return new(Id, Revision, CommandId, Create, Title, Summary, rate, string.IsNullOrWhiteSpace(Details) ? Summary : Details,
         BookingService, "Book", "Request a booking", Order, Active, SeasonalRental.IsPackage(Id) ? "Percentage" : DepositType, SeasonalRental.IsPackage(Id) ? 50 : DepositValue, Images)
         {
+            DepositMinimumMinutes = BookingService == "WholeShop" ? null : DepositMinimumMinutes,
+            DepositMinimumBays = BookingService == "WholeShop" ? null : DepositMinimumBays,
             CoachIds = BookingService is "PhilippineCoach" or "KpgaPro" or "KpgaGroup" ? CoachIds : null,
             JuniorOnly = JuniorOnly,
             SeasonStart = SeasonStart,
@@ -130,6 +134,8 @@ public sealed partial class ServiceEditorForm
         Active = item.Active,
         DepositType = item.DepositType,
         DepositValue = item.DepositValue,
+        DepositMinimumMinutes = item.DepositMinimumMinutes,
+        DepositMinimumBays = item.DepositMinimumBays,
         Images = item.Images,
         BookingClips = item.BookingClips ?? [],
         BookingCoverClip = item.BookingCoverClip

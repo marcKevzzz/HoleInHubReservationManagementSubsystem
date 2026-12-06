@@ -51,12 +51,16 @@ function setup(count, enhance=false, motion, reduced=false, layout=false, bayCho
     const gallery=new Element(), add=new Element(), uploads=new Element(), error=new Element();
     gallery.querySelectorAll=()=>Array.from({length:count},(_,i)=>({dataset:{path:'/media/image'+i},querySelector:()=>({src:'/media/image'+i})}));
     const deposit=new Element(), enabled=new Element(), unit=new Element(), wrap=new Element(), amount=new Element();unit.value='Peso';wrap.map={input:amount};
+    const thresholds = new Element(), thresholdHelp = new Element(), thresholdInputs = [new Element(), new Element()];
+    thresholds.querySelectorAll = () => thresholdInputs;
     const viewer=new Element(), content=new Element(), close=new Element();viewer.map={'[data-viewer-content]':content,'[data-viewer-close]':close};viewer.showModal=()=>viewer.open=true;viewer.close=()=>viewer.open=false;
     const form=new Element(),rate=new Element(),rateUnit=new Element();rateUnit.value='Peso';
     form.parentElement = new Element();
     form.parentElement.map = {'[data-image-viewer]': viewer};
     if(enhance){unit.options=rateUnit.options=[{value:'Peso',textContent:'₱'},{value:'Percentage',textContent:'%'}];form.querySelectorAll=()=>[unit,rateUnit];}
     form.map={'[data-deposit-type]':deposit,'[data-deposit-enabled]':enabled,'[data-deposit-unit]':unit,'[data-deposit-value]':wrap,'[name=RateAmount]':rate,'[name=RateUnit]':rateUnit,'[data-service-gallery]':gallery,'[data-image-add]':add,'[data-service-uploads]':uploads,'[data-images-error]':error};
+    form.map['[data-deposit-thresholds]'] = thresholds;
+    form.map['[data-deposit-help]'] = thresholdHelp;
     const bookingRules=new Element(),baySelection=new Element(),baySwitch=new Element(),wholeShopNote=new Element();
     bookingRules.value='Regular';baySwitch.checked=bayChoice??true;baySwitch.dataset.explicit=typeof bayChoice==='boolean'?'true':'false';
     baySelection.map={'[type=checkbox]':baySwitch};
@@ -77,7 +81,7 @@ function setup(count, enhance=false, motion, reduced=false, layout=false, bayCho
     const context = vm.createContext(environment);
     vm.runInContext(readScript('editor-gallery.js'), context);
     vm.runInContext(readScript('service-admin.js'), context);
-    return {gallery,viewer,enabled,unit,amount,amountWrap:wrap,deposit,uploads,error,form,rate,bookingRules,baySelection,baySwitch,wholeShopNote,allowedBays,bayOptions,resize:()=>resizeCallbacks.forEach(callback=>callback())};
+    return {gallery,viewer,enabled,unit,amount,amountWrap:wrap,deposit,thresholds,thresholdInputs,thresholdHelp,uploads,error,form,rate,bookingRules,baySelection,baySwitch,wholeShopNote,allowedBays,bayOptions,resize:()=>resizeCallbacks.forEach(callback=>callback())};
 }
 
 test('bay selection switch follows defaults until changed and whole-shop always uses all bays',()=>{
@@ -155,6 +159,29 @@ test('deposit switch sets unit and validation; invalid uploads keep the gallery'
     ui.uploads.files=[{type:'image/svg+xml',size:10}];ui.uploads.events.change();
     assert.match(ui.error.textContent, /Use up to 8 files/);
     assert.deepEqual(ui.gallery.children.filter(x => x.name === 'ImageOrder').map(x => x.value), ['/media/image0']);
+});
+test('deposit thresholds are enabled only for eligible services with deposits on',()=>{
+    const ui = setup(1);
+    const check = visible => {
+        assert.equal(ui.thresholds.hidden, !visible);
+        assert.deepEqual(ui.thresholdInputs.map(input => input.disabled), [!visible, !visible]);
+    };
+    check(false);
+    ui.enabled.checked = true;
+    ui.enabled.events.change();
+    check(true);
+    ui.thresholdInputs[0].value = '240';
+    ui.bookingRules.value = 'WholeShop';
+    ui.bookingRules.events.change();
+    check(false);
+    assert.equal(ui.thresholdHelp.hidden, true);
+    ui.bookingRules.value = 'Regular';
+    ui.bookingRules.events.change();
+    check(true);
+    assert.equal(ui.thresholdInputs[0].value, '240');
+    ui.enabled.checked = false;
+    ui.enabled.events.change();
+    check(false);
 });
 for (const failed of [false,true]) {
 test(failed?'failed service reorder restores the list and shakes the affected row':'keyboard service reorder saves positions and refreshes revisions',async()=>{

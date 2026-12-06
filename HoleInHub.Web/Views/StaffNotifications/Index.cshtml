@@ -1,12 +1,23 @@
 @using HoleInHub.Business.Accounts
 @using HoleInHub.Business.Reservations
 @model NotificationDeliveryPage
-@{ Layout = "_StaffLayout"; ViewData["Title"] = "Notifications"; }
+@{
+    Layout = "_StaffLayout";
+    ViewData["Title"] = "Notifications";
+    var reminders = ViewData["AttendanceReminders"] as IReadOnlyList<AttendanceReminder> ?? [];
+    var bookings = ViewData["NotificationBookings"] as IReadOnlyDictionary<string, StaffNotificationBooking>;
+}
 <section class="staff-workspace staff-notifications">
-    <header class="staff-workspace-heading"><h1>Notifications</h1>
-    @if (User.IsInRole(StaffRoles.Admin)) { <a class="staff-hover-link" asp-controller="NotificationDelivery" asp-action="Index" asp-route-status="all">Email delivery</a> }
+    <header class="staff-workspace-heading">
+        <h1>@T("Notifications")</h1>
+        <div class="staff-inbox-tools">
+            @if (User.IsInRole(StaffRoles.Admin)) { <a class="staff-hover-link focus-visible:ring-2" asp-controller="NotificationDelivery" asp-action="Index" asp-route-status="all">Email delivery</a> }
+            <form asp-action="MarkAllRead" method="post">
+                <input type="hidden" name="page" value="@Model.Page" />
+                <button type="submit" class="notification-mark-all focus-visible:ring-2">@T("Mark all as read")</button>
+            </form>
+        </div>
     </header>
-    @{ var reminders = ViewData["AttendanceReminders"] as IReadOnlyList<AttendanceReminder> ?? []; }
     <partial name="_AttendanceReminders" model="reminders" />
     @if (Model.Items.Any(item => item.Unread)) { <form asp-action="MarkVisibleRead" method="post" data-read-visible hidden></form> }
     @if (Model.Items.Count == 0 && reminders.Count == 0)
@@ -15,23 +26,63 @@
     }
     else if (Model.Items.Count > 0)
     {
-        <ul class="staff-notification-list">
-        @foreach (var item in Model.Items)
-        {
-            <li data-unread-id="@(item.Unread ? item.Id : null)" data-activity-ticks="@(item.Unread ? item.ActivityTicks.ToString(System.Globalization.CultureInfo.InvariantCulture) : null)">
-                <a asp-controller="BookingReview" asp-action="Details" asp-route-id="@item.ReservationId">
-                    <partial name="_StaffIcon" model='"notifications"' />
-                    <span><strong>@StaffNotificationText.Title(item.Subject)</strong><time datetime="@item.DueUtc.ToString("O")">@StaffReviewQueue.Local(item.DueUtc).ToString("d MMM, h:mm tt")</time></span>
-                    @if (item.Unread) { <span class="notification-new" aria-label="Unread">New</span> }
-                    <partial name="_StaffIcon" model='"arrow-right"' />
-                </a>
-            </li>
-        }
-        </ul>
+        <section aria-labelledby="staff-inbox-title">
+            <h2 id="staff-inbox-title" class="staff-inbox-section-title">Reservation updates</h2>
+            <ul class="staff-notification-list">
+            @foreach (var item in Model.Items)
+            {
+                var title = StaffNotificationText.Title(item.Subject);
+                var booking = bookings?.GetValueOrDefault(item.ReservationId ?? "");
+                var needsAction = title == "Reservation needs review" && booking?.NeedsApproval == true
+                    || title == "Cancellation request needs review" && booking?.NeedsCancellationReview == true;
+                <li class="staff-inbox-row" data-action-required="@(needsAction ? "true" : null)"
+                    data-unread-id="@(item.Unread ? item.Id : null)" data-activity-ticks="@item.ActivityTicks.ToString(System.Globalization.CultureInfo.InvariantCulture)">
+                    <div class="staff-inbox-content">
+                        <partial name="_StaffIcon" model='@(needsAction ? "queue" : "notifications")' />
+                        <div class="staff-inbox-copy">
+                            <div class="staff-inbox-subject">
+                                @if (booking is not null)
+                                {
+                                    <a class="staff-inbox-link focus-visible:ring-2" asp-controller="BookingReview" asp-action="Details" asp-route-id="@item.ReservationId">@title</a>
+                                }
+                                else { <strong>@title</strong> }
+                                @if (item.Unread) { <span class="staff-nav-count notification-new" aria-label="Unread">@T("New")</span> }
+                                @if (needsAction) { <span class="staff-inbox-priority">Action required</span> }
+                            </div>
+                            <div class="staff-inbox-meta">
+                                @if (booking is not null) { <span>@booking.Reference</span> }
+                                <time datetime="@item.DueUtc.ToString("O")">@StaffReviewQueue.Local(item.DueUtc).ToString("d MMM, h:mm tt")</time>
+                                @if (booking is null) { <span>Reservation unavailable</span> }
+                            </div>
+                        </div>
+                    </div>
+                    @if (booking is not null || item.Unread)
+                    {
+                        <details class="account-inbox-options" name="notification-options">
+                            <partial name="_NotificationOptionsSummary" />
+                            <form asp-action="MarkRead" method="post" class="account-inbox-action">
+                                <input type="hidden" name="id" value="@item.Id" />
+                                <input type="hidden" name="activityTicks" value="@item.ActivityTicks.ToString(System.Globalization.CultureInfo.InvariantCulture)" />
+                                <input type="hidden" name="page" value="@Model.Page" />
+                                @if (booking is not null)
+                                {
+                                    <a class="focus-visible:ring-2" asp-controller="BookingReview" asp-action="Details" asp-route-id="@item.ReservationId">@T("Open reservation")</a>
+                                }
+                                @if (item.Unread) { <button class="focus-visible:ring-2" type="submit" value="read">@T("Mark as read")</button> }
+                            </form>
+                        </details>
+                    }
+                </li>
+            }
+            </ul>
+        </section>
     }
-    <nav class="customer-pagination" aria-label="Notification pages">
-        @if (Model.Page > 1) { <a class="button button-secondary" asp-action="Index" asp-route-page="@(Model.Page - 1)">Previous</a> }
-        @if (Model.HasMore) { <a class="button button-secondary" asp-action="Index" asp-route-page="@(Model.Page + 1)">Next</a> }
-    </nav>
+    @if (Model.Page > 1 || Model.HasMore)
+    {
+        <nav class="customer-pagination" aria-label="Notification pages">
+            @if (Model.Page > 1) { <a class="button button-secondary" asp-action="Index" asp-route-page="@(Model.Page - 1)">Previous</a> }
+            @if (Model.HasMore) { <a class="button button-secondary" asp-action="Index" asp-route-page="@(Model.Page + 1)">Next</a> }
+        </nav>
+    }
 </section>
 @section Scripts { <script src="~/js/notification-read.js" asp-append-version="true"></script> }

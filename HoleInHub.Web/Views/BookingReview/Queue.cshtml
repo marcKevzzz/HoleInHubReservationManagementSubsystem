@@ -8,16 +8,15 @@
     var expired = Model.Filter == "expired";
     var cancelled = Model.Filter == "cancellations";
     var cancellationRequests = Model.Filter == "cancellation-requests";
-    var cancellationPage = cancelled || cancellationRequests;
+    var allCancellations = Model.Filter == "all-cancellations";
+    var cancellationPage = StaffReviewQueue.IsCancellationSection(Model.Filter);
     ViewData["Title"] = cancellationPage ? "Cancellations" : queuePage.Title;
     var emptyIcon = Model.Filter switch { "cancellations" => "close", "cancellation-requests" => "changes", "changes" => "changes", "expired" => "history", "deposit" => "pending", "overdue" => "user-clock", _ => "queue" };
     var today = DateOnly.FromDateTime(StaffReviewQueue.Local(Model.Now));
     var selectedDay = Model.Day is null ? today : DateOnly.ParseExact(Model.Day, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
     string DayKey(DateOnly day) => day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
-    string? CancellationUrl(bool requests, string? day, string sort, int? page = null) =>
-        Url.Action("Cancellations", new { date, day, sort, page, view = requests ? "requests" : null });
     string? QueueUrl(string? day, string sort, int? page = null) => cancellationPage
-        ? CancellationUrl(cancellationRequests, day, sort, page)
+        ? Url.Action("Cancellations", new { date, day, sort, page, view = StaffReviewQueue.CancellationView(Model.Filter) })
         : Url.RouteUrl("staff-review-section", new { section = Model.Filter, date, day, sort, page });
     var allDates = QueueUrl(null, Model.Sort);
 }
@@ -32,6 +31,8 @@
                 <input type="hidden" name="day" value="@Model.Day" />
                 <label class="staff-filter-field" for="cancellation-view">View</label>
                 <select id="cancellation-view" name="selection" data-cancellation-filter>
+                    <option value="all-deadline" selected="@(allCancellations && Model.Sort == "deadline")">All categories</option>
+                    <option value="all-session" selected="@(allCancellations && Model.Sort == "session")">All categories · session date</option>
                     <option value="cancelled-deadline" selected="@(cancelled && Model.Sort == "deadline")">Cancelled · recent sessions</option>
                     <option value="cancelled-session" selected="@(cancelled && Model.Sort == "session")">Cancelled · session date</option>
                     <option value="requests-deadline" selected="@(cancellationRequests && Model.Sort == "deadline")">Pending requests · deadline</option>
@@ -60,7 +61,7 @@
                     <a href="@QueueUrl(DayKey(selectedDay.AddDays(-1)), Model.Sort)" aria-label="Previous day" title="Previous day"><partial name="_StaffIcon" model='"chevron-left"' /></a>
                 }
                 <form action="@(cancellationPage ? Url.Action("Cancellations") : Url.RouteUrl("staff-review-section", new { section = Model.Filter }))" method="get" class="staff-date-form" data-staff-date-filter>
-                    @if (cancellationRequests) { <input type="hidden" name="view" value="requests" /> }
+                    @if (StaffReviewQueue.CancellationView(Model.Filter) is { } view) { <input type="hidden" name="view" value="@view" /> }
                     <input type="hidden" name="date" value="@date" />
                     <input type="hidden" name="sort" value="@Model.Sort" />
                     <label class="sr-only" for="review-date">Session date</label>
@@ -90,7 +91,7 @@
         <div role="table" class="review-table booking-queue-table" aria-label="@queuePage.Title">
             <div role="row" class="review-row review-table-head">
                 <span role="columnheader">Customer</span><span role="columnheader">Session</span>
-                <span role="columnheader">Status</span><span role="columnheader">@(cancelled ? "Cancelled on" : expired ? "Review deadline" : "Deadline")</span><span role="columnheader">Actions</span>
+                <span role="columnheader">@(cancellationPage ? "Status / reason" : "Status")</span><span role="columnheader">@(allCancellations ? "Cancelled on / deadline" : cancelled ? "Cancelled on" : expired ? "Review deadline" : "Deadline")</span><span role="columnheader">Actions</span>
             </div>
             @foreach (var item in visible)
             {
@@ -106,18 +107,24 @@
                             asp-route-page="@(Model.Page > 1 ? Model.Page : (int?)null)" asp-route-day="@Model.Day" asp-route-sort="@Model.Sort" title="Open booking" aria-label="@($"Open booking {item.Reference} for {item.FirstName} {item.LastName}")">@item.FirstName @item.LastName</a></strong><small>Reservation ID @item.Reference · @item.Attendees @(item.Attendees == 1 ? "guest" : "guests")</small></div>
                     </div>
                     <div role="cell" data-column="Session"><strong>@start.ToString("ddd, d MMM")</strong><small>@start.ToString("h:mm tt")–@end.ToString("h:mm tt") · @StaffReviewQueue.Bays(item)</small></div>
-                    <div role="cell" data-column="Status">
+                    <div role="cell" data-column="@(cancellationPage ? "Status / reason" : "Status")">
                         @if (readOnly)
                         {
                             <span class="staff-status" data-status="@item.Status">@item.Status</span>
+                            @if (Model.Filter == "deposit") { <small>Deposit requires reconciliation</small> }
                         }
                         else
                         {
                             <span class="staff-status review-chip" data-status="@(StaffReviewQueue.Type(item) == "pending" ? "Pending" : StaffReviewQueue.Type(item) == "deposit" ? "LatePayment" : "Cancellation")">@if (StaffReviewQueue.Type(item) != "pending"){<span aria-hidden="true">@(item.CancellationRequested || StaffReviewQueue.Type(item) == "changes" ? "↶" : "₱") </span>}@StaffReviewQueue.Label(item, Model.Now)</span>
                         }
+                        @if (cancellationPage)
+                        {
+                            var reason = StaffReviewQueue.CancellationReason(item);
+                            <small class="staff-cancellation-reason">@(string.IsNullOrWhiteSpace(reason) ? "No reason provided" : reason)</small>
+                        }
                     </div>
-                    <div role="cell" data-column="@(cancelled ? "Cancelled on" : "Deadline")">
-                        @if (cancelled)
+                    <div role="cell" data-column="@(item.Status == "Cancelled" ? "Cancelled on" : "Deadline")">
+                        @if (item.Status == "Cancelled")
                         {
                             @if (cancelledAt is DateTime at) { <time datetime="@at.ToString("O")">@StaffReviewQueue.Local(at).ToString("d MMM, h:mm tt")</time> }
                             else { <small>Not recorded</small> }
@@ -134,7 +141,7 @@
                         else { <small>No set deadline</small> }
                     </div>
                     <div role="cell" class="review-row-actions">
-                        @if (!readOnly && (item.CancellationRequested || item.ScheduleChange?.Status == "Pending" || item.Status == "Pending" && item.Service != "WholeShop"))
+                        @if (!readOnly && (item.CancellationRequested || item.ScheduleChange?.Status == "Pending" || item.Status == "Pending" && !StaffReviewQueue.IsDepositReview(item)))
                         {
                             var change = !item.CancellationRequested && item.ScheduleChange?.Status == "Pending";
                             var first = item.CancellationRequested ? "cancel" : change ? "approve-change" : HoleInHub.Business.Reservations.BookingRules.IsCoaching(item.Service) && !item.CoachConfirmed ? "coach" : "approve";

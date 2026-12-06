@@ -1,6 +1,14 @@
-<p class="auth-policy-notice">
-    @T("I agree to the")
-    <a class="prototype-link" href="/policies#terms" data-open-policy-dialog="terms" aria-haspopup="dialog" aria-controls="legal-terms-dialog" aria-expanded="false">@T("Terms and Conditions")</a>
-    @T("and")
-    <a class="prototype-link" href="/policies#privacy" data-open-policy-dialog="privacy" aria-haspopup="dialog" aria-controls="legal-privacy-dialog" aria-expanded="false">@T("Privacy Policy")</a>.
-</p>
+@model HoleInHub.Web.ViewModels.CustomerAccountContactModel
+<div class="field auth-policy-field">
+    <div class="auth-policy-notice">
+        <input asp-for="PoliciesAccepted" required aria-labelledby="account-policy-label" aria-describedby="PoliciesAccepted-error"
+               data-required-message="@T(HoleInHub.Web.ViewModels.CustomerAccountContactModel.PolicyConsentError)" />
+        <span id="account-policy-label">
+            <label asp-for="PoliciesAccepted">@T("I agree to the")</label>
+            <a class="prototype-link" href="/policies#terms" data-open-policy-dialog="terms" aria-haspopup="dialog" aria-controls="legal-terms-dialog" aria-expanded="false">@T("Terms and Conditions")</a>
+            @T("and")
+            <a class="prototype-link" href="/policies#privacy" data-open-policy-dialog="privacy" aria-haspopup="dialog" aria-controls="legal-privacy-dialog" aria-expanded="false">@T("Privacy Policy")</a>.
+        </span>
+    </div>
+    <span asp-validation-for="PoliciesAccepted" id="PoliciesAccepted-error" class="field-error" aria-live="polite"></span>
+</div>

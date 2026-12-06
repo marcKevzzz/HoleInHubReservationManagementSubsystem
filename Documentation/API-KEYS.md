@@ -34,8 +34,8 @@ All paths in this table start with `/api/v1`. Permissions are checked individual
 | `GET /services/{id}/publication` | `services.publish` | `id`, `active`, `revision` |
 | `PUT /services/{id}/publication` | `services.publish` | `{ "id": "…" }` after publishing or withdrawing the service |
 | `GET /reservations?date=YYYY-MM-DD&page=1` | `reservations.read` | `page`, `total`, `items`. Each item has `id`, `reference`, `service`, `status`, `startUtc`, `endUtc`. |
-| `GET /reservations/{id}` | `reservations.read` | A single reservation with the same fields as a list item |
-| `GET /reservations/{id}/bays` | `reserved-bays.read` | Reservation `id` and `bayIds` array |
+| `GET /reservations/{id}` | `reservations.read` | A single reservation with the same fields as a list item. The path accepts the API `id` or the visible booking `reference`. |
+| `GET /reservations/{id}/bays` | `reserved-bays.read` | Reservation `id` and `bayIds` array, plus `coachId` and `coachName` for coaching bookings |
 | `PUT /reservations/{id}/deposit` | `deposits.write` | Reservation `reservationId` and `status` of `confirmed` or `requires_reconciliation` |
 | `GET /bays` | `bays.read` | Bay directory with `id`, `name`, `service`, `active`, `maxPlayers`, `maxTotalGuests` |
 | `GET /coach-availability?serviceId=…&date=YYYY-MM-DD&startTime=14:00&durationMinutes=60` | `coach-availability.read` | Available coaches with `id` and `name` |

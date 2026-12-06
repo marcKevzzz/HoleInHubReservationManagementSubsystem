@@ -45,7 +45,14 @@
                             <td>@booking.FirstName @booking.LastName</td>
                             <td>@StaffReviewQueue.Bays(booking)</td>
                             <td>@(booking.CheckedOutUtc is { } departure ? StaffReviewQueue.Local(departure).ToString("d MMM yyyy, h:mm tt") : "—")</td>
-                            <td>@(row.Ready ? "Ready to complete" : "Awaiting POS confirmation")</td>
+                            <td>
+                                @(row.Ready ? "Ready to complete" : "Awaiting POS confirmation")
+                                @if (!row.Ready && booking.CheckedOutUtc is DateTime leftAt)
+                                {
+                                    var minutes = Math.Max(0, (long)(Model.Now - leftAt).TotalMinutes);
+                                    <br /><small>@(minutes >= 60 ? $"Waiting {minutes / 60}h {minutes % 60}m" : minutes > 0 ? $"Waiting {minutes}m" : "Waiting less than a minute")</small>
+                                }
+                            </td>
                         </tr>
                     }
                 </tbody>

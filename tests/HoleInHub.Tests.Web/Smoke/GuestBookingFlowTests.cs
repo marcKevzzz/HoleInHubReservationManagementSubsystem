@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -45,13 +46,14 @@ public sealed class GuestBookingFlowTests
     {
         public override DateTimeOffset GetUtcNow() => TestNow;
     }
-    private static WebApplicationFactory<Program> Factory(string database, string environment = "Development") => new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+    private static WebApplicationFactory<Program> Factory(string database, string environment = "Development", bool bookingLimits = false) => new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         builder.UseEnvironment(environment).ConfigureLogging(logging => logging.ClearProviders())
         .ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["MongoDb:ConnectionString"] = "mongodb://localhost:27017/?replicaSet=rs0",
             ["MongoDb:DatabaseName"] = database,
             ["MongoDb:ReplicaSetName"] = "rs0",
+            ["CustomerBookingLimits:Enabled"] = bookingLimits.ToString(),
             ["ReservationPolicy:Approved"] = "true",
             ["ReservationPolicy:DurationsApproved"] = "true",
             ["ReservationPolicy:ReviewStart"] = "00:00:00",
@@ -244,11 +246,34 @@ public sealed class GuestBookingFlowTests
             {
                 Assert.Equal(1, (await store.ClassAsync(session, default))!.HeldSeats);
             }
+
+            var token = WebUtility.UrlDecode(submitted.Headers.Location!.ToString().Split("token=")[1]);
+            var status = await guest.GetStringAsync($"/Reservations/Status/{booking.Id}?token={token}");
+            Assert.Contains("Cancel registration", status);
+            Assert.DoesNotContain("/Reservations/Change", status);
+            var changeUrl = $"/Reservations/Change/{booking.Id}?token={token}";
+            Assert.Equal(HttpStatusCode.BadRequest, (await guest.GetAsync(changeUrl)).StatusCode);
+            var cancellation = new Dictionary<string, string>
+            {
+                ["__RequestVerificationToken"] = Csrf(status),
+                ["token"] = token
+            };
+            Assert.Equal(HttpStatusCode.BadRequest, (await guest.PostAsync(changeUrl, new FormUrlEncodedContent(cancellation))).StatusCode);
+            Assert.Equal(HttpStatusCode.Redirect, (await guest.PostAsync($"/Reservations/RequestCancellation/{booking.Id}",
+                new FormUrlEncodedContent(cancellation))).StatusCode);
+            var cancelled = await context.Database.GetCollection<ReservationRecord>("reservations").Find(x => x.Id == booking.Id).SingleAsync();
+            Assert.Equal("Cancelled", cancelled.Status);
+            Assert.Null(cancelled.ScheduleChange);
+            foreach (var session in sessions)
+            {
+                Assert.Equal(0, (await store.ClassAsync(session, default))!.HeldSeats);
+            }
         }
         finally { await context.Client.DropDatabaseAsync(database); }
     }
 
-    private static async Task<HttpResponseMessage> Verify(HttpClient client, IMongoDbContext context, IServiceProvider services, Dictionary<string, string> form)
+    private static async Task<HttpResponseMessage> Verify(HttpClient client, IMongoDbContext context, IServiceProvider services,
+        Dictionary<string, string> form, string expectedDestination = "/Reservations/Confirmation/")
     {
         var sent = await client.PostAsync("/Reservations/Create", new FormUrlEncodedContent(form));
         Assert.Equal(HttpStatusCode.Redirect, sent.StatusCode);
@@ -271,8 +296,85 @@ public sealed class GuestBookingFlowTests
         Assert.Equal(0, await context.Database.GetCollection<ReservationRecord>("reservations").CountDocumentsAsync(FilterDefinition<ReservationRecord>.Empty));
         var verified = await client.PostAsync("/Reservations/Verify", new FormUrlEncodedContent(new Dictionary<string, string> { ["__RequestVerificationToken"] = Csrf(await wrong.Content.ReadAsStringAsync()), ["code"] = code }));
         Assert.Equal(HttpStatusCode.Redirect, verified.StatusCode);
-        Assert.Contains("/Reservations/Confirmation/", verified.Headers.Location!.ToString());
+        Assert.Contains(expectedDestination, verified.Headers.Location!.ToString());
         return verified;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GuestMustCompleteTheDepositBeforeStaffReviewAndCanLoseAnUnpaidHold(bool noCharge)
+    {
+        var database = "test_guest_deposit_" + Guid.NewGuid().ToString("N");
+        await using var factory = Factory(database).WithWebHostBuilder(builder => builder.ConfigureAppConfiguration((_, config) =>
+            config.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ReservationPolicy:ReservationDepositsEnabled"] = "true",
+                ["ReservationPolicy:PreviewDepositsEnabled"] = noCharge.ToString()
+            })));
+        using var scope = factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<IMongoDbContext>();
+        try
+        {
+            await Seed(context);
+            var catalog = context.Database.GetCollection<ServiceCatalogRecord>("service_catalog");
+            await catalog.UpdateOneAsync(x => x.Id == "Regular", Builders<ServiceCatalogRecord>.Update
+                .Set(x => x.DepositType, "Peso").Set(x => x.DepositValue, 500m).Set(x => x.DepositMinimumMinutes, 240));
+            using var client = Client(factory);
+            var form = Form(await client.GetStringAsync("/Reservations/Create?service=Regular"));
+            form["DurationMinutes"] = "240";
+            var quote = await client.GetFromJsonAsync<JsonElement>(
+                $"/Reservations/RentalQuote?service=Regular&date={form["Date"]}&startTime=14:00&durationMinutes=240");
+            form["QuoteKey"] = quote.GetProperty("quoteKey").GetString()!;
+            Assert.Equal(500m, quote.GetProperty("depositAmount").GetDecimal());
+            var total = quote.GetProperty("rentalTotal").GetDecimal();
+            using var submitted = await Verify(client, context, scope.ServiceProvider, form, "/Reservations/Checkout/");
+            var location = submitted.Headers.Location!;
+            var checkout = await client.GetStringAsync(location);
+            Assert.Contains("Complete your deposit", checkout);
+            Assert.Contains($"₱{total:N2}", checkout);
+            Assert.Contains("₱500.00", checkout);
+            Assert.Contains($"₱{total - 500m:N2}", checkout);
+            var records = context.Database.GetCollection<ReservationRecord>("reservations");
+            var booking = await records.Find(x => x.IdempotencyKey == form["IdempotencyKey"]).SingleAsync();
+            Assert.Equal("AwaitingDeposit", booking.PaymentStatus);
+            Assert.Equal(TestNow.UtcDateTime.AddHours(1), booking.DepositDeadlineUtc);
+            var store = new ReservationPersistence(context);
+            Assert.Single(await store.ReviewQueueAsync("deposit", TestNow.UtcDateTime, null, false, default));
+            Assert.Empty(await store.ReviewQueueAsync("pending", TestNow.UtcDateTime, null, false, default));
+            Assert.False(await store.TransitionAsync(booking.Id, "approve", "staff", TestNow.UtcDateTime, [], default));
+            if (noCharge)
+            {
+                Assert.Contains("Payment preview</p>", checkout);
+                Assert.Contains("Proceed to payment", checkout);
+                Assert.DoesNotContain("No money will be collected.", checkout);
+                Assert.DoesNotContain("demo", checkout, StringComparison.OrdinalIgnoreCase);
+                var token = WebUtility.HtmlDecode(Regex.Match(checkout, "name=\"token\" value=\"([^\"]*)\"").Groups[1].Value);
+                var payment = new Dictionary<string, string> { ["__RequestVerificationToken"] = Csrf(checkout), ["token"] = token };
+                using var completed = await client.PostAsync(location, new FormUrlEncodedContent(payment));
+                Assert.Equal(HttpStatusCode.Redirect, completed.StatusCode);
+                var receipt = await client.GetStringAsync(completed.Headers.Location);
+                Assert.DoesNotContain("Deposit step completed", receipt);
+                Assert.DoesNotContain("No money was collected", receipt);
+                Assert.Contains("data-state=\"Confirmed\">Confirmed</p>", receipt);
+                Assert.Contains("Deposit paid · Demo", WebUtility.HtmlDecode(receipt));
+                using var replay = await client.PostAsync(location, new FormUrlEncodedContent(payment));
+                Assert.Equal(completed.Headers.Location, replay.Headers.Location);
+                var saved = await records.Find(x => x.Id == booking.Id).SingleAsync();
+                Assert.Equal("Confirmed", saved.Status);
+                Assert.Equal("DepositReceived", saved.PaymentStatus);
+                Assert.Null(saved.PosDeposit);
+                Assert.Null(saved.PaymentReference);
+                Assert.Single(saved.History, item => item.EventType == "DemoPaymentRecorded" && item.Actor == "Local checkout");
+                Assert.Empty(await store.ReviewQueueAsync("pending", TestNow.UtcDateTime, null, false, default));
+                return;
+            }
+            Assert.DoesNotContain("Proceed to payment", checkout);
+            await store.ExpireAsync(booking.DepositDeadlineUtc!.Value, [], default);
+            Assert.Equal("Expired", (await records.Find(x => x.Id == booking.Id).SingleAsync()).Status);
+            Assert.Empty(await store.ReviewQueueAsync("deposit", booking.DepositDeadlineUtc.Value, null, false, default));
+        }
+        finally { await context.Client.DropDatabaseAsync(database); }
     }
     [Theory]
     [InlineData("Attendees", "invalid", "Attendees")]
@@ -329,7 +431,10 @@ public sealed class GuestBookingFlowTests
             Assert.Contains("data-toast-title>Request received</strong>", status);
             Assert.DoesNotContain("data-toast-seed", await client.GetStringAsync(link));
             var saved = await context.Database.GetCollection<ReservationRecord>("reservations").Find(FilterDefinition<ReservationRecord>.Empty).SingleAsync();
-            Assert.Equal(3, saved.Attendees); Assert.Empty(saved.Participants); Assert.Equal(30, (saved.ReviewDeadlineUtc - saved.CreatedUtc).TotalMinutes);
+            Assert.Equal(3, saved.Attendees);
+            var party = Assert.Single(saved.Participants);
+            Assert.Equal((3, 0), (party.Players, party.NonPlayers));
+            Assert.Equal(30, (saved.ReviewDeadlineUtc - saved.CreatedUtc).TotalMinutes);
             var retry = await client.PostAsync("/Reservations/Create", new FormUrlEncodedContent(form));
             Assert.Equal(HttpStatusCode.Redirect, retry.StatusCode); Assert.Equal(link, retry.Headers.Location!.ToString());
             Assert.Equal(1, await context.Database.GetCollection<ReservationRecord>("reservations").CountDocumentsAsync(FilterDefinition<ReservationRecord>.Empty));
@@ -460,6 +565,7 @@ public sealed class GuestBookingFlowTests
             }
             if (BookingRules.IsCoaching(bookingService))
             {
+                form["Attendees"] = "1";
                 var date = TestNow.AddDays(1);
                 while (date.DayOfWeek != DayOfWeek.Tuesday) { date = date.AddDays(1); }
                 form["Date"] = date.ToString("yyyy-MM-dd");
@@ -563,6 +669,151 @@ public sealed class GuestBookingFlowTests
         finally { await context.Client.DropDatabaseAsync(database); }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task HostedDemoShowsPaidDepositInAccountTransactions(bool productionStyle)
+    {
+        var database = "hih_demo_" + Guid.NewGuid().ToString("N");
+        var keys = Path.Combine(Path.GetTempPath(), database);
+        const string keySetting = "DataProtection__KeyDirectory";
+        var previousKeys = Environment.GetEnvironmentVariable(keySetting);
+        Environment.SetEnvironmentVariable(keySetting, keys);
+        await using var factory = Factory(database, environment: productionStyle ? "Production" : "Demo").WithWebHostBuilder(builder =>
+            builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ReservationPolicy:ReservationDepositsEnabled"] = "true",
+                ["ReservationPolicy:PreviewDepositsEnabled"] = (!productionStyle).ToString(),
+                ["ReservationPolicy:DemoDepositCheckoutEnabled"] = productionStyle.ToString()
+            })));
+        IServiceScope scope;
+        try { scope = factory.Services.CreateScope(); }
+        finally { Environment.SetEnvironmentVariable(keySetting, previousKeys); }
+        using var scopeLifetime = scope;
+        var context = scope.ServiceProvider.GetRequiredService<IMongoDbContext>();
+        try
+        {
+            await Seed(context);
+            await context.Database.GetCollection<ServiceCatalogRecord>("service_catalog").UpdateOneAsync(x => x.Id == "Regular",
+                Builders<ServiceCatalogRecord>.Update.Set(x => x.DepositType, "Peso").Set(x => x.DepositValue, 240m));
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<AccountUser>>();
+            var customer = new AccountUser { Email = "demo-customer@example.test", EmailConfirmed = true };
+            const string password = "TestingPassword123!";
+            Assert.True((await users.CreateAsync(customer, password)).Succeeded);
+            using var client = Client(factory);
+            var login = await client.GetStringAsync("/account/sign-in");
+            using var signedIn = await client.PostAsync("/account/sign-in", new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["__RequestVerificationToken"] = Csrf(login),
+                ["Email"] = customer.Email,
+                ["Password"] = password
+            }));
+            Assert.Equal(HttpStatusCode.Redirect, signedIn.StatusCode);
+            var form = Form(await client.GetStringAsync("/Reservations/Create?service=Regular"));
+            var quote = await client.GetFromJsonAsync<JsonElement>(
+                $"/Reservations/RentalQuote?service=Regular&date={form["Date"]}&startTime=14:00&durationMinutes=60");
+            form["QuoteKey"] = quote.GetProperty("quoteKey").GetString()!;
+            using var booked = await client.PostAsync("/Reservations/Create", new FormUrlEncodedContent(form));
+            var location = booked.Headers.Location;
+            Assert.Contains("/Reservations/Checkout/", location?.ToString());
+            var checkout = await client.GetStringAsync(location);
+            Assert.Contains("Proceed to payment", checkout);
+            Assert.Contains(productionStyle ? "Demo payment</p>" : "Payment preview</p>", checkout);
+            using var paid = await client.PostAsync(location, new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["__RequestVerificationToken"] = Csrf(checkout)
+            }));
+            var confirmation = WebUtility.HtmlDecode(await client.GetStringAsync(paid.Headers.Location));
+            Assert.Contains("Confirmed", confirmation);
+            Assert.Contains("Deposit paid · Demo", confirmation);
+            var transactions = WebUtility.HtmlDecode(await client.GetStringAsync("/transactions?payment=DemoDepositPaid"));
+            Assert.Contains("Deposit paid · Demo", transactions);
+            Assert.Contains("₱240.00", transactions);
+            var stored = await context.Database.GetCollection<ReservationRecord>("reservations")
+                .Find(x => x.AccountId == customer.Id).SingleAsync();
+            Assert.Null(stored.PosDeposit);
+            Assert.Equal(productionStyle, stored.DemoDepositCheckout);
+
+            var bookingDetails = await client.GetStringAsync("/Reservations/Details/" + stored.Id);
+            using var cancellation = await client.PostAsync("/Reservations/RequestCancellation/" + stored.Id,
+                new FormUrlEncodedContent(new Dictionary<string, string>
+                {
+                    ["__RequestVerificationToken"] = Csrf(bookingDetails),
+                    ["reason"] = "Demo cancellation"
+                }));
+            Assert.Equal(HttpStatusCode.Redirect, cancellation.StatusCode);
+            var details = WebUtility.HtmlDecode(await client.GetStringAsync(cancellation.Headers.Location));
+            Assert.Contains("Deposit refunded · Demo", details);
+            Assert.Contains("Amount refunded", details);
+            var refund = WebUtility.HtmlDecode(await client.GetStringAsync("/transactions?payment=DemoDepositRefunded"));
+            Assert.Contains("Deposit refunded · Demo", refund);
+            Assert.Contains("Amount refunded · ₱240.00", refund);
+            Assert.Contains("Refund recorded", refund);
+            Assert.Contains(stored.Reference, refund);
+
+            var store = scope.ServiceProvider.GetRequiredService<ReservationPersistence>();
+            Assert.True(await store.TransitionAsync(stored.Id, "request-cancellation", "Customer", TestNow.UtcDateTime, [], default));
+            var cancelled = await store.ByIdAsync(stored.Id, default);
+            Assert.Single(cancelled!.History, entry => entry.EventType == "ReservationCancelled");
+            Assert.Null(cancelled.PosDepositRefund);
+            Assert.Equal(productionStyle, cancelled.PosCancellation is not null);
+
+            var records = context.Database.GetCollection<ReservationRecord>("reservations");
+            async Task<ReservationRecord> AddScenario(string service, string status, bool depositPaid)
+            {
+                var sample = new ReservationRecord
+                {
+                    AccountId = customer.Id,
+                    CustomerAccountId = customer.Id,
+                    Email = customer.Email!,
+                    Reference = "HIH-" + Guid.NewGuid().ToString("N")[..10].ToUpperInvariant(),
+                    IdempotencyKey = Guid.NewGuid().ToString("N"),
+                    SubmissionHash = "demo-refund-scenario",
+                    Service = service,
+                    Status = status,
+                    ResourceIds = ["bay-2"],
+                    Attendees = 1,
+                    CreatedUtc = stored.CreatedUtc,
+                    StartUtc = stored.StartUtc,
+                    EndUtc = stored.EndUtc,
+                    ReviewDeadlineUtc = stored.ReviewDeadlineUtc,
+                    DepositDeadlineUtc = stored.DepositDeadlineUtc,
+                    DepositAmount = 240m,
+                    PaymentStatus = depositPaid ? "DepositReceived" : "AwaitingDeposit",
+                    History = depositPaid ? stored.History : []
+                };
+                await records.InsertOneAsync(sample);
+                return sample;
+            }
+
+            var wholeShop = await AddScenario("WholeShop", "Confirmed", true);
+            Assert.True(await store.TransitionAsync(wholeShop.Id, "request-cancellation", "Customer", TestNow.UtcDateTime, [], default));
+            var requested = WebUtility.HtmlDecode(await client.GetStringAsync("/Reservations/Details/" + wholeShop.Id));
+            Assert.Contains("Deposit paid · Demo", requested);
+            Assert.DoesNotContain("Amount refunded", requested);
+            Assert.True(await store.TransitionAsync(wholeShop.Id, "cancel", "Staff", TestNow.UtcDateTime, [], default));
+            Assert.Contains("Deposit refunded · Demo", WebUtility.HtmlDecode(await client.GetStringAsync("/Reservations/Details/" + wholeShop.Id)));
+
+            var noShow = await AddScenario("Regular", "No-show", true);
+            var noShowDetails = WebUtility.HtmlDecode(await client.GetStringAsync("/Reservations/Details/" + noShow.Id));
+            Assert.Contains("Deposit retained · Demo", noShowDetails);
+            Assert.DoesNotContain("Amount refunded", noShowDetails);
+
+            var unpaid = await AddScenario("Regular", "Pending", false);
+            var existingCheckout = await client.GetStringAsync("/Reservations/Checkout/" + unpaid.Id);
+            if (productionStyle) { Assert.DoesNotContain("Proceed to payment", existingCheckout); }
+            Assert.True(await store.TransitionAsync(unpaid.Id, "request-cancellation", "Customer", TestNow.UtcDateTime, [], default));
+            var unpaidDetails = WebUtility.HtmlDecode(await client.GetStringAsync("/Reservations/Details/" + unpaid.Id));
+            Assert.DoesNotContain("Deposit refunded · Demo", unpaidDetails);
+            Assert.DoesNotContain("Amount refunded", unpaidDetails);
+        }
+        finally
+        {
+            await context.Client.DropDatabaseAsync(database);
+            if (Directory.Exists(keys)) { Directory.Delete(keys, recursive: true); }
+        }
+    }
+
     [Fact]
     public async Task VerifiedCustomerSkipsCodeAndCanOnlySeeOwnBookings()
     {
@@ -649,9 +900,14 @@ public sealed class GuestBookingFlowTests
             var command = Guid.NewGuid().ToString("N");
             var fields = new Dictionary<string, string>
             {
-                ["__RequestVerificationToken"] = Csrf(workspace), ["revision"] = "0", ["commandId"] = command,
-                ["date"] = $"{localStart:yyyy-MM-dd}", ["startTime"] = $"{localStart:HH:mm}",
-                ["resourceId"] = "vip-7", ["sourceResourceId"] = "bay-2", ["confirmVipUpgrade"] = "true"
+                ["__RequestVerificationToken"] = Csrf(workspace),
+                ["revision"] = "0",
+                ["commandId"] = command,
+                ["date"] = $"{localStart:yyyy-MM-dd}",
+                ["startTime"] = $"{localStart:HH:mm}",
+                ["resourceId"] = "vip-7",
+                ["sourceResourceId"] = "bay-2",
+                ["confirmVipUpgrade"] = "true"
             };
             var moveUrl = $"/staff/reservations/{original.Id}/move";
             using var missingPrice = await staffClient.PostAsync(moveUrl, new FormUrlEncodedContent(fields));
@@ -695,10 +951,19 @@ public sealed class GuestBookingFlowTests
             var start = now.Date.AddDays(1).AddHours(7);
             ReservationRecord Hold(string service, string bay, DateTime deadline) => new()
             {
-                AccountId = "guest:" + bay, Reference = "HIH-" + bay, Email = "guest@example.test",
-                IdempotencyKey = bay, SubmissionHash = bay, Service = service, PolicyVersion = 2,
-                StartUtc = start, EndUtc = start.AddHours(6), Attendees = 1, ResourceIds = [bay],
-                CreatedUtc = now.AddHours(-1), ReviewDeadlineUtc = deadline
+                AccountId = "guest:" + bay,
+                Reference = "HIH-" + bay,
+                Email = "guest@example.test",
+                IdempotencyKey = bay,
+                SubmissionHash = bay,
+                Service = service,
+                PolicyVersion = 2,
+                StartUtc = start,
+                EndUtc = start.AddHours(6),
+                Attendees = 1,
+                ResourceIds = [bay],
+                CreatedUtc = now.AddHours(-1),
+                ReviewDeadlineUtc = deadline
             };
             var regular = Hold("Regular", "bay-2", now);
             var rental = Hold("WholeShop", "vip-7", now);
@@ -793,14 +1058,76 @@ public sealed class GuestBookingFlowTests
             var (start, end) = ReservationRules.Interval(DateOnly.Parse(form["Date"]), new TimeOnly(14, 0), 60);
             await scope.ServiceProvider.GetRequiredService<ReservationPersistence>().InsertAsync(new ReservationRecord { AccountId = "another", Email = "another@example.test", Reference = "CONFLICT-OTHER", Attendees = 1, CreatedUtc = TestNow.UtcDateTime, IdempotencyKey = "other", SubmissionHash = "other", Service = "Regular", ResourceIds = ["bay-2"], StartUtc = start, EndUtc = end, ReviewDeadlineUtc = TestNow.UtcDateTime.AddHours(1) }, default);
             var conflict = await client.PostAsync("/Reservations/Verify", new FormUrlEncodedContent(new Dictionary<string, string> { ["__RequestVerificationToken"] = Csrf(page), ["code"] = code }));
-            Assert.Equal(HttpStatusCode.OK, conflict.StatusCode); Assert.Contains("Back to booking", await conflict.Content.ReadAsStringAsync());
+            Assert.Equal(HttpStatusCode.OK, conflict.StatusCode);
+            var conflictPage = await conflict.Content.ReadAsStringAsync();
+            Assert.Contains("Back to booking", conflictPage);
+            Assert.Contains("class=\"booking-conflict\"", conflictPage);
+            Assert.Contains("Choose another time or bay", conflictPage);
+            Assert.Contains("data-toast-seed data-kind=\"warning\"", conflictPage);
             var edited = await client.GetStringAsync("/Reservations/Create?editDraft=true"); Assert.Contains("value=\"Guest\"", edited); Assert.Contains("value=\"09123456789\"", edited);
+            form["__RequestVerificationToken"] = Csrf(edited);
+            using var staleSubmission = await client.PostAsync("/Reservations/Create", new FormUrlEncodedContent(form));
+            var stalePage = await staleSubmission.Content.ReadAsStringAsync();
+            Assert.Contains("data-booking-conflict-recover", stalePage);
+            Assert.Contains("data-toast-seed data-kind=\"warning\"", stalePage);
             form["__RequestVerificationToken"] = Csrf(edited); form["ResourceIds"] = "bay-3";
             var submitted = await client.PostAsync("/Reservations/Create", new FormUrlEncodedContent(form)); Assert.Equal(HttpStatusCode.Redirect, submitted.StatusCode);
             Assert.Contains("/Reservations/Confirmation/", submitted.Headers.Location!.ToString());
         }
         finally { await context.Client.DropDatabaseAsync(database); }
     }
+    [Fact]
+    public async Task VerifiedGuestSeesBookingLimitWarningAndKeepsTheirDraft()
+    {
+        var database = "hih_guest_booking_limit_" + Guid.NewGuid().ToString("N");
+        await using var factory = Factory(database, bookingLimits: true);
+        using var scope = factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<IMongoDbContext>();
+        try
+        {
+            await Seed(context);
+            using var client = Client(factory);
+            var form = Form(await client.GetStringAsync("/Reservations/Create"));
+            var (start, end) = ReservationRules.Interval(DateOnly.Parse(form["Date"]), new TimeOnly(14, 0), 60);
+            await scope.ServiceProvider.GetRequiredService<ReservationPersistence>().InsertAsync(new ReservationRecord
+            {
+                AccountId = "existing-account",
+                Email = form["Email"],
+                Reference = "HIH-EXISTING",
+                Status = "Confirmed",
+                Attendees = 1,
+                CreatedUtc = TestNow.UtcDateTime,
+                IdempotencyKey = "existing",
+                SubmissionHash = "existing",
+                Service = "Regular",
+                ResourceIds = ["bay-3"],
+                StartUtc = start,
+                EndUtc = end,
+                ReviewDeadlineUtc = TestNow.UtcDateTime.AddMinutes(30)
+            }, default, verifiedEmail: form["Email"]);
+            using var submitted = await client.PostAsync("/Reservations/Create", new FormUrlEncodedContent(form));
+            Assert.Equal("/Reservations/Verify", submitted.Headers.Location?.ToString());
+
+            var page = await client.GetStringAsync("/Reservations/Verify");
+            var email = await context.Database.GetCollection<OutboxRecord>("outbox")
+                .Find(x => x.Subject == "Your booking verification code").SingleAsync();
+            var plaintext = scope.ServiceProvider.GetRequiredService<IDataProtectionProvider>()
+                .CreateProtector("BookingEmail").Unprotect(email.Body[10..]);
+            using var response = await client.PostAsync("/Reservations/Verify", new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["__RequestVerificationToken"] = Csrf(page),
+                ["code"] = Regex.Match(plaintext, "[0-9]{6}").Value
+            }));
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var warning = await response.Content.ReadAsStringAsync();
+            Assert.Contains("This time overlaps one of your active reservations.", warning);
+            Assert.Contains("Find my reservations", warning);
+            Assert.Contains("data-toast-seed data-kind=\"warning\"", warning);
+            Assert.Contains("value=\"Guest\"", await client.GetStringAsync("/Reservations/Create?editDraft=true"));
+        }
+        finally { await context.Client.DropDatabaseAsync(database); }
+    }
+
     [Fact]
     public async Task DatabaseOutagePreservesBookingDetailsAndOriginalSubmissionKey()
     {

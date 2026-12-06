@@ -3,6 +3,9 @@
     Layout = "_StaffLayout";
     ViewData["Title"] = "New booking";
 }
+@section Scripts {
+    <script src="~/js/staff-booking.js" asp-append-version="true"></script>
+}
 <div class="staff-workspace staff-create-page staff-new-booking-page">
     @if (Model.CustomerProfileId is not null)
     {

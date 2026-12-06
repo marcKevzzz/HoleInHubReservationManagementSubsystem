@@ -45,14 +45,19 @@ public sealed class ReservationRecord
     public int PolicyVersion { get; set; }
     [BsonElement("GuestSessionHash")] public string? EmailVerificationId { get; set; }
     [BsonIgnoreIfNull] public string? CustomerAccountId { get; set; }
+    [BsonIgnoreIfNull] public string? BookingCustomerKey { get; set; }
     public string? AccessTokenHash { get; set; }
     public Dictionary<string, string> ResourceNames { get; set; } = [];
     public ParticipantRecord[] Participants { get; set; } = [];
     public string PaymentStatus { get; set; } = "NotRequired";
     public string? PaymentReference { get; set; }
     [BsonIgnoreIfNull] public PosDeposit? PosDeposit { get; set; }
+    [BsonIgnoreIfNull] public PosDeposit? PosDepositRefund { get; set; }
+    [BsonIgnoreIfNull] public PosCancellation? PosCancellation { get; set; }
     public decimal? RentalTotal { get; set; }
     public decimal? DepositAmount { get; set; }
+    [BsonIgnoreIfNull] public DateTime? DepositDeadlineUtc { get; set; }
+    [BsonIgnoreIfDefault] public bool DemoDepositCheckout { get; set; }
     [BsonElement("coach_id"), BsonIgnoreIfNull] public string? CoachId { get; set; }
     [BsonIgnoreIfNull] public string? CoachName { get; set; }
     public bool CoachConfirmed { get; set; }
@@ -89,6 +94,8 @@ public sealed class ReservationRecord
     public string IdempotencyKey { get; set; } = "";
     [BsonElement("PayloadHash")] public string SubmissionHash { get; set; } = "";
     public List<HistoryRecord> History { get; set; } = [];
+    public bool HasDemoDeposit() => PaymentStatus == "DepositReceived" && DepositAmount is > 0 && PosDeposit is null
+        && History.Any(entry => entry.EventType == "DemoPaymentRecorded" && entry.Actor is "Local checkout" or "Demo POS");
     [BsonIgnoreIfNull] public int[]? CustomerReadHistory { get; set; }
     [BsonIgnoreIfNull] public int[]? CustomerDismissedHistory { get; set; }
 }
@@ -129,6 +136,7 @@ public sealed class ReservationAttendanceSnapshot
 
 public sealed class ScheduleChangeRecord
 {
+    [BsonIgnoreIfNull] public ReservationChangeDetails? Details { get; set; }
     public string Id { get; set; } = "";
     public string PayloadHash { get; set; } = "";
     public long BaseRevision { get; set; }
@@ -144,6 +152,10 @@ public sealed class ScheduleChangeRecord
     public Dictionary<string, string> ResourceNames { get; set; } = [];
     public string Reason { get; set; } = "";
 }
+
+public sealed record ReservationChangeDetails(string Service, string? ServiceEntryId, string? ServiceTitle,
+    long? ServiceRevision, string FirstName, string LastName, string Phone, string Email, DateOnly? ContactBirthdate,
+    string? ContactAddress, int Attendees, int? NonPlayerGuests, string Notes, decimal? Total);
 
 public sealed class ScheduleBlock
 {
@@ -186,6 +198,7 @@ public sealed class OutboxRecord
     [BsonIgnoreIfNull] public DateTime? FailedUtc { get; set; }
     [BsonIgnoreIfNull] public string? FailureType { get; set; }
     [BsonIgnoreIfNull] public Dictionary<string, DateTime>? ReadThroughByAdmin { get; set; }
+    [BsonIgnoreIfNull] public Dictionary<string, DateTime>? ArchivedThroughByAdmin { get; set; }
 }
 
 public sealed class ParticipantRecord

@@ -4,7 +4,7 @@
 <section class="toast-stack" data-toast-stack aria-label="Notifications" hidden="@(notice is null)">
     @if (notice is not null)
     {
-        <div class="toast-seed" data-toast-seed data-kind="@notice.Kind" data-icon="@notice.Icon" role="status">
+        <div class="toast-seed" data-toast-seed data-kind="@notice.Kind" data-icon="@notice.Icon" data-auto-dismiss="@notice.AutoDismiss?.ToString().ToLowerInvariant()" role="status">
             <strong data-toast-title>@notice.Title</strong>
             @if (notice.Message is not null) { <p data-toast-message>@notice.Message</p> }
             @if (notice.Href is not null && notice.Action is not null)

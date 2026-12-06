@@ -34,7 +34,7 @@ public sealed class ReservationsController(ReservationService reservations, Gues
         {
             return booking is null
                 ? Json(await reservations.GetAvailabilityAsync(date, startTime, durationMinutes, type, ct, entryId, enforceStaffReview: true))
-                : Json(await reservations.GetScheduleChangeAvailabilityAsync(booking, date, startTime, durationMinutes, ct));
+                : Json(await reservations.GetScheduleChangeAvailabilityAsync(booking, date, startTime, durationMinutes, ct, type, entryId));
         }
         catch (ReservationValidationException error) { return BadRequest(new { message = CustomerText.Error(error.Message) }); }
     }
@@ -68,21 +68,29 @@ public sealed class ReservationsController(ReservationService reservations, Gues
     }
     [AllowAnonymous, HttpGet, ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<IActionResult> RentalQuote(DateOnly date, TimeOnly startTime, int durationMinutes, CancellationToken ct,
-        string service = "WholeShop", int bayCount = 1)
+        string service = "WholeShop", int bayCount = 1, string? rescheduleId = null, string? token = null,
+        string? packageId = null, int learners = 0)
     {
         if (!ModelState.IsValid || date == DateOnly.MinValue)
         { return BadRequest(new { message = CustomerText.T("Choose a valid date and time.") }); }
         var (type, entryId) = BookingChoice(service);
         try
         {
-            var quote = await reservations.GetQuoteAsync(date, startTime, durationMinutes, type, entryId, bayCount, DemoAllowed, ct);
+            var booking = rescheduleId is null ? null : await AccessibleAsync(rescheduleId, token, ct);
+            if (rescheduleId is not null && (booking is null || !ReservationService.CanRequestScheduleChange(booking, clock.GetUtcNow().UtcDateTime)))
+            { return NotFound(); }
+            var quote = booking is null && type == "KpgaGroup" && packageId is not null
+                ? await reservations.GetPackageDepositQuoteAsync(entryId ?? type, packageId, learners, ct)
+                : booking is null
+                ? await reservations.GetQuoteAsync(date, startTime, durationMinutes, type, entryId, bayCount, DemoAllowed, ct)
+                : await reservations.GetReservationChangeQuoteAsync(booking, date, startTime, durationMinutes, type, entryId, bayCount, ct);
             return Json(new
             {
                 rentalTotal = quote.Total,
                 quote.DepositAmount,
                 quote.Currency,
                 quote.Lines,
-                quoteKey = ReservationService.QuoteKey(quote, type, entryId, date, startTime, durationMinutes, bayCount)
+                quoteKey = ReservationService.QuoteKey(quote, type, entryId, date, startTime, durationMinutes, packageId is null ? bayCount : 1)
             });
         }
         catch (ReservationValidationException error) { return BadRequest(new { message = CustomerText.Error(error.Message) }); }
@@ -101,17 +109,7 @@ public sealed class ReservationsController(ReservationService reservations, Gues
         {
             var booking = await AccessibleAsync(rescheduleId, token, ct);
             if (booking is null) { return MissingAccess(rescheduleId, token); }
-            if (!await CanOpenScheduleChangeAsync(booking, ct)) { return BadRequest("This booking is not eligible for a schedule change."); }
-            var start = StaffReviewQueue.Local(booking.StartUtc);
-            return await ScheduleChangeViewAsync(booking, token, new ScheduleChangeForm
-            {
-                ExpectedRevision = booking.Revision,
-                CommandId = Guid.NewGuid().ToString("N"),
-                Date = DateOnly.FromDateTime(start),
-                StartTime = TimeOnly.FromDateTime(start),
-                DurationMinutes = (int)(booking.EndUtc - booking.StartUtc).TotalMinutes,
-                ResourceIds = booking.ResourceIds
-            }, ct);
+            return RedirectToAction(nameof(Change), new { id = rescheduleId, token, guest = Request.Query["guest"].FirstOrDefault() });
         }
         var resources = await reservations.GetCatalogAsync(ct);
         var (type, entryId) = BookingChoice(service);
@@ -119,7 +117,7 @@ public sealed class ReservationsController(ReservationService reservations, Gues
         {
             ClassSessionId = type == "KpgaGroup" ? Request.Query["classSessionId"].FirstOrDefault() : null,
             Date = date ?? DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, ReservationRules.Manila).DateTime.AddDays(1)),
-            StartTime = startTime ?? new TimeOnly(11, 0),
+            StartTime = startTime ?? (type is "" or "Regular" or "VIP" ? TimeOnly.MinValue : new TimeOnly(11, 0)),
             DurationMinutes = durationMinutes ?? 60,
             Service = string.IsNullOrEmpty(type) ? "Regular" : type,
             ServiceEntryId = entryId,
@@ -183,6 +181,10 @@ public sealed class ReservationsController(ReservationService reservations, Gues
         return View(model);
     }
     private bool DemoAllowed => (environment.IsDevelopment() || environment.IsEnvironment("Demo")) && policy.Value.DemoPaymentsEnabled;
+    private bool HostedDemo => environment.IsEnvironment("Demo");
+    private bool PreviewDepositsAllowed => (environment.IsDevelopment() || HostedDemo) && reservations.CanPreviewDeposits(HostedDemo);
+    private bool CanSimulateDeposit(ReservationDto booking) => booking.DemoDepositCheckout
+        ? policy.Value.DemoDepositCheckoutEnabled : PreviewDepositsAllowed;
     private string GuestSession()
     {
         var value = Request.Cookies["hih-booking"];
@@ -216,6 +218,7 @@ public sealed class ReservationsController(ReservationService reservations, Gues
         }
         GuestSession();
         ViewData["ReviewWindows"] = await reservations.GetBookingReviewWindowsAsync(ct);
+        ViewData["ReservationDepositsEnabled"] = policy.Value.ReservationDepositsEnabled;
         ViewData["DemoPayments"] = DemoAllowed;
         Response.Headers.CacheControl = "no-store";
     }
@@ -252,8 +255,10 @@ public sealed class ReservationsController(ReservationService reservations, Gues
         if (!ContactRules.IsPhone(request.Phone)) { ModelState.AddModelError(nameof(request.Phone), ContactRules.PhoneError); }
         if (User.Identity?.IsAuthenticated == true) { request.Email = User.FindFirstValue(ClaimTypes.Email); ModelState.Remove(nameof(request.Email)); }
         if (request.Service == "WholeShop") { request.ResourceIds = (await reservations.GetRentalBaysAsync(entryId, ct)).Select(x => x.Id).ToArray(); }
-        // The public form collects one total; never fabricate a player/non-player split.
+        // The business tier assigns the declared players and spectators to the selected bays.
         request.Participants = [];
+        if (request.Service is "Regular" or "VIP" or "WholeShop") { request.NonPlayerGuests ??= 0; }
+        else { request.NonPlayerGuests = null; }
         var session = GuestSession();
         request.Email = request.Email?.Trim().ToLowerInvariant();
         var submittedEmail = request.Email ?? "";
@@ -287,7 +292,7 @@ public sealed class ReservationsController(ReservationService reservations, Gues
                 await SendCodeAsync(session, request, ct);
                 return RedirectToAction(nameof(Verify));
             }
-            catch (ReservationValidationException error) { ModelState.AddModelError("", error.Message); }
+            catch (ReservationValidationException error) { ShowBookingSubmissionError(error); }
         }
         await PrepareAsync(request, ct);
         return View(request);
@@ -333,8 +338,27 @@ public sealed class ReservationsController(ReservationService reservations, Gues
                 return await CompleteAsync(request, session, draft.Email, ct, true);
             }
         }
-        catch (ReservationValidationException error) { ModelState.AddModelError("", error.Message); }
+        catch (ReservationValidationException error) { ShowBookingSubmissionError(error); }
         return View(VerificationModel(await guests.DraftAsync(session, ct)));
+    }
+
+    private void ShowBookingSubmissionError(ReservationValidationException error)
+    {
+        if (error.CustomerBookingLimit)
+        {
+            ViewData["CustomerBookingLimit"] = error.Message;
+            new ToastNotice("warning", CustomerText.T("Booking limit"), CustomerText.T(error.Message)).Store(TempData);
+            return;
+        }
+        if (!error.AvailabilityChanged)
+        {
+            var field = error.Field is nameof(SubmitReservationRequest.Attendees) or nameof(SubmitReservationRequest.NonPlayerGuests) ? error.Field : "";
+            ModelState.AddModelError(field, CustomerText.T(error.Message));
+            return;
+        }
+        ViewData["BookingAvailabilityConflict"] = error.Message;
+        new ToastNotice("warning", CustomerText.T("Availability changed"),
+            CustomerText.T("Choose another time or bay to continue.")).Store(TempData);
     }
     private BookingVerificationViewModel VerificationModel(GuestBookingDraftDto? draft) => new()
     {
@@ -371,8 +395,14 @@ public sealed class ReservationsController(ReservationService reservations, Gues
             $"Hi {request.FirstName.Trim()},\n\nYour reservation request has been received.\nReservation status: Pending\nExperience: {ReservationLabels.Service(request.Service)}\n{sessionDetails}\nNumber of guests: {request.Attendees}\n\n" +
             (request.Service == "WholeShop" ? "Complete the 50% deposit before the deadline shown in your booking.\n\n" : "Your request is awaiting staff approval. Review runs during operating hours and resumes at the next opening. Your selected bays are held while Pending. Check your booking for the review deadline. This email does not confirm your reservation.\n\n") +
             $"View your reservation ID, details and updates: {publicBase.TrimEnd('/')}{statusPath}");
+        var depositReceipt = policy.Value.ReservationDepositsEnabled
+            ? "protected:" + protection.CreateProtector("BookingEmail").Protect(
+                $"Hi {request.FirstName.Trim()},\n\nYour reservation is on hold. View the booking for the deposit amount, reference, and payment deadline: {publicBase.TrimEnd('/')}{statusPath}")
+            : null;
         var result = await reservations.SubmitAsync(request, owner, verifiedEmail, ct,
-            account ? null : GuestBookingService.Hash(session), account ? null : GuestBookingService.Hash(access), DemoAllowed, receipt);
+            account ? null : GuestBookingService.Hash(session), account ? null : GuestBookingService.Hash(access), DemoAllowed, receipt, depositReceipt);
+        if (result is { Status: "Pending", PaymentStatus: "AwaitingDeposit", DepositDeadlineUtc: not null })
+        { return RedirectToAction(nameof(Checkout), new { id = result.Id, token = account ? null : access }); }
         new ToastNotice("success", CustomerText.T("Request received")).Store(TempData);
         return RedirectToAction(nameof(Confirmation), new { id = result.Id, token = account ? null : access });
     }
@@ -428,29 +458,37 @@ public sealed class ReservationsController(ReservationService reservations, Gues
     [AllowAnonymous, HttpGet]
     public async Task<IActionResult> Checkout(string? id, string? token, CancellationToken ct)
     {
-        if (!DemoAllowed)
-        {
-            return NotFound();
-        }
-
         var booking = await AccessibleAsync(id, token, ct);
         ViewData["AccessToken"] = token;
-        return booking is null ? MissingAccess(id, token) : booking.Service != "WholeShop" ? NotFound() : View(booking);
+        ViewData["NoChargeCheckout"] = booking?.DepositDeadlineUtc.HasValue == true
+            ? CanSimulateDeposit(booking) : DemoAllowed && booking is { Service: "WholeShop" };
+        ViewData["CheckoutNow"] = clock.GetUtcNow().UtcDateTime;
+        return booking is null ? MissingAccess(id, token)
+            : booking.DepositDeadlineUtc.HasValue || DemoAllowed && booking.Service == "WholeShop" ? View(booking) : NotFound();
     }
     [AllowAnonymous, HttpPost, ValidateAntiForgeryToken, EnableRateLimiting("accounts")]
     [ActionName("Checkout")]
     public async Task<IActionResult> SubmitDeposit(string id, string? token, CancellationToken ct)
     {
-        if (!DemoAllowed)
-        {
-            return NotFound();
-        }
+        if (!DemoAllowed && !PreviewDepositsAllowed && !policy.Value.DemoDepositCheckoutEnabled) { return NotFound(); }
 
         var booking = await AccessibleAsync(id, token, ct);
-        if (booking?.Service != "WholeShop")
+        if (booking is null)
         {
-            return booking is null ? MissingAccess(id, token) : NotFound();
+            return MissingAccess(id, token);
         }
+
+        if (booking.DepositDeadlineUtc.HasValue)
+        {
+            if (!CanSimulateDeposit(booking)) { return NotFound(); }
+            if (await reservations.CompletePreviewDepositAsync(booking.Reference, PreviewDepositsAllowed, ct))
+            {
+                return RedirectToAction(nameof(Confirmation), new { id, token, guest = ViewData["GuestAccess"] is true ? "true" : null });
+            }
+            TempData["BookingMessage"] = "This hold can no longer be completed. Choose another time or contact the venue.";
+            return RedirectToAction(nameof(Status), new { id, token, guest = ViewData["GuestAccess"] is true ? "true" : null });
+        }
+        if (!DemoAllowed || booking.Service != "WholeShop") { return NotFound(); }
 
         try
         {
@@ -509,24 +547,83 @@ public sealed class ReservationsController(ReservationService reservations, Gues
     {
         var booking = await AccessibleAsync(id, token, ct);
         if (booking is null) { return MissingAccess(id, token); }
-        if (!await CanOpenScheduleChangeAsync(booking, ct)) { return BadRequest("This booking is not eligible for a schedule change."); }
-        return RedirectToRoute("reservation", new { rescheduleId = booking.Id, token,
-            guest = ViewData["GuestAccess"] is true ? "true" : null });
+        if (!CanOpenScheduleChange(booking)) { return BadRequest("This booking is not eligible for a reservation change."); }
+        var start = StaffReviewQueue.Local(booking.StartUtc);
+        return await ScheduleChangeViewAsync(booking, token, new ScheduleChangeForm
+        {
+            ExpectedRevision = booking.Revision,
+            CommandId = Guid.NewGuid().ToString("N"),
+            Date = DateOnly.FromDateTime(start),
+            StartTime = TimeOnly.FromDateTime(start),
+            DurationMinutes = (int)(booking.EndUtc - booking.StartUtc).TotalMinutes,
+            ResourceIds = booking.ResourceIds,
+            Service = booking.ServiceEntryId is { } entry && entry != booking.Service ? $"{booking.Service}:{entry}" : booking.Service,
+            FirstName = booking.FirstName,
+            LastName = booking.LastName,
+            Phone = booking.Phone,
+            Email = booking.ContactEmail,
+            ContactBirthdate = booking.ContactBirthdate,
+            ContactAddress = booking.ContactAddress,
+            Attendees = booking.Attendees,
+            NonPlayerGuests = booking.NonPlayerGuests,
+            Notes = booking.Notes
+        }, ct);
     }
 
     [AllowAnonymous, HttpPost, ValidateAntiForgeryToken, EnableRateLimiting("accounts")]
-    public async Task<IActionResult> Change(string? id, string? token, ScheduleChangeForm form, CancellationToken ct)
+    public async Task<IActionResult> Change(string? id, string? token, ScheduleChangeForm form, CancellationToken ct, string? intent = null)
     {
         var booking = await AccessibleAsync(id, token, ct);
         if (booking is null) { return MissingAccess(id, token); }
+        if (booking.ClassSessionId is not null || booking.PackageId is not null || booking.Service == "KpgaGroup")
+        { return BadRequest("Lesson registrations follow the published schedule."); }
         if (ModelState.IsValid)
         {
             try
             {
+                var model = ChangeEdits(form);
+                var savedStart = StaffReviewQueue.Local(booking.StartUtc);
+                var changesPriceInputs = model.Service != booking.Service || (model.ServiceEntryId ?? model.Service) != (booking.ServiceEntryId ?? booking.Service)
+                    || model.Date != DateOnly.FromDateTime(savedStart) || model.StartTime != TimeOnly.FromDateTime(savedStart)
+                    || model.DurationMinutes != (booking.EndUtc - booking.StartUtc).TotalMinutes || model.ResourceIds.Length != 0 && !model.ResourceIds.ToHashSet().SetEquals(booking.ResourceIds);
+                if (form.Service is not null && booking.ClassSessionId is null && model.QuoteKey is null && changesPriceInputs)
+                {
+                    var quote = await reservations.GetReservationChangeQuoteAsync(booking, model.Date, model.StartTime,
+                        model.DurationMinutes, model.Service, model.ServiceEntryId, Math.Max(1, model.ResourceIds.Length), ct);
+                    form.QuoteKey = ReservationService.QuoteKey(quote, model.Service, model.ServiceEntryId, model.Date,
+                        model.StartTime, model.DurationMinutes, Math.Max(1, model.ResourceIds.Length));
+                    ModelState.Remove(nameof(form.QuoteKey));
+                    ViewData["ChangeQuoteTotal"] = quote.Total;
+                    return await ScheduleChangeViewAsync(booking, token, form, ct);
+                }
+                if (form.Service is not null && booking.ClassSessionId is null &&
+                    !string.Equals(model.Email ?? "", booking.ContactEmail ?? "", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (model.Email is not { Length: > 0 and <= 254 } email || !System.Net.Mail.MailAddress.TryCreate(email, out var address) || address.Address != email)
+                    { throw new ReservationValidationException("Enter a valid email address.", nameof(form.Email)); }
+                    if (!Guid.TryParseExact(form.CommandId, "N", out _) || !CanOpenScheduleChange(booking))
+                    { throw new ReservationValidationException("Reload this reservation before changing its email."); }
+                    var session = $"reservation-change:{GuestBookingService.Hash($"{GuestSession()}:{booking.Id}:{form.CommandId}")}";
+                    if (await guests.VerifiedEmailAsync(session, ct) != email)
+                    {
+                        ViewData["ChangeEmailVerification"] = true;
+                        if (intent == "resend-change-code" || string.IsNullOrWhiteSpace(form.EmailCode))
+                        {
+                            var code = RandomNumberGenerator.GetInt32(100000, 1000000).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                            var body = "protected:" + protection.CreateProtector("BookingEmail").Protect($"Your Hole In Hub verification code is {code}. It expires in 10 minutes. Do not share it.");
+                            await guests.IssueAsync(session, email, GuestBookingService.CodeHash(session, email, code), body, ct);
+                            ViewData["ChangeEmailCodeSent"] = true;
+                            return await ScheduleChangeViewAsync(booking, token, form, ct);
+                        }
+                        await guests.VerifyAsync(session, email, form.EmailCode, ct);
+                    }
+                    ViewData.Remove("ChangeEmailVerification");
+                }
                 await reservations.RequestScheduleChangeAsync(new(booking.Id, form.ExpectedRevision!.Value, form.CommandId,
                     form.Date!.Value, form.StartTime!.Value, form.DurationMinutes, form.Reason?.Trim() ?? "")
                 {
-                    ResourceIds = form.ChooseBays || form.ResourceIds.Length > 0 ? form.ResourceIds : null
+                    ResourceIds = booking.ClassSessionId is null && (form.ChooseBays || form.ResourceIds.Length > 0) ? form.ResourceIds : null,
+                    Edits = form.Service is not null && booking.ClassSessionId is null ? model : null
                 }, "Customer", ct);
                 new ToastNotice("success", CustomerText.T("Change requested"), CustomerText.T("Your original booking stays reserved until staff approves.")).Store(TempData);
                 return ViewData["GuestAccess"] is true ? RedirectToAction("Details", "GuestReservations", new { id })
@@ -537,33 +634,56 @@ public sealed class ReservationsController(ReservationService reservations, Gues
         return await ScheduleChangeViewAsync(booking, token, form, ct);
     }
 
-    private async Task<bool> CanOpenScheduleChangeAsync(ReservationDto booking, CancellationToken ct) =>
-        ReservationService.CanRequestScheduleChange(booking, clock.GetUtcNow().UtcDateTime) && !await reservations.IsJuniorProgramAsync(booking, ct);
+    private bool CanOpenScheduleChange(ReservationDto booking) =>
+        ReservationService.CanRequestScheduleChange(booking, clock.GetUtcNow().UtcDateTime);
 
     private async Task<IActionResult> ScheduleChangeViewAsync(ReservationDto booking, string? token, ScheduleChangeForm form, CancellationToken ct)
     {
         ViewData["AccessToken"] = token;
         form.Booking = booking;
         form.ChooseBays = booking.ClassSessionId is null;
-        form.Bays = form.ChooseBays ? await reservations.GetScheduleChangeBaysAsync(booking, ct) : [];
-        var service = (await catalog.GetActiveAsync(ct)).FirstOrDefault(item =>
-            item.Id == (booking.ServiceEntryId ?? booking.Service) && item.BookingService == booking.Service);
-        ViewData["BookingServices"] = new[] { service ?? new ServiceCatalogItem(booking.ServiceEntryId ?? booking.Service,
-            booking.RentalTitle ?? ReservationLabels.Service(booking.Service), BookingGallery.Fallback, "", "", "", "", "")
-            { BookingService = booking.Service } };
-        ViewData["Resources"] = form.Bays;
-        ViewData["ScheduleChangeForm"] = form;
-        return View(nameof(Create), new SubmitReservationRequest
+        var editable = booking.ClassSessionId is null;
+        var active = (await catalog.GetActiveAsync(ct)).Where(item => editable && ReservationService.SupportsReservationChange(item.BookingService)).ToList();
+        var currentId = booking.ServiceEntryId ?? booking.Service;
+        if (!active.Any(item => item.Id == currentId && item.BookingService == booking.Service))
         {
-            Service = booking.Service,
-            ServiceEntryId = booking.ServiceEntryId,
+            active.Insert(0, new(currentId, booking.RentalTitle ?? ReservationLabels.Service(booking.Service),
+                BookingGallery.Fallback, "", "", "", "", "")
+            { BookingService = booking.Service });
+        }
+        ViewData["BookingServices"] = active;
+        ViewData["Resources"] = editable ? await reservations.GetCatalogAsync(ct) : [];
+        ViewData["ScheduleChangeForm"] = form;
+        var model = ChangeEdits(form);
+        if (!active.Any(item => item.Id == (model.ServiceEntryId ?? model.Service) && item.BookingService == model.Service))
+        {
+            model.Service = booking.Service;
+            model.ServiceEntryId = booking.ServiceEntryId;
+        }
+        return View(nameof(Create), model);
+    }
+
+    private static SubmitReservationRequest ChangeEdits(ScheduleChangeForm form)
+    {
+        var (service, entryId) = BookingChoice(form.Service);
+        return new()
+        {
+            Service = service,
+            ServiceEntryId = entryId,
             Date = form.Date.GetValueOrDefault(),
             StartTime = form.StartTime.GetValueOrDefault(),
             DurationMinutes = form.DurationMinutes,
             ResourceIds = form.ResourceIds,
-            Attendees = booking.Attendees,
-            FirstName = booking.FirstName,
-            LastName = booking.LastName
-        });
+            FirstName = form.FirstName ?? "",
+            LastName = form.LastName ?? "",
+            Phone = form.Phone ?? "",
+            Email = form.Email?.Trim().ToLowerInvariant(),
+            ContactBirthdate = form.ContactBirthdate,
+            ContactAddress = form.ContactAddress,
+            Attendees = form.Attendees,
+            NonPlayerGuests = form.NonPlayerGuests,
+            Notes = form.Notes,
+            QuoteKey = string.IsNullOrWhiteSpace(form.QuoteKey) ? null : form.QuoteKey
+        };
     }
 }
