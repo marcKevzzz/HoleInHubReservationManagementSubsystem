@@ -5,10 +5,10 @@
     var queueUrl = Url.RouteUrl("staff-review-section", new { section = "settlement" });
     string? PageUrl(int page) => Url.RouteUrl("staff-review-section", new { section = "settlement", reference = Model.Reference, page });
 }
-<div class="staff-workspace staff-review">
+<div class="staff-workspace staff-review settlement-workspace">
     <header class="staff-workspace-heading"><h1>Awaiting settlement</h1></header>
     <div class="staff-date-controls review-toolbar">
-        <form action="@queueUrl" method="get" class="staff-lookup" role="search" aria-label="Find a visit awaiting settlement" data-settlement-search>
+        <form action="@queueUrl" method="get" class="staff-lookup" role="search" aria-label="Find a visit" data-settlement-search>
             <div class="auth-input-wrap">
                 <partial name="_StaffIcon" model='"search"' />
                 <label for="settlement-reference" class="sr-only">Search by reservation ID or guest name</label>
@@ -19,14 +19,70 @@
         </form>
     </div>
     <p class="activity-feedback" role="status" data-settlement-search-status hidden></p>
+    <div data-settlement-loading hidden aria-hidden="true"></div>
     <div id="settlement-results" data-settlement-results aria-live="polite">
-    @if (Model.Rows.Count == 0)
+    @if (Model.Reference is not null && Model.Page == 1 && Model.CheckedIn.Count == 0 && Model.Rows.Count == 0)
     {
-        <partial name="_StaffEmptyState" model='Model.Reference is not null
-            ? ("search", "No matching visits", "Try another reservation ID or guest name.", queueUrl, "Clear search")
-            : Model.Page > 1
-                ? ("pending", "No visits on this page", "Go back to see earlier visits awaiting settlement.", PageUrl(Model.Page - 1), "Previous page")
-                : ("pending", "No visits awaiting settlement", "Visits appear here after staff end the session and before they complete checkout.", (string?)null, (string?)null)' />
+        <div class="settlement-search-empty">
+            <partial name="_StaffEmptyState" model='("search", $"No visits match “{Model.Reference}”",
+                "Try a different reservation ID or guest name.", queueUrl, "Clear search")' />
+        </div>
+    }
+    else
+    {
+    <section class="settlement-section settlement-checked-in" aria-labelledby="settlement-checked-in-heading">
+        <header>
+            <h2 id="settlement-checked-in-heading">Currently checked in</h2>
+            <p>Scheduled end times, earliest first.</p>
+        </header>
+        @if (Model.CheckedIn.Count == 0)
+        {
+            <p class="settlement-checked-in-empty">@(Model.Reference is null ? "No guests are currently checked in." : "No checked-in visits match this search.")</p>
+        }
+        else
+        {
+            <ul class="settlement-active-list">
+                @foreach (var booking in Model.CheckedIn)
+                {
+                    var ended = booking.EndUtc <= Model.Now;
+                    <li>
+                        <a class="settlement-active-link" asp-action="Details" asp-route-id="@booking.Id" asp-route-fromQueue="true"
+                           asp-route-filter="settlement" asp-route-reference="@Model.Reference" asp-route-page="@(Model.Page > 1 ? Model.Page : (int?)null)">
+                            <span class="settlement-visit">
+                                <strong>@booking.FirstName @booking.LastName</strong>
+                                <span>@booking.Reference · @StaffReviewQueue.Bays(booking)</span>
+                            </span>
+                            <span class="settlement-active-end">
+                                <span class="staff-status" data-tone="@(ended ? "warning" : "neutral")">@(ended ? "Past scheduled end" : "Scheduled end")</span>
+                                <time datetime="@booking.EndUtc.ToString("O")">@StaffReviewQueue.Local(booking.EndUtc).ToString("d MMM yyyy, h:mm tt") PHT</time>
+                            </span>
+                            <partial name="_StaffIcon" model='"chevron-right"' />
+                        </a>
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+    <section class="settlement-section" aria-labelledby="settlement-departed-heading">
+    <header><h2 id="settlement-departed-heading">Departed · pending checkout</h2></header>
+    @if (Model.Rows.Count == 0 && Model.Reference is null && Model.Page == 1)
+    {
+        <partial name="_StaffEmptyState" model='("pending", "No visits awaiting settlement",
+            "Visits appear here after staff end the session and before they complete checkout.", (string?)null, (string?)null)' />
+    }
+    else if (Model.Rows.Count == 0)
+    {
+        <div class="settlement-queue-empty">
+            @if (Model.Page > 1)
+            {
+                <p>No departed visits on this page.</p>
+                <a class="staff-link" href="@PageUrl(Model.Page - 1)">Previous page</a>
+            }
+            else
+            {
+                <p>No departed visits match this search.</p>
+            }
+        </div>
     }
     else
     {
@@ -46,7 +102,7 @@
                             <td>@StaffReviewQueue.Bays(booking)</td>
                             <td>@(booking.CheckedOutUtc is { } departure ? StaffReviewQueue.Local(departure).ToString("d MMM yyyy, h:mm tt") : "—")</td>
                             <td>
-                                @(row.Ready ? "Ready to complete" : "Awaiting POS confirmation")
+                                <span class="staff-status" data-status="@(row.Ready ? "Confirmed" : null)">@(row.Ready ? "Ready to complete" : "Awaiting POS confirmation")</span>
                                 @if (!row.Ready && booking.CheckedOutUtc is DateTime leftAt)
                                 {
                                     var minutes = Math.Max(0, (long)(Model.Now - leftAt).TotalMinutes);
@@ -66,6 +122,8 @@
             <span>Page @Model.Page</span>
             @if (Model.HasMore) { <a href="@PageUrl(Model.Page + 1)" rel="next">Next</a> }
         </nav>
+    }
+    </section>
     }
     </div>
 </div>

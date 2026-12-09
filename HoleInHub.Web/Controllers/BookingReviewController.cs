@@ -394,7 +394,8 @@ public sealed class BookingReviewController(ReservationService reservations, Tim
             if (reference is { Length: > 100 }) { return BadRequest("Enter a reservation ID or guest name of up to 100 characters."); }
             page = Math.Clamp(page, 1, 1000);
             var rows = await reservations.GetSettlementQueueAsync(reference, page, ct);
-            return View("SettlementQueue", new StaffSettlementQueue(rows.Take(20).ToArray(), reference, page,
+            var checkedIn = await reservations.GetCheckedInForSettlementAsync(reference, ct);
+            return View("SettlementQueue", new StaffSettlementQueue(rows.Take(20).ToArray(), checkedIn, reference, page,
                 rows.Count > 20 && page < 1000, clock.GetUtcNow().UtcDateTime));
         }
         var queue = await LoadQueueAsync(section, day, sort, ct, Math.Clamp(page, 1, 1000));

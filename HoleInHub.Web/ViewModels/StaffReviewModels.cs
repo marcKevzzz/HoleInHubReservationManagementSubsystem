@@ -90,7 +90,8 @@ public sealed record StaffReviewQueue(IReadOnlyList<ReservationDto> Items, strin
         : string.Join(", ", x.ResourceIds.Select(id => x.ResourceNames.GetValueOrDefault(id, id)));
 }
 
-public sealed record StaffSettlementQueue(IReadOnlyList<SettlementQueueRow> Rows, string? Reference, int Page, bool HasMore, DateTime Now);
+public sealed record StaffSettlementQueue(IReadOnlyList<SettlementQueueRow> Rows, IReadOnlyList<ReservationDto> CheckedIn,
+    string? Reference, int Page, bool HasMore, DateTime Now);
 
 public sealed record StaffReviewDetail(StaffReviewContext Context, StaffReviewQueue Queue, IReadOnlyList<StaffScheduleBay> Bays,
     bool FromQueue, string? ScheduleDate, string? Previous, string? Next, StaffAttendanceForm? AttendanceForm = null)

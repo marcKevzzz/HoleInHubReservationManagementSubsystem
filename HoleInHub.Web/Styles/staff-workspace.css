@@ -1350,3 +1350,59 @@ html.people-create-open {overflow:hidden;scrollbar-gutter:stable}
 .class-attendance-page .schedule-list-filter {margin-block:1.25rem}
 .class-attendance-page .staff-workspace-heading {flex-wrap:wrap}
 .class-attendance-page .customer-profile-link::after { content:none; }
+.settlement-section + .settlement-section { margin-top: 24px; }
+.settlement-section > header { margin-bottom: 10px; }
+.staff-workspace .settlement-section h2 {
+  margin: 0;
+  font: 600 1.125rem/1.35 var(--body);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.settlement-section > header p { margin-top: 4px; }
+.settlement-section > header p,
+.settlement-visit > span,
+.settlement-checked-in-empty,
+.settlement-queue-empty { color: var(--color-muted); font-size: .875rem; }
+.settlement-checked-in,
+.settlement-queue-empty,
+.settlement-search-empty { border: 1px solid var(--color-line); background: var(--color-paper); }
+.settlement-checked-in > header { margin: 0; padding: 14px 16px; background: var(--color-staff-surface); }
+.settlement-active-link {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 16px;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--color-line);
+  color: var(--color-ink);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.settlement-workspace .settlement-active-link:focus-visible { outline-offset: -3px; }
+.settlement-active-link:is(:hover,:focus-visible),
+.settlement-workspace .resource-table tbody tr:is(:hover,:focus-within) { background: var(--color-staff-surface); }
+.settlement-active-link:is(:hover,:focus-visible) :is(strong,.staff-icon) { color: var(--color-green); }
+.settlement-active-link > .staff-icon { width: 16px; height: 16px; color: var(--color-muted); }
+@media (prefers-reduced-motion: no-preference) {
+  .settlement-active-link > .staff-icon { transition: transform .18s ease-out, color .18s ease-out; }
+  .settlement-active-link:is(:hover,:focus-visible) > .staff-icon { transform: translateX(4px); }
+}
+.settlement-visit { display: grid; gap: 2px; }
+.settlement-visit strong { font-size: .9375rem; font-weight: 600; }
+.settlement-active-end { display: grid; justify-items: end; gap: 4px; }
+.settlement-active-end time { font-size: .875rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.settlement-active-end .staff-status[data-tone=warning] {
+  background: var(--color-booking-pending);
+  color: var(--color-booking-pending-ink);
+}
+.settlement-checked-in-empty { border-top: 1px solid var(--color-line); }
+.settlement-checked-in-empty,
+.settlement-queue-empty { padding: 14px 16px; }
+.settlement-search-empty .staff-empty-state { padding: 28px 16px; overflow-wrap: anywhere; }
+.settlement-search-empty .staff-link { padding: 8px 4px; }
+
+@media (max-width: 600px) {
+  .settlement-active-link { grid-template-columns: minmax(0, 1fr) 16px; }
+  .settlement-active-end { grid-row: 2; justify-items: start; }
+  .settlement-active-link > .staff-icon { grid-column: 2; grid-row: 1 / 3; }
+}

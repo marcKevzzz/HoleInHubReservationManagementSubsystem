@@ -5,6 +5,13 @@ namespace HoleInHub.Data.Reservations;
 
 public sealed partial class ReservationPersistence
 {
+    public async Task<IReadOnlyList<ReservationRecord>> ReadCheckedInForSettlementAsync(string? reference, CancellationToken ct)
+    {
+        var checkedIn = Builders<ReservationRecord>.Filter.Eq(x => x.Status, "Checked-In");
+        if (reference is not null) { checkedIn &= StaffBookingSearchFilter(reference); }
+        return await Reservations.Find(checkedIn).SortBy(x => x.EndUtc).ThenBy(x => x.Id).ToListAsync(ct);
+    }
+
     public async Task<IReadOnlyList<ReservationRecord>> ReadSettlementQueueAsync(string? reference, int page, CancellationToken ct)
     {
         var filters = Builders<ReservationRecord>.Filter;

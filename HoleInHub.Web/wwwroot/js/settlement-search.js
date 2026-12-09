@@ -4,14 +4,25 @@
     const input = form.elements.reference;
     const results = document.querySelector('[data-settlement-results]');
     const status = document.querySelector('[data-settlement-search-status]');
+    const loading = document.querySelector('[data-settlement-loading]');
+    const skeleton = document.querySelector('[data-staff-nav-template="settlement"]')
+        ?.content.querySelector('.staff-skeleton-table');
+    if (skeleton) loading.append(skeleton.cloneNode(true));
     let timer;
     let pending;
+
+    function showLoading(active) {
+        if (!skeleton) return;
+        loading.hidden = !active;
+        results.hidden = active;
+    }
 
     function cancel() {
         clearTimeout(timer);
         pending?.abort();
         pending = null;
         results.removeAttribute('aria-busy');
+        showLoading(false);
         status.hidden = true;
     }
 
@@ -23,6 +34,7 @@
         const request = new AbortController();
         pending = request;
         results.setAttribute('aria-busy', 'true');
+        showLoading(true);
         const timeout = setTimeout(() => request.abort(), 10000);
         try {
             const response = await fetch(url, { signal: request.signal, cache: 'no-store' });
@@ -42,6 +54,7 @@
             if (pending === request) {
                 pending = null;
                 results.removeAttribute('aria-busy');
+                showLoading(false);
             }
         }
     }
