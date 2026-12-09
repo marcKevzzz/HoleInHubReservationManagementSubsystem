@@ -20,6 +20,8 @@ public sealed class StaffBookingForm
     [Required, StringLength(300)] public string Address { get; set; } = "";
     [Required] public DateOnly? Birthdate { get; set; }
     [Range(1, 80)] public int Attendees { get; set; } = 1;
+    [Range(0, 79)] public int? NonPlayerGuests { get; set; }
+    public string[] MergedBayIds { get; set; } = [];
     [Required] public string Source { get; set; } = "Walk-in";
     [Required, StringLength(100)] public string IdempotencyKey { get; set; } = "";
     [BindNever] public IReadOnlyList<ResourceDto> Bays { get; set; } = [];

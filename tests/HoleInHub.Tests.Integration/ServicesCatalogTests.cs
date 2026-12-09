@@ -105,6 +105,39 @@ public sealed class ServiceCatalogTests(MongoDbFixture fixture) : IClassFixture<
         request.ResourceIds = [];
         var booking = await reservations.SubmitAsync(request, "customer", "customer@example.test", default);
         Assert.Equal("vip-7", Assert.Single(booking.ResourceIds));
+
+        entry = (await catalog.GetAsync(entry.Id, default))!;
+        await catalog.SaveAsync(entry with
+        {
+            CustomerSelectsBays = true,
+            AllowedBayIds = ["bay-2", "vip-7"],
+            Pricing = new ServicePricing { BaseRate = 600m, VipBayRate = 1000m }
+        }, [], "admin", default);
+        request.ResourceIds = ["bay-2", "vip-7"];
+        request.StartTime = start.AddHours(2);
+        request.IdempotencyKey = "merged-bays";
+        request.Attendees = 18;
+        request.NonPlayerGuests = 3;
+        var quote = await reservations.GetQuoteAsync(date, request.StartTime, 60, "Regular", entry.Id, 2, false, default, request.ResourceIds);
+        Assert.Equal(1600m, quote.Total);
+        Assert.Collection(quote.Lines, line => Assert.StartsWith("Regular", line.Description),
+            line => Assert.StartsWith("VIP", line.Description));
+        request.QuoteKey = ReservationService.QuoteKey(quote, "Regular", entry.Id, date, request.StartTime, 60, 2);
+        await Assert.ThrowsAsync<ReservationValidationException>(() =>
+            reservations.SubmitAsync(request, "merged-customer", "merged@example.test", default));
+        request.NonPlayerGuests = 4;
+        var mixed = await reservations.SubmitAsync(request, "merged-customer", "merged@example.test", default);
+        Assert.Equal(1600m, mixed.RentalTotal);
+        Assert.Equal(2, mixed.ResourceIds.Length);
+
+        var staffTime = request.StartTime.AddHours(1);
+        var staffQuote = await reservations.GetStaffBookingDepositQuoteAsync("VIP", date, staffTime, 60, 2, default, request.ResourceIds);
+        Assert.Equal(quote.Total, staffQuote.Total);
+        var staff = await reservations.CreateStaffBookingAsync(new StaffBookingRequest("vip-7", date, staffTime, 60,
+            "Casey", "Player", "09123456789", 18, "Phone", "staff-merged-bays")
+        { AdditionalResourceIds = ["bay-2"], NonPlayerGuests = 4 }, "staff", default);
+        Assert.Equal(quote.Total, staff.RentalTotal);
+        Assert.Equal(2, staff.ResourceIds.Length);
     }
 
     [Fact]
@@ -170,12 +203,13 @@ public sealed class ServiceCatalogTests(MongoDbFixture fixture) : IClassFixture<
             20, false, "None", 0, [])
         { BookingTypeName = "Practice package" };
         await catalog.SaveTypeAsync(null, create.BookingTypeName, "admin", default);
-        await catalog.SaveAsync(create, [png], "admin", default);
-        await catalog.SaveAsync(create, [png], "admin", default);
+        await catalog.SaveAsync(create, [png], "admin", default, ["Practice bay.png"]);
+        await catalog.SaveAsync(create, [png], "admin", default, ["Practice bay.png"]);
         Assert.DoesNotContain(await catalog.GetActiveAsync(default), item => item.Id == id);
         var saved = (await catalog.GetAsync(id, default))!;
         Assert.Equal("Practice package", saved.BookingTypeName);
         Assert.Single(saved.Images);
+        Assert.Equal("Practice bay.png", (await catalog.MediaNamesAsync(saved.Images, default))[saved.Images[0]]);
         var image = await catalog.ImageAsync(saved.Images[0].Split('/').Last(), default);
         Assert.Equal(png, image!.Content);
         var update = saved with

@@ -26,7 +26,7 @@ public sealed class ApiAccessController(IntegrationAccess access, StaffPinAccess
     [HttpGet("keys")]
     public async Task<IActionResult> Keys(CancellationToken ct) => View(await access.KeysAsync(ct));
     [HttpGet("logs")]
-    public async Task<IActionResult> Logs(string? key, CancellationToken ct) => View(await access.LogsAsync(key, ct));
+    public async Task<IActionResult> Logs(string? key, CancellationToken ct, int page = 1) => View(await access.LogsAsync(key, page, ct));
     [HttpGet("keys/new")]
     public IActionResult Create() => View();
     [HttpPost("keys/new")]
@@ -71,6 +71,17 @@ public sealed class ApiAccessController(IntegrationAccess access, StaffPinAccess
         if (pins.IsPresentation) { return Forbid(); }
         await access.DeleteAsync(id, ct);
         new ToastNotice("success", "API key deleted").Store(TempData);
+        return RedirectToAction(nameof(Keys));
+    }
+
+    [HttpPost("keys/{id}/pause")]
+    public async Task<IActionResult> Pause(string id, int? minutes, CancellationToken ct)
+    {
+        if (pins.IsPresentation) { return Forbid(); }
+        if (!ModelState.IsValid || minutes is not (0 or 15 or 60 or 1440)) { return BadRequest(); }
+        var updated = await access.SetPauseAsync(id, minutes == 0 ? null : TimeSpan.FromMinutes(minutes.Value), ct);
+        if (!updated) { return NotFound(); }
+        new ToastNotice("success", minutes == 0 ? "API key resumed" : "API key paused").Store(TempData);
         return RedirectToAction(nameof(Keys));
     }
 }
@@ -390,7 +401,9 @@ public sealed class IntegrationRatesController(IntegrationAccess access, IServic
         Func<string, Task<ObjectResult>> action, CancellationToken ct)
     {
         var start = Stopwatch.GetTimestamp();
-        var (status, caller) = await access.CheckAsync(Request.Headers["X-Api-Key"].ToString(), permission, ct);
+        var check = await access.CheckAsync(Request.Headers["X-Api-Key"].ToString(), permission, ct);
+        var status = check.Status;
+        var caller = check.Caller;
         if (status == StatusCodes.Status200OK)
         {
             using var lease = rateLimiter.AttemptAcquire(caller!);
@@ -404,6 +417,11 @@ public sealed class IntegrationRatesController(IntegrationAccess access, IServic
         }
         try
         {
+            if (check.RetryAfterSeconds is { } seconds)
+            {
+                Response.Headers.RetryAfter = seconds.ToString(CultureInfo.InvariantCulture);
+                return StatusCode(status, new { code = "api_key_paused", message = "This integration is temporarily paused." });
+            }
             if (status != 200) { return StatusCode(status); }
             var result = await action(caller!);
             status = result.StatusCode ?? 200;
@@ -412,7 +430,8 @@ public sealed class IntegrationRatesController(IntegrationAccess access, IServic
         catch { status = 500; throw; }
         finally
         {
-            await access.LogAsync(new(HttpContext.TraceIdentifier, caller, route, status, DateTime.UtcNow, (long)Stopwatch.GetElapsedTime(start).TotalMilliseconds), ct);
+            await access.LogAsync(new(HttpContext.TraceIdentifier, caller, route, status, DateTime.UtcNow,
+                (long)Stopwatch.GetElapsedTime(start).TotalMilliseconds) { KeyPaused = check.RetryAfterSeconds.HasValue }, ct);
         }
     }
 }

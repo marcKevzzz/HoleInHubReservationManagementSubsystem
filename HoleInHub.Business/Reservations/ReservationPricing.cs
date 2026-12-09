@@ -28,7 +28,7 @@ public sealed partial class ReservationService
         DepositForTotal(entry, total, sessions.Max(lesson => (int)(lesson!.EndUtc - lesson.StartUtc).TotalMinutes),
             sessions.Max(lesson => lesson!.ResourceIds.Length));
     public async Task<BookingPriceQuote> GetQuoteAsync(DateOnly date, TimeOnly startTime, int durationMinutes,
-        string service, string? serviceEntryId, int bayCount, bool demoAllowed, CancellationToken ct)
+        string service, string? serviceEntryId, int bayCount, bool demoAllowed, CancellationToken ct, string[]? resourceIds = null)
     {
         if (service == "WholeShop" && !policy.Value.ReservationDepositsEnabled && (!demoAllowed || !effectivePolicy.DemoPaymentsEnabled))
         {
@@ -44,23 +44,41 @@ public sealed partial class ReservationService
         }
         if (RequiresCoach(service) && !(await GetAvailabilityAsync(date, startTime, durationMinutes, service, ct, serviceEntryId)).Any(bay => bay.Available))
         { throw new ReservationValidationException(CoachUnavailable, nameof(SubmitReservationRequest.StartTime)); }
-        var quote = PriceBooking(record, service, date, startTime, durationMinutes, bayCount);
+        var vipBays = await CountPricedVipBaysAsync(record, resourceIds, bayCount, ct);
+        var reviewService = vipBays > 0 ? "VIP" : service;
+        if (vipBays > 0)
+        {
+            await LoadOperationalPolicyAsync(ct);
+            GetReviewDeadline(reviewService, ReservationRules.Interval(date, startTime, durationMinutes).Start, (clock ?? TimeProvider.System).GetUtcNow());
+        }
+        var quote = PriceBooking(record, service, date, startTime, durationMinutes, bayCount, vipBays);
         if (service != "WholeShop" && !policy.Value.ReservationDepositsEnabled)
         { return quote with { DepositAmount = 0 }; }
         if (service != "WholeShop" && quote.DepositAmount > 0)
         {
             await LoadOperationalPolicyAsync(ct);
             var now = (clock ?? TimeProvider.System).GetUtcNow();
-            DepositDeadline(service, ReservationRules.Interval(date, startTime, durationMinutes).Start, now, false);
+            DepositDeadline(reviewService, ReservationRules.Interval(date, startTime, durationMinutes).Start, now, false);
         }
         return quote;
     }
 
     public static BookingPriceQuote PriceBooking(ServiceCatalogRecord? record, string service, DateOnly date,
-        TimeOnly startTime, int durationMinutes, int bayCount) => PricingRules.Calculate(service,
+        TimeOnly startTime, int durationMinutes, int bayCount, int vipBays = 0) => PricingRules.Calculate(service,
             record?.Pricing ?? PricingRules.Default(service), date, startTime, durationMinutes, bayCount,
             record?.Revision ?? 0, AppliesDeposit(record, durationMinutes, bayCount) ? record!.DepositType : "None",
-            record?.DepositValue ?? 0);
+            record?.DepositValue ?? 0, vipBays);
+
+    private async Task<int> CountPricedVipBaysAsync(ServiceCatalogRecord? entry, string[]? ids, int bayCount, CancellationToken ct)
+    {
+        if (entry?.Pricing?.VipBayRate is null) { return 0; }
+        if (ids is null || bayCount is < 1 or > 8 || ids.Length != bayCount || ids.Distinct().Count() != bayCount)
+        { throw new ReservationValidationException("Choose the bays to include in the quote."); }
+        var bays = (await GetServiceBaysAsync(entry.BookingService, entry, ct)).Where(bay => ids.Contains(bay.Id)).ToArray();
+        if (bays.Length != bayCount)
+        { throw new ReservationValidationException("Choose active bays offered by this service."); }
+        return bays.Count(bay => bay.Service == "VIP");
+    }
 
     internal static bool AppliesDeposit(ServiceCatalogRecord? record, int minutes, int bays) =>
         record is not null && (record.DepositMinimumMinutes is null && record.DepositMinimumBays is null
@@ -84,9 +102,9 @@ public sealed partial class ReservationService
         TimeOnly time, int duration, int bayCount) =>
         Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { quote, service, entryId, date, time, duration, bayCount })));
 
-    private BookingPriceQuote ValidateQuote(ServiceCatalogRecord? entry, SubmitReservationRequest request, int bayCount)
+    private BookingPriceQuote ValidateQuote(ServiceCatalogRecord? entry, SubmitReservationRequest request, int bayCount, int vipBays = 0)
     {
-        var quote = PriceBooking(entry, request.Service, request.Date, request.StartTime, request.DurationMinutes, bayCount);
+        var quote = PriceBooking(entry, request.Service, request.Date, request.StartTime, request.DurationMinutes, bayCount, vipBays);
         if (request.Service != "WholeShop" && !policy.Value.ReservationDepositsEnabled)
         { quote = quote with { DepositAmount = 0 }; }
         var key = QuoteKey(quote, request.Service, request.ServiceEntryId, request.Date, request.StartTime, request.DurationMinutes, bayCount);

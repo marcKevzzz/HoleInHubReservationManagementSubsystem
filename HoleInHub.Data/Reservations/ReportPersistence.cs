@@ -15,6 +15,13 @@ public sealed partial class ReservationPersistence
         Reservations.Find(r => r.Status == "Completed" && r.StartUtc >= from && r.StartUtc < until)
             .Project(r => new BookingSelection(r.ServiceEntryId ?? r.Service, r.ResourceIds)).ToListAsync(ct);
 
+    public Task<List<ScheduleBlock>> ReadReportBlocksAsync(DateTime start, DateTime end, CancellationToken ct) =>
+        Blocks.Find(x => x.StartUtc < end && x.EndUtc > start && (x.ReleasedUtc == null || x.ReleasedUtc > start))
+            .Project(x => new ScheduleBlock
+            {
+                StartUtc = x.StartUtc, EndUtc = x.EndUtc, ReleasedUtc = x.ReleasedUtc, ResourceIds = x.ResourceIds
+            }).Limit(20001).ToListAsync(ct);
+
     public async Task<IReadOnlyList<ReportCancellationRow>> ReadReportCancellationsAsync(
         DateTime start, DateTime end, string? service, CancellationToken ct)
     {

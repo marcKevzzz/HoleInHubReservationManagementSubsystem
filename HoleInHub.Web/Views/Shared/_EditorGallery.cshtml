@@ -1,16 +1,28 @@
 @using HoleInHub.Business.Services
-@model string[]
+@model (string[] Paths, string[] Clips, string? Cover)
+@{
+    var names = ViewData["MediaNames"] as IReadOnlyDictionary<string, string?>;
+    var clips = Model.Clips.Select(id => BookingGallery.Clips.FirstOrDefault(clip => clip.Id == id)).OfType<BookingClip>();
+}
             <section class="service-editor-section service-image-section">
                 <h2>Photos and videos</h2>
+                <input type="hidden" name="EditBookingMedia" value="true" />
+                <input type="hidden" id="booking-cover-clip" name="BookingCoverClip" value="@Model.Cover" />
                 <div class="service-editor-gallery" data-service-gallery>
-                    @foreach (var image in Model)
+                    @foreach (var image in Model.Paths)
                     {
                         var video = BookingGallery.IsVideo(image);
-                        <figure data-service-image data-path="@image" data-video="@(video ? "true" : null)">
+                        <figure data-service-image data-path="@image" data-filename="@(names?.GetValueOrDefault(image) ?? System.IO.Path.GetFileName(image))" data-video="@(video ? "true" : null)">
                             @if (video) { <video src="@image" controls playsinline preload="metadata" aria-label="Gallery video"></video> }
                             else { <img src="@image" alt="Gallery photo" /> }
-                            @if (!video && BusinessIds.ServiceImage(image) is string imageId) { <figcaption>Image ID @imageId</figcaption> }
                             <input type="hidden" name="Images" value="@image" />
+                        </figure>
+                    }
+                    @foreach (var clip in clips)
+                    {
+                        <figure data-service-image data-clip="@clip.Id" data-filename="@System.IO.Path.GetFileName(clip.Source)" data-video="true">
+                            <video src="@clip.Source" poster="@clip.Poster" controls playsinline preload="none" aria-label="@clip.Name"></video>
+                            <input type="hidden" name="BookingClips" value="@clip.Id" />
                         </figure>
                     }
                     <label class="service-upload" data-image-add title="Add photos or videos"><input id="Uploads" name="Uploads" type="file" multiple accept="image/jpeg,image/png,image/webp,video/mp4,.mp4" aria-describedby="service-upload-formats" data-service-uploads /><span><partial name="_StaffIcon" model='"plus"' /><span class="sr-only">Add photos or videos</span></span></label>

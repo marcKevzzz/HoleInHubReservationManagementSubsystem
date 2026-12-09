@@ -43,13 +43,17 @@ class Element {
     querySelectorAll(){return [];}
     append(...children){this.children.push(...children);}
     replaceChildren(...children){this.children=children;}
+    get childElementCount(){return this.children.length;}
     setAttribute(name,value){this[name]=value;}
     addEventListener(name,fn){this.events[name]=fn;}
     querySelector(selector){return this.map?.[selector];}
 }
 function setup(count, enhance=false, motion, reduced=false, layout=false, bayChoice){
     const gallery=new Element(), add=new Element(), uploads=new Element(), error=new Element();
-    gallery.querySelectorAll=()=>Array.from({length:count},(_,i)=>({dataset:{path:'/media/image'+i},querySelector:()=>({src:'/media/image'+i})}));
+    gallery.querySelectorAll=()=>Array.from({length:count},(_,i)=>({
+        dataset:{path:'/media/image'+i,filename:'image'+i},
+        querySelector:()=>({src:'/media/image'+i,getAttribute:()=>null})
+    }));
     const deposit=new Element(), enabled=new Element(), unit=new Element(), wrap=new Element(), amount=new Element();unit.value='Peso';wrap.map={input:amount};
     const thresholds = new Element(), thresholdHelp = new Element(), thresholdInputs = [new Element(), new Element()];
     thresholds.querySelectorAll = () => thresholdInputs;
@@ -59,6 +63,7 @@ function setup(count, enhance=false, motion, reduced=false, layout=false, bayCho
     form.parentElement.map = {'[data-image-viewer]': viewer};
     if(enhance){unit.options=rateUnit.options=[{value:'Peso',textContent:'₱'},{value:'Percentage',textContent:'%'}];form.querySelectorAll=()=>[unit,rateUnit];}
     form.map={'[data-deposit-type]':deposit,'[data-deposit-enabled]':enabled,'[data-deposit-unit]':unit,'[data-deposit-value]':wrap,'[name=RateAmount]':rate,'[name=RateUnit]':rateUnit,'[data-service-gallery]':gallery,'[data-image-add]':add,'[data-service-uploads]':uploads,'[data-images-error]':error};
+    form.map['[name="BookingCoverClip"]']=new Element();
     form.map['[data-deposit-thresholds]'] = thresholds;
     form.map['[data-deposit-help]'] = thresholdHelp;
     const bookingRules=new Element(),baySelection=new Element(),baySwitch=new Element(),wholeShopNote=new Element();
@@ -147,6 +152,9 @@ test('gallery caps previews, exposes overflow, and persists a reordered primary'
     let tiles=ui.gallery.children.filter(x=>x.className==='service-image-tile');
     assert.equal(tiles.length,4);
     tiles[3].children[0].events.click();assert.equal(ui.viewer.open,true);
+    const figures = ui.viewer.querySelector('[data-viewer-content]').children;
+    assert.equal(figures.length,6);
+    assert.equal(figures[0].children.find(x=>x.className==='service-viewer-filename').textContent,'image0');
     tiles[2].children[2].events.click();
     assert.equal(ui.gallery.children.find(x=>x.name==='ImageOrder').value,'/media/image2');
     assert.equal(ui.gallery.children.filter(x=>x.name==='Images').length,6);

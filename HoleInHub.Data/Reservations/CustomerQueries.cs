@@ -48,12 +48,12 @@ public sealed partial class ReservationPersistence
         });
     }
 
-    public async Task<CustomerDirectoryRecords> SearchCustomersAsync(string term, string[] phones, int page, CancellationToken ct)
+    public async Task<CustomerDirectoryRecords> SearchCustomersAsync(string term, string[] phones, int page, CancellationToken ct, bool newestFirst = false)
     {
         var profiles = new HoleInHub.Data.Customers.CustomerProfilePersistence(context);
         if (await profiles.InstalledAsync(ct))
         {
-            return await profiles.SearchAsync(term, phones, page, ct);
+            return await profiles.SearchAsync(term, phones, page, ct, newestFirst);
         }
 
         var filter = Builders<ReservationRecord>.Filter;
@@ -73,8 +73,8 @@ public sealed partial class ReservationPersistence
         var rows = await Reservations.Aggregate(new AggregateOptions { MaxTime = CustomerQueryTimeout })
             .Match(search).SortByDescending(x => x.CreatedUtc).ThenByDescending(x => x.Id)
             .Project<ReservationRecord>(ContactProjectionWithIdentity())
-            .Group<BsonDocument>(new BsonDocument { { "_id", CustomerIdentity() }, { "Contact", new BsonDocument("$first", "$$ROOT") } })
-            .Sort(new BsonDocument { { "Contact.CreatedUtc", -1 }, { "Contact._id", -1 } })
+            .Group<BsonDocument>(new BsonDocument { { "_id", CustomerIdentity() }, { "Contact", new BsonDocument("$first", "$$ROOT") }, { "FirstCreatedUtc", new BsonDocument("$min", "$CreatedUtc") } })
+            .Sort(new BsonDocument { { newestFirst ? "FirstCreatedUtc" : "Contact.CreatedUtc", -1 }, { "Contact._id", -1 } })
             .Skip((page - 1) * 20).Limit(21)
             .Project<BsonDocument>(new BsonDocument { { "Kind", "$_id.Kind" }, { "Contact", ContactFields("$Contact") } })
             .ToListAsync(ct);

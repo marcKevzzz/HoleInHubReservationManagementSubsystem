@@ -109,7 +109,8 @@
                                     @if (!bay.Active) { <small>Retired</small> }
                                 </div>
                                 <div class="staff-timeline-track" style="@($"--lanes:{lanes}")"
-                                     data-create-bay="@(bay.Active && bay.Id.Length > 0 && bay.Service is ("Regular" or "VIP") ? bay.Id : null)">
+                                     data-create-bay="@(bay.Active && bay.Id.Length > 0 && bay.Service is ("Regular" or "VIP") ? bay.Id : null)"
+                                     data-merged-bay="@(Model.BookingForm.MergedBayIds.Contains(bay.Id) ? "true" : null)">
                                     @foreach (var block in coverage)
                                     {
                                         var position = FormattableString.Invariant($"--start:{block.StartPercent:F4}%;--span:{block.WidthPercent:F4}%");

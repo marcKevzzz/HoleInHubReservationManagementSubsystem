@@ -27,7 +27,7 @@ public sealed partial class ReservationService
             new { kind = "batch-move", selected, date, offsetMinutes, actor })));
         var now = (clock ?? TimeProvider.System).GetUtcNow().UtcDateTime;
 
-        (DateTime Start, DateTime End) Destination(ReservationRecord record, HoleInHub.Data.Services.ServiceCatalogRecord? service)
+        (DateTime Start, DateTime End) Destination(ReservationRecord record, HoleInHub.Data.Services.ServiceCatalogRecord? service, IReadOnlyList<ResourceRecord> bays)
         {
             var booking = Map(record);
             if (!CanMoveStaffBooking(booking, now))
@@ -46,7 +46,7 @@ public sealed partial class ReservationService
                 var interval = PreviewServiceInterval(service, date, TimeOnly.FromDateTime(target), duration, booking.Service);
                 ValidateServiceCapacity(service, booking.Attendees);
                 CheckDepositChange(booking, PriceBooking(service, booking.Service, date, TimeOnly.FromDateTime(target),
-                    duration, booking.ResourceIds.Length));
+                    duration, booking.ResourceIds.Length, bays.Count(bay => bay.Service == "VIP")));
                 if (interval.Start <= now)
                 {
                     throw new ReservationValidationException("Choose a time that has not started.");

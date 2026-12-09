@@ -35,6 +35,8 @@ for (const [kind, editorUrl, indexUrl] of [
         await signInManager(page);
         await page.goto(editorUrl);
         const gallery = page.locator('[data-service-gallery]');
+        const viewer = page.getByRole('dialog', { name: 'Media preview' });
+        await expect(page.getByText('Booking videos', { exact: true })).toHaveCount(0);
         if (kind === 'bay') {
             const clips = gallery.getByRole('button', { name: /^Play Bays 1/ });
             await expect(clips).toHaveCount(2);
@@ -42,9 +44,13 @@ for (const [kind, editorUrl, indexUrl] of [
             const second = await clips.last().boundingBox();
             expect(first.width).toBeGreaterThan(second.width);
             expect(first.height).toBeGreaterThan(second.height);
+            await clips.first().click();
+            await expect(viewer.locator('figcaption')).toHaveText('bays-1-2-3-a.mp4');
+            await viewer.getByRole('button', { name: 'Close preview' }).click();
+            await expect(viewer).toBeHidden();
         }
-        await gallery.locator('input[type="file"]').setInputFiles(
-            require('node:path').join(__dirname, '../wwwroot/media/bays/vip-a.mp4'));
+        const mediaPath = name => require('node:path').join(__dirname, '../wwwroot/media/bays', name);
+        await gallery.locator('input[type="file"]').setInputFiles([mediaPath('vip-a.webp'), mediaPath('vip-a.mp4')]);
         const save = page.getByRole('button', { name: `Save ${kind}`, exact: true });
         await save.click();
         await expect(page).toHaveURL(new URL(indexUrl, page.url()).href);
@@ -55,10 +61,15 @@ for (const [kind, editorUrl, indexUrl] of [
             await expect(gallery.getByRole('button', { name: /^Play Bays 1/ })).toHaveCount(2);
             await expect(page.locator('#booking-cover-clip')).toHaveValue('bays-1-2-3-a');
         }
+        await expect(gallery.locator('figcaption')).toHaveCount(0);
+        await gallery.getByRole('button', { name: /^Enlarge image/ }).last().click();
+        await expect(viewer.locator('figcaption')).toHaveText('vip-a.webp');
+        await viewer.getByRole('button', { name: 'Close preview' }).click();
+        await expect(viewer).toBeHidden();
         await upload.click();
-        const viewer = page.getByRole('dialog', { name: 'Media preview' });
         const video = viewer.locator('video');
         await expect(video).toBeVisible();
+        await expect(viewer.locator('figcaption')).toHaveText('vip-a.mp4');
         expect(await video.evaluate(player => player.controls)).toBe(true);
         const response = await request.get(await video.getAttribute('src'), { headers: { Range: 'bytes=0-31' } });
         expect(response.status()).toBe(206);

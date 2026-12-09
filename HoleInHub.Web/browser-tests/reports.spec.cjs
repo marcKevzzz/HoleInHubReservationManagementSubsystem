@@ -66,6 +66,8 @@ test('status and Back preserve charts, focus the list and export the whole perio
     expect(statuses.every(status => status === 'Completed')).toBe(true);
     expect(await original.evaluate(el => el.isConnected)).toBe(true);
     const exportLink = page.getByRole('link', { name: /Export Excel/ });
+    const printLink = page.getByRole('link', { name: 'Export Report', exact: true });
+    await expect(printLink).toHaveAttribute('href', /\/manager\/reports\/print\?.*status=Completed/);
     await expect(exportLink).not.toHaveAttribute('href', /status=/);
     const downloading = page.waitForEvent('download');
     await exportLink.click();
@@ -79,6 +81,7 @@ test('status and Back preserve charts, focus the list and export the whole perio
     await expect(all).toHaveText(originalCount);
     expect(await original.evaluate(el => el.isConnected)).toBe(true);
     await expect(exportLink).not.toHaveAttribute('href', /status=Completed/);
+    await expect(printLink).not.toHaveAttribute('href', /status=Completed/);
 });
 
 test('changing the period shows the loading state and restores the previous range on Back', async ({ page }) => {

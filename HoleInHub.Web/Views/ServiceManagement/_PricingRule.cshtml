@@ -1,6 +1,6 @@
-@model (string Key, PricingBandForm? Band, RentalPriceForm? Rental)
+@model (string Key, PricingBandForm? Band, RentalPriceForm? Rental, string Group)
 @{
-    var group = Model.Rental is null ? "Bands" : "RentalOverrides";
+    var group = Model.Group;
     var prefix = $"{group}[{Model.Key}]";
     var id = $"{group}-{Model.Key}";
     var day = Model.Band?.Day ?? Model.Rental?.Day;

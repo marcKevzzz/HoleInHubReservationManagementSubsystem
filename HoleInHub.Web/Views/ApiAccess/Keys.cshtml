@@ -17,13 +17,25 @@
     }
     else
     {
-        <div class="leadership-table people-directory" role="region" aria-label="API keys" tabindex="0">
+        <div class="leadership-table people-directory api-key-table" role="region" aria-label="API keys" tabindex="0">
             <table>
-                <thead><tr><th scope="col">Key</th><th scope="col">Status and expiration</th><th scope="col">Actions</th></tr></thead>
+                <thead>
+                    <tr>
+                        <th scope="col">Key</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Expiration</th>
+                        <th scope="col" class="api-key-actions-heading">Actions</th>
+                    </tr>
+                </thead>
                 <tbody>
                     @foreach (var key in Model)
                     {
                         var expired = key.ExpiresUtc <= now;
+                        var paused = !key.Revoked && !expired && key.PausedUntilUtc > now;
+                        var (status, tone, statusIcon) = key.Revoked ? ("Revoked", "error", "blocked")
+                            : expired ? ("Expired", "muted", "clock")
+                            : paused ? ("Paused", "warning", "pause")
+                            : ("Active", "success", "check");
                         var labels = key.Permissions.Select(code => permissions.TryGetValue(code, out var scope) ? scope.Label : code).ToArray();
                         var expiry = TimeZoneInfo.ConvertTimeFromUtc(key.ExpiresUtc, ReservationRules.Manila);
                         <tr>
@@ -44,14 +56,53 @@
                                 </div>
                             </th>
                             <td>
-                                <span class="people-pill">@(key.Revoked ? "Revoked" : expired ? "Expired" : "Active")</span>
-                                <small class="mt-1 block">@(expired ? "Expired" : "Expires") <time datetime="@key.ExpiresUtc.ToString("O")">@expiry.ToString("dd MMM yyyy, HH:mm") PHT</time></small>
+                                <span class="api-key-status people-pill" data-tone="@tone"><partial name="_StaffIcon" model="statusIcon" />@status</span>
+                                @if (paused && key.PausedUntilUtc is DateTime until)
+                                {
+                                    var localUntil = TimeZoneInfo.ConvertTimeFromUtc(until, ReservationRules.Manila);
+                                    <small class="mt-1 block">Paused until <time datetime="@until.ToString("O")">@localUntil.ToString("dd MMM yyyy, HH:mm") PHT</time></small>
+                                }
+                            </td>
+                            <td>
+                                <span class="hidden text-xs text-muted max-[720px]:block" aria-hidden="true">Expiration</span>
+                                <time class="text-sm tabular-nums" datetime="@key.ExpiresUtc.ToString("O")">@expiry.ToString("dd MMM yyyy, HH:mm") PHT</time>
                             </td>
                             <td class="review-row-actions">
-                                <div class="inline-flex items-center gap-1">
-                                    <button type="button" class="service-icon-action service-icon-danger focus-visible:ring-2" commandfor="delete-@key.Id" command="show-modal" title="Delete API key" aria-label="Delete @key.Name"><partial name="_StaffIcon" model='"trash"' /></button>
-                                    <a class="people-detail-link focus-visible:ring-2 motion-safe:transition-transform motion-safe:hover:translate-x-1" asp-action="Logs" asp-route-key="@key.Id" aria-label="View requests for @key.Name" title="View requests"><partial name="_StaffIcon" model='"arrow-right"' /></a>
+                                <div class="api-key-actions">
+                                    @if (paused)
+                                    {
+                                        <form method="post" asp-action="Pause" asp-route-id="@key.Id">
+                                            <button type="submit" name="minutes" value="0" class="service-icon-action focus-visible:ring-2" title="Resume API key" aria-label="Resume @key.Name"><partial name="_StaffIcon" model='"play"' /></button>
+                                        </form>
+                                    }
+                                    else if (!expired && !key.Revoked)
+                                    {
+                                        <button type="button" class="service-icon-action focus-visible:ring-2" data-tone="warning" commandfor="pause-@key.Id" command="show-modal" title="Pause API key" aria-label="Pause @key.Name"><partial name="_StaffIcon" model='"pause"' /></button>
+                                    }
+                                    <a class="service-icon-action focus-visible:ring-2" asp-action="Logs" asp-route-key="@key.Id" aria-label="View requests for @key.Name" title="View requests"><partial name="_StaffIcon" model='"history"' /></a>
+                                    <button type="button" class="service-icon-action focus-visible:ring-2" data-tone="error" commandfor="delete-@key.Id" command="show-modal" title="Delete API key" aria-label="Delete @key.Name"><partial name="_StaffIcon" model='"trash"' /></button>
                                 </div>
+                                @if (!paused && !expired && !key.Revoked)
+                                {
+                                    <dialog id="pause-@key.Id" class="logout-confirmation api-key-dialog text-left" aria-labelledby="pause-title-@key.Id">
+                                        <h2 id="pause-title-@key.Id">Pause @key.Name?</h2>
+                                        <p>The API will decline requests using this key for the selected duration. You can resume access early.</p>
+                                        <form method="post" asp-action="Pause" asp-route-id="@key.Id">
+                                            <div class="auth-input-wrap">
+                                                <select id="pause-duration-@key.Id" name="minutes" autofocus>
+                                                    <option value="15">15 minutes</option>
+                                                    <option value="60">1 hour</option>
+                                                    <option value="1440">24 hours</option>
+                                                </select>
+                                                <label for="pause-duration-@key.Id">Pause duration</label>
+                                            </div>
+                                            <div class="logout-actions">
+                                                <button type="button" class="button button-tertiary" commandfor="pause-@key.Id" command="close">Cancel</button>
+                                                <button type="submit" class="button button-primary">Pause key</button>
+                                            </div>
+                                        </form>
+                                    </dialog>
+                                }
                                 <dialog id="delete-@key.Id" class="logout-confirmation api-key-dialog text-left" aria-labelledby="delete-title-@key.Id">
                                     <h2 id="delete-title-@key.Id">Delete @key.Name?</h2>
                                     <p>Deleting this API key permanently removes its access. Its request history is retained.</p>

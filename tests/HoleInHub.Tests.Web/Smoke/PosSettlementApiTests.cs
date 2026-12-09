@@ -140,9 +140,21 @@ public sealed class PosSettlementApiTests
 
             Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync(endpoint, evidence with { currency = "USD" })).StatusCode);
             Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync(endpoint, evidence with { amount = 4999m })).StatusCode);
-            var confirmed = await client.PutAsJsonAsync(endpoint, evidence);
+            var posDeposit = new
+            {
+                reference = current.Reference,
+                reservationId = current.Id,
+                evidence.eventId,
+                status = "held",
+                evidence.amount,
+                method = "GCash",
+                evidence.paymentReference,
+                evidence.verifiedAt
+            };
+            var confirmed = await client.PutAsJsonAsync(endpoint, posDeposit);
             confirmed.EnsureSuccessStatusCode();
             Assert.Equal("confirmed", (await confirmed.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("status").GetString());
+            Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync(endpoint, posDeposit)).StatusCode);
             Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync(endpoint, evidence)).StatusCode);
             var lateEndpoint = "/api/v1/reservations/RES-DEPOSIT-LATE/deposit";
             Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync(lateEndpoint, evidence)).StatusCode);
@@ -335,9 +347,16 @@ public sealed class PosSettlementApiTests
             client.DefaultRequestHeaders.Add("X-Api-Key", await access.IssueAsync("Ordering", 30, [IntegrationAccess.AuthenticateOrdering], default));
             Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsJsonAsync(endpoint, evidence)).StatusCode);
             client.DefaultRequestHeaders.Remove("X-Api-Key");
-            client.DefaultRequestHeaders.Add("X-Api-Key", await access.IssueAsync("POS", 30, [IntegrationAccess.WriteSettlements], default));
+            var posKey = await access.IssueAsync("POS", 30, [IntegrationAccess.WriteSettlements], default);
+            client.DefaultRequestHeaders.Add("X-Api-Key", posKey);
             Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync(endpoint, evidence with { status = "partial" })).StatusCode);
-            Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync(endpoint, evidence)).StatusCode);
+            var recorded = await client.PutAsJsonAsync(endpoint, evidence);
+            Assert.Equal(HttpStatusCode.OK, recorded.StatusCode);
+            var correlationId = Assert.Single(recorded.Headers.GetValues("X-Correlation-ID"));
+            var request = Assert.Single((await access.LogsAsync(null, 1, default)).Items, row => row.Id == correlationId);
+            Assert.Equal("POS", request.KeyName);
+            Assert.Equal("PUT /api/v1/reservations/{id}/final-settlement", request.Route);
+            Assert.Equal(200, request.Status);
             Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync($"/api/v1/reservations/{booking.Reference}/final-settlement", evidence)).StatusCode);
             Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync(endpoint, evidence with { billReference = "bill-2" })).StatusCode);
 
@@ -347,6 +366,23 @@ public sealed class PosSettlementApiTests
             Assert.Equal("event-1", stored.FinalSettlement?.EventId);
             Assert.Equal(booking.Reference, stored.FinalSettlement?.ReservationId);
             Assert.Equal(1, stored.Revision);
+
+            var keyId = posKey[..32];
+            for (var index = 0; index < 21; index++)
+            {
+                await access.LogAsync(new($"trace-{index:D2}", keyId, "GET /example", 404, now.AddDays(1), 1), default);
+            }
+            await access.DeleteAsync(keyId, default);
+            var firstPage = await access.LogsAsync(keyId, 1, default);
+            var secondPage = await access.LogsAsync(keyId, 2, default);
+            Assert.Equal(20, firstPage.Items.Length);
+            Assert.True(firstPage.HasMore);
+            Assert.False(secondPage.HasMore);
+            Assert.Equal(keyId, secondPage.Key);
+            Assert.Equal("trace-20", firstPage.Items[0].Id);
+            Assert.Equal("trace-00", secondPage.Items[0].Id);
+            Assert.All(secondPage.Items, row => Assert.Equal("POS", row.KeyName));
+            Assert.Empty(firstPage.Items.Select(row => row.Id).Intersect(secondPage.Items.Select(row => row.Id)));
         }
         finally { await context.Client.DropDatabaseAsync(database); }
     }

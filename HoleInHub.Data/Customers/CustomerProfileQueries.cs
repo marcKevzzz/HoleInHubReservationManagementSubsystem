@@ -7,7 +7,7 @@ namespace HoleInHub.Data.Customers;
 
 public sealed partial class CustomerProfilePersistence
 {
-    public async Task<CustomerDirectoryRecords> SearchAsync(string term, string[] phones, int page, CancellationToken ct)
+    public async Task<CustomerDirectoryRecords> SearchAsync(string term, string[] phones, int page, CancellationToken ct, bool newestFirst = false)
     {
         var f = Builders<CustomerProfileRecord>.Filter;
         var filter = f.Eq(x => x.MergedIntoId, null);
@@ -28,7 +28,9 @@ public sealed partial class CustomerProfilePersistence
             }
             filter &= search;
         }
-        var profiles = await Profiles.Find(filter, new FindOptions { MaxTime = TimeSpan.FromSeconds(5) }).SortByDescending(x => x.UpdatedUtc).ThenBy(x => x.Id)
+        var sort = Builders<CustomerProfileRecord>.Sort;
+        var order = (newestFirst ? sort.Descending(x => x.CreatedUtc) : sort.Descending(x => x.UpdatedUtc)).Ascending(x => x.Id);
+        var profiles = await Profiles.Find(filter, new FindOptions { MaxTime = TimeSpan.FromSeconds(5) }).Sort(order)
             .Skip((page - 1) * 20).Limit(21)
             .Project<CustomerProfileRecord>(Builders<CustomerProfileRecord>.Projection.Exclude(x => x.ProfilePhoto)).ToListAsync(ct);
         var ids = profiles.Take(20).Select(x => x.RepresentativeBookingId).ToArray();

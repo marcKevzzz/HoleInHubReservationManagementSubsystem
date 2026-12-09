@@ -15,6 +15,12 @@ public sealed record SettlementQueueRow(ReservationDto Booking, bool Ready);
 
 public sealed partial class ReservationService
 {
+    public async Task<IReadOnlyList<ReservationDto>> GetCheckedInForSettlementAsync(string? reference, CancellationToken ct)
+    {
+        var records = await persistence.ReadCheckedInForSettlementAsync(reference, ct);
+        return records.Select(Map).ToArray();
+    }
+
     public async Task<IReadOnlyList<SettlementQueueRow>> GetSettlementQueueAsync(string? reference, int page, CancellationToken ct)
     {
         var now = (clock ?? TimeProvider.System).GetUtcNow().UtcDateTime;

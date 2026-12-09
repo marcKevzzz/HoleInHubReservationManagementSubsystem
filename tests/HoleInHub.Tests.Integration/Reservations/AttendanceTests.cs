@@ -81,9 +81,14 @@ public sealed partial class AttendanceTests(MongoDbFixture fixture) : IClassFixt
         var booking = await store.InsertAsync(Booking(resources: ["bay-2", "bay-3"]), default);
         Task<AttendanceResult> Apply(AttendanceCommand command) => service.RecordAttendanceAsync(command, "staff", default);
         Assert.Equal(AttendanceResult.Applied, await Apply(Command(booking.Id)));
+        var active = Assert.Single(await service.GetCheckedInForSettlementAsync(booking.Reference, default));
+        Assert.Equal(booking.Id, active.Id);
+        Assert.Equal(booking.EndUtc, active.EndUtc);
+        Assert.Empty(await service.GetSettlementQueueAsync(booking.Reference, 1, default));
         clock.Now = Start.AddMinutes(30);
         Assert.Equal(AttendanceResult.NotEligible, await Apply(Command(booking.Id, "check-out", 1, "Finished")));
         Assert.Equal(AttendanceResult.Applied, await Apply(Command(booking.Id, "end-session", 1, "Guest left")));
+        Assert.Empty(await service.GetCheckedInForSettlementAsync(booking.Reference, default));
         foreach (var bay in booking.ResourceIds)
         {
             var released = await store.InsertAsync(Booking(resources: [bay]), default);

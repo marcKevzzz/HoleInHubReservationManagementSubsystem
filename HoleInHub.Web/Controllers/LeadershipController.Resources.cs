@@ -1,5 +1,6 @@
 using HoleInHub.Business.Accounts;
 using HoleInHub.Business.Reservations;
+using HoleInHub.Business.Services;
 using HoleInHubReservationManagementSubsystem.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -16,11 +17,12 @@ public sealed partial class LeadershipController
     public IActionResult NewBay() => BayEditor(new(), true);
 
     [Authorize(Roles = StaffRoles.VenueManagement), HttpGet("/admin/resources/bay/{id}")]
-    public async Task<IActionResult> BayDetails(string id, CancellationToken ct)
+    public async Task<IActionResult> BayDetails(string id, [FromServices] ServiceCatalog catalog, CancellationToken ct)
     {
         var bay = (await reservations.GetResourceDirectoryAsync(ct)).FirstOrDefault(entry => entry.Id == id);
         if (bay is null) { return NotFound(); }
         bay = WithDefaultMedia(bay);
+        ViewData["MediaNames"] = await catalog.MediaNamesAsync(bay.Images, ct);
         return BayEditor(new()
         {
             Id = bay.Id,

@@ -4,7 +4,11 @@
     Layout = "_StaffLayout";
     ViewData["Title"] = "Reservations";
     var customerProfileId = Context.Request.Query["customerProfileId"].FirstOrDefault();
-    string? PageUrl(int page) => Url.Action("List", new { from = Model.From, to = Model.To, page, customerProfileId });
+    string? PageUrl(int page) => Url.Action("List", new { from = Model.From, to = Model.To, page, status = Model.Status, customerProfileId });
+    string? StatusUrl(string? status) => Url.Action("List", new { from = Model.From, to = Model.To, status, customerProfileId });
+    string StatusLabel(string status) => status == "Checked-In" ? "Checked in" : status;
+    var viewLinks = new ScheduleViewLinks(Model.From, Model.To, true, customerProfileId, Model.Status);
+    var timelineUrl = Url.Action("Index", new { date = Model.From, view = "timeline", customerProfileId });
     var returnSchedule = PageUrl(Model.Page);
     var avatars = ViewData["CustomerAvatars"] as IReadOnlyDictionary<string, string?>;
 }
@@ -12,8 +16,24 @@
     <header class="staff-workspace-heading"><h1>Reservations</h1></header>
     <section class="staff-schedule" aria-label="Schedule list">
         <div class="staff-date-controls schedule-list-controls">
-            <partial name="_SchedulePeriod" model="new ScheduleViewLinks(Model.From, Model.To, true, customerProfileId)" />
-            <partial name="_ScheduleViews" model="new ScheduleViewLinks(Model.From, Model.To, true, customerProfileId)" />
+            <partial name="_SchedulePeriod" model="viewLinks" />
+            <details class="dashboard-period schedule-period schedule-status-filter">
+                <summary aria-label="Reservation status, @(Model.Status is null ? "all statuses" : StatusLabel(Model.Status))">
+                    <partial name="_StaffIcon" model='"filter"' />
+                    <span>@(Model.Status is null ? "All statuses" : StatusLabel(Model.Status))</span>
+                    <partial name="_StaffIcon" model='"chevron-down"' />
+                </summary>
+                <div class="dashboard-period-panel">
+                    <nav class="dashboard-presets" aria-label="Reservation statuses">
+                        <a href="@StatusUrl(null)" aria-current="@(Model.Status is null ? "true" : null)">All statuses</a>
+                        @foreach (var status in ReservationService.ScheduleListStatuses)
+                        {
+                            <a href="@StatusUrl(status)" aria-current="@(status == Model.Status ? "true" : null)">@StatusLabel(status)</a>
+                        }
+                    </nav>
+                </div>
+            </details>
+            <partial name="_ScheduleViews" model="viewLinks" />
         </div>
         @if (Model.Error is not null)
         {
@@ -21,13 +41,22 @@
         }
         else
         {
-            <p class="schedule-list-count">@Model.Total @(Model.Total == 1 ? "reservation" : "reservations") · Manila time</p>
             @if (Model.Total == 0)
             {
-                <p class="staff-empty">No reservations in this date range.</p>
+                <div class="schedule-list-empty">
+                    @if (Model.Status is null)
+                    {
+                        <partial name="_StaffEmptyState" model='("calendar", "No reservations in this date range", "Choose another date range to see reservations, or open the timeline to view bay availability.", timelineUrl, "Open timeline")' />
+                    }
+                    else
+                    {
+                        <partial name="_StaffEmptyState" model='("filter", "No matching reservations", "Choose a different status or clear the status filter to view all reservations in this date range.", StatusUrl(null), "Clear status filter")' />
+                    }
+                </div>
             }
             else
             {
+                <p class="schedule-list-count">@Model.Total @(Model.Total == 1 ? "reservation" : "reservations") · Manila time</p>
                 <div class="resource-table" role="region" aria-label="Reservations in date range" tabindex="0">
                     <table>
                         <thead><tr><th scope="col">Reservation ID</th><th scope="col">Customer</th><th scope="col">Service</th><th scope="col">Bays</th><th scope="col">Start</th><th scope="col">End</th><th scope="col">Status</th></tr></thead>
@@ -40,7 +69,7 @@
                                     <td>@booking.Service @if(booking.PackageDates.Length > 0){<small>@string.Join(" · ", booking.PackageDates.Select(x => DashboardMetrics.Local(x).ToString("d MMM")))</small>} @if(booking.LearnerSeats is int seats){<small>· @seats learner seat@(seats == 1 ? "" : "s")</small>}</td><td>@string.Join(", ", booking.Bays)</td>
                                     <td>@DashboardMetrics.Local(booking.StartUtc).ToString("d MMM yyyy, h:mm tt")</td>
                                     <td>@DashboardMetrics.Local(booking.EndUtc).ToString("d MMM yyyy, h:mm tt")</td>
-                                    <td><span class="staff-status" data-status="@booking.Status">@(booking.Status == "Checked-In" ? "Checked in" : booking.Status)</span></td>
+                                    <td><span class="staff-status" data-status="@booking.Status">@StatusLabel(booking.Status)</span></td>
                                 </tr>
                             }
                         </tbody>

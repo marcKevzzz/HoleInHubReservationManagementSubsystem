@@ -22,7 +22,7 @@ public sealed class CustomersController(ReservationService reservations, Custome
             ViewData["SearchHint"] = "Type one more character to search.";
             return View(new StaffCustomerDirectory([], term, 1, false));
         }
-        try { return View(await reservations.SearchCustomersAsync(search, page, ct)); }
+        try { return View(await reservations.SearchCustomersAsync(search, page, ct, newestFirst: true)); }
         catch (ReservationValidationException error)
         {
             ViewData["SearchError"] = error.Message;

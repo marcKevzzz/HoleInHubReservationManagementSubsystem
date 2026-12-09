@@ -24,7 +24,7 @@ public sealed partial class StaffBlockHttpTests
     {
         await using var factory = Factory("test_reports_access");
         using var client = Client(factory, role);
-        foreach (var path in new[] { ReportsPath, ReportsPath + "/export" })
+        foreach (var path in new[] { ReportsPath, ReportsPath + "/export", ReportsPath + "/print" })
         {
             using var response = await client.GetAsync(path);
             Assert.Equal(expected, response.StatusCode);
@@ -81,6 +81,22 @@ public sealed partial class StaffBlockHttpTests
             Assert.Equal(first.Concat(second), full.Skip(1).Select(row => row[0]));
             const string filters = range + "&service=VIP&status=Cancelled";
             Assert.Equal(new[] { "HIH-REP-00" }, References(await manager.GetStringAsync(ReportsPath + filters)));
+            var print = WebUtility.HtmlDecode(await manager.GetStringAsync(ReportsPath + "/print" + filters));
+            Assert.Contains("Reservation Performance Report", print);
+            Assert.Contains("wordmark-hq.webp", print);
+            Assert.Contains("10 Nov 2026", print);
+            Assert.Contains("<dt>Service</dt><dd>VIP</dd>", print);
+            Assert.Contains("<dt>Reservation list status</dt><dd>Cancelled</dd>", print);
+            Assert.Contains("<dt>Total reservations</dt><dd>2</dd>", print);
+            Assert.Equal(new[] { "HIH-REP-00" }, References(print));
+            Assert.DoesNotContain("Santos", print);
+            Assert.DoesNotContain("Include reservation details", print);
+            var emptyPrint = await manager.GetStringAsync(ReportsPath + "/print?from=2026-11-12&to=2026-11-12");
+            Assert.Contains("No reservations match this date range and service.", emptyPrint);
+            if (Environment.GetEnvironmentVariable("HOLEINHUB_SAMPLE_REPORT_HTML") is { Length: > 0 } samplePath)
+            {
+                await File.WriteAllTextAsync(samplePath, await manager.GetStringAsync(ReportsPath + "/print" + range));
+            }
             foreach (var (query, expected) in new[] {
                 (range, first), (range + "&page=9999", second), (filters, new[] { "HIH-REP-00" }),
                 (range + "&status=unknown", Array.Empty<string>()) })
@@ -154,6 +170,11 @@ public sealed partial class StaffBlockHttpTests
         Assert.Contains(rows, row => row[0] == "Service usage");
         Assert.Contains(rows, row => row[0] == "Customer trends");
         Assert.Contains(rows, row => row[0] == "Reservation summary");
+        Assert.Contains(rows, row => row[0] == "Daily trends");
+        Assert.Contains(rows, row => row[0] == "Weekday and hour trends");
+        Assert.Contains(rows, row => row[0] == "Weekly service trends");
+        Assert.Contains(rows, row => row[0] == "Submitted demand by session slot");
+        Assert.Contains(rows, row => row[0] == "Daily bay trends");
         return allSections ? rows : rows.TakeWhile(row => row.Length == 7).ToList();
     }
 }

@@ -18,7 +18,7 @@
         <p class="service-field-error service-save-error" data-save-error role="alert"></p>
         <div asp-validation-summary="All" class="staff-error" role="alert"></div>
         <div id="service-details" class="service-editor-main service-composition">
-            <partial name="_EditorGallery" model="Model.Images" />
+            <partial name="_EditorGallery" model="(Model.Images, Model.BookingClips, Model.BookingCoverClip)" />
             <section class="service-editor-section service-detail-fields">
                 <h2>Service details</h2>
                 <div class="auth-input-wrap"><input asp-for="Title" required maxlength="120" placeholder=" " /><label asp-for="Title">Service / offer name</label><span asp-validation-for="Title" data-error-for="Title"></span></div>
@@ -118,7 +118,6 @@
             <partial name="_ServiceAvailability" model="Model" />
             <partial name="_ServicePricing" model="Model" />
         </div>
-        <partial name="_BookingMediaEditor" model="(Model.BookingClips, Model.BookingCoverClip)" />
         @if (ClassPolicy.Value.SharedClassesEnabled)
         {
             <section class="service-editor-section lesson-setup" data-lesson-setup hidden="@(Model.BookingService != "KpgaGroup")">
@@ -141,5 +140,4 @@
     <script src="~/js/service-admin.js" asp-append-version="true"></script>
     <script src="~/js/service-availability.js" asp-append-version="true"></script>
     <script src="~/js/service-pricing.js" asp-append-version="true"></script>
-    <script src="~/js/booking-media-editor.js" asp-append-version="true"></script>
 }

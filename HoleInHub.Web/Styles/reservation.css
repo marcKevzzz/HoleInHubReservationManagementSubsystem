@@ -904,6 +904,74 @@ Reservation page — consolidated stylesheet (replaces the stacked overrides)
   min-width: 0
 }
 
+.reservation-studio .change-review-card .review-card-body {
+  --change-review-inset: clamp(16px, 3vw, 30px);
+}
+
+.reservation-studio .change-review-card .review-card-head {
+  padding: 20px var(--change-review-inset) 16px;
+  border-bottom: 1px solid var(--rs-line);
+}
+
+.reservation-studio .change-review-card .change-review-heading {
+  margin: 0;
+  font-size: .9375rem;
+  font-weight: 600;
+}
+
+.reservation-studio .change-review-card .review-card-body > .change-review-heading {
+  padding: 16px var(--change-review-inset) 6px;
+}
+
+.reservation-studio .change-review-card .review-list {
+  padding-inline: var(--change-review-inset);
+}
+
+.reservation-studio .change-review-card .review-list .summary-row {
+  grid-template-columns: minmax(0, min(40%, 10rem)) minmax(0, 1fr);
+  gap: 8px 16px;
+  padding: 10px 0;
+  border: 0;
+  border-bottom: 1px solid var(--rs-line);
+}
+
+.reservation-studio .change-review-card .review-list .summary-row dt {
+  white-space: normal;
+}
+
+.reservation-studio .change-review-card .review-list .summary-row dd {
+  overflow-wrap: anywhere;
+}
+
+.reservation-studio .change-review-card .review-list .summary-row[data-summary-key=Total] {
+  margin: 0 calc(-1 * var(--change-review-inset));
+  padding-inline: var(--change-review-inset);
+}
+
+.reservation-studio .change-review-original {
+  padding: 18px var(--change-review-inset) 20px;
+  background: var(--rs-soft);
+}
+
+.reservation-studio .change-review-original .booking-facts {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: 14px 20px;
+  margin: 12px 0 0;
+}
+
+.reservation-studio .change-review-original .booking-facts > div {
+  border: 0;
+  padding: 0;
+}
+
+.reservation-studio .change-review-original .change-policy {
+  margin: 16px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--rs-line);
+  color: var(--rs-muted);
+  font-size: .875rem;
+}
+
 .reservation-studio .review-card-media {
   order: -1;
   position: relative;

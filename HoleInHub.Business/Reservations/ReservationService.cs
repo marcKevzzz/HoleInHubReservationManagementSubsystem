@@ -46,14 +46,18 @@ public sealed partial class ReservationService(ReservationPersistence persistenc
         var now = (clock ?? TimeProvider.System).GetUtcNow();
         var earliestStart = effectivePolicy.HasReviewWindow ? CalculateReviewDeadline(service, now) : (DateTime?)null;
         var occupancy = await persistence.ReadBayOccupancyAsync(midnight, midnight.AddDays(1), now.UtcDateTime, ct);
-        var ids = (await GetServiceBaysAsync(service, entry, ct)).Select(bay => bay.Id).ToArray();
+        var bays = await GetServiceBaysAsync(service, entry, ct);
+        var vipStart = entry?.Pricing?.VipBayRate is not null && earliestStart.HasValue
+            ? CalculateReviewDeadline("VIP", now) : earliestStart;
         var slots = new Dictionary<int, string[]>();
         for (var minute = ReservationRules.OpeningHour(date.DayOfWeek) * 60; minute < 1440; minute += 30)
         {
             var start = midnight.AddMinutes(minute);
             if (earliestStart is null || start < earliestStart.Value) { slots[minute] = []; continue; }
             var overlaps = occupancy.Where(row => row.StartUtc < start.AddMinutes(30) && row.EndUtc > start).ToArray();
-            slots[minute] = ids.Where(id => !overlaps.Any(row => row.ResourceIds.Length == 0 || row.ResourceIds.Contains(id))).ToArray();
+            slots[minute] = bays.Where(bay => (bay.Service != "VIP" || start >= vipStart)
+                && !overlaps.Any(row => row.ResourceIds.Length == 0 || row.ResourceIds.Contains(bay.Id)))
+                .Select(bay => bay.Id).ToArray();
         }
         return slots;
     }
@@ -74,8 +78,11 @@ public sealed partial class ReservationService(ReservationPersistence persistenc
         var coachAvailable = !RequiresCoach(service) || (await persistence.AvailableCoachesAsync(start, end, now.UtcDateTime, ct, serviceEntryId: serviceEntryId ?? service)).Count > 0;
         var bays = service == "WholeShop" ? await GetRentalBaysAsync(serviceEntryId, ct)
             : await GetServiceBaysAsync(service, entry, ct);
+        var vipEligible = entry?.Pricing?.VipBayRate is null || (enforceStaffReview
+            ? effectivePolicy.HasReviewWindow && CalculateReviewDeadline("VIP", now) <= start
+            : ReviewClock.AddMinutes(now, BookingRules.ReviewMinutes("VIP")) <= start);
         return bays
-            .Select(bay => new AvailabilityDto(bay, coachAvailable && !occupied.Contains(bay.Id))).ToArray();
+            .Select(bay => new AvailabilityDto(bay, coachAvailable && !occupied.Contains(bay.Id) && (bay.Service != "VIP" || vipEligible))).ToArray();
     }
 
     private async Task<ResourceDto[]> GetServiceBaysAsync(string service, ServiceCatalogRecord? entry, CancellationToken ct) =>
@@ -126,19 +133,21 @@ public sealed partial class ReservationService(ReservationPersistence persistenc
         var automaticBay = session is null && BookingRules.AssignsSingleBay(request.Service, entry?.CustomerSelectsBays);
         if (session is null) { ValidateBaySelection(request, automaticBay); }
         ValidateServiceCapacity(entry, request.Attendees);
+        var vipBays = await CountPricedVipBaysAsync(entry, request.ResourceIds, request.ResourceIds.Length, ct);
+        var reviewService = vipBays > 0 ? "VIP" : request.Service;
         var now = (clock ?? TimeProvider.System).GetUtcNow().UtcDateTime;
-        effectivePolicy.ValidateCoverage(new DateTimeOffset(now), BookingRules.ReviewMinutes(request.Service));
+        effectivePolicy.ValidateCoverage(new DateTimeOffset(now), BookingRules.ReviewMinutes(reviewService));
         var (start, end) = session is null ? PreviewServiceInterval(entry, request.Date, request.StartTime, request.DurationMinutes, request.Service) : (session.StartUtc, session.EndUtc);
-        var quote = session is null ? ValidateQuote(entry, request, automaticBay ? 1 : request.ResourceIds.Length) : null;
-        BookingRules.ValidateWindow(request.Service, start, new DateTimeOffset(now));
+        var quote = session is null ? ValidateQuote(entry, request, automaticBay ? 1 : request.ResourceIds.Length, vipBays) : null;
+        BookingRules.ValidateWindow(reviewService, start, new DateTimeOffset(now));
         if (start <= now)
         {
             throw new ReservationValidationException("Choose a future reservation time.");
         }
 
-        var reviewDeadline = package != null ? now.AddHours(1) : GetReviewDeadline(request.Service, start, new DateTimeOffset(now));
+        var reviewDeadline = package != null ? now.AddHours(1) : GetReviewDeadline(reviewService, start, new DateTimeOffset(now));
         var reviewStart = package != null ? now : request.Service == "WholeShop" ? (DateTime?)null : ReviewClock.AddMinutes(new DateTimeOffset(now), 0, effectivePolicy);
-        var alertMinutes = request.Service == "Regular" ? new[] { 15, 25 } : new[] { 30, 50 };
+        var alertMinutes = reviewService == "Regular" ? new[] { 15, 25 } : new[] { 30, 50 };
         var deposit = quote?.DepositAmount ?? 0;
         if (session is not null && policy.Value.ReservationDepositsEnabled)
         {
@@ -154,7 +163,7 @@ public sealed partial class ReservationService(ReservationPersistence persistenc
         if (deposit > 0)
         {
             if (request.Service != "WholeShop")
-            { depositDeadline = DepositDeadline(request.Service, start, new DateTimeOffset(now), package is not null); }
+            { depositDeadline = DepositDeadline(reviewService, start, new DateTimeOffset(now), package is not null); }
             else if (policy.Value.ReservationDepositsEnabled)
             { depositDeadline = reviewDeadline; }
         }
@@ -194,7 +203,8 @@ public sealed partial class ReservationService(ReservationPersistence persistenc
             Attendees = request.Attendees,
             ContactBirthdate = request.ContactBirthdate,
             ContactAddress = request.ContactAddress?.Trim(),
-            NonPlayerGuests = request.NonPlayerGuests,
+            NonPlayerGuests = entry?.Pricing?.VipBayRate is not null && request.Participants.Length == 0
+                ? request.NonPlayerGuests ?? 0 : request.NonPlayerGuests,
             Notes = request.Notes?.Trim() ?? "",
             PrivacyAccepted = request.PrivacyAccepted,
             IdempotencyKey = request.IdempotencyKey,
@@ -205,7 +215,12 @@ public sealed partial class ReservationService(ReservationPersistence persistenc
         try
         {
             var saved = await persistence.InsertAsync(record, ct, depositDeadline.HasValue ? encryptedDepositReceipt : encryptedReceipt,
-                customerProfileId, validateCapacity: ValidateStoredCapacity,
+                customerProfileId, validateCapacity: (booking, bays) =>
+                {
+                    if (entry?.Pricing?.VipBayRate is not null && bays.Count(bay => bay.Service == "VIP") != vipBays)
+                    { throw new ReservationValidationException("A bay type changed. Review the updated price before submitting."); }
+                    ValidateStoredCapacity(booking, bays);
+                },
                 requireCoach: RequiresCoach(request.Service), automaticBay: automaticBay
                     ? bay => FitsSingleBay(MapResource(bay), request.Attendees, request.NonPlayerGuests) : null,
                 verifiedEmail: staffSource is null ? verifiedEmail : null);
@@ -312,8 +327,10 @@ public sealed partial class ReservationService(ReservationPersistence persistenc
         await LoadOperationalPolicyAsync(ct);
         ValidateDetails(request, demoAllowed);
         var now = (clock ?? TimeProvider.System).GetUtcNow();
-        effectivePolicy.ValidateCoverage(now, BookingRules.ReviewMinutes(request.Service));
         var entry = await ResolveBookingServiceAsync(request.Service, request.ServiceEntryId, ct);
+        var vipBays = await CountPricedVipBaysAsync(entry, request.ResourceIds, request.ResourceIds.Length, ct);
+        var reviewService = vipBays > 0 ? "VIP" : request.Service;
+        effectivePolicy.ValidateCoverage(now, BookingRules.ReviewMinutes(reviewService));
         if (request.ClassSessionId is not null)
         {
             BuildFamilyRoster(request, entry?.JuniorOnly == true);
@@ -329,8 +346,8 @@ public sealed partial class ReservationService(ReservationPersistence persistenc
         ValidateBaySelection(request, automaticBay);
         ValidateServiceCapacity(entry, request.Attendees);
         var (start, _) = PreviewServiceInterval(entry, request.Date, request.StartTime, request.DurationMinutes, request.Service);
-        BookingRules.ValidateWindow(request.Service, start, now);
-        GetReviewDeadline(request.Service, start, now);
+        BookingRules.ValidateWindow(reviewService, start, now);
+        GetReviewDeadline(reviewService, start, now);
         var available = await GetAvailabilityAsync(request.Date, request.StartTime, request.DurationMinutes, request.Service, ct, request.ServiceEntryId);
         if (request.Service == "WholeShop" && (available.Count == 0 || available.Any(bay => !bay.Available)))
         { throw new ReservationValidationException(BookingRules.WholeShopUnavailable, nameof(request.StartTime), availabilityChanged: true); }
@@ -350,12 +367,14 @@ public sealed partial class ReservationService(ReservationPersistence persistenc
         {
             throw new ReservationValidationException("Your selected bays are unavailable. Choose another time or bay before submitting.", nameof(request.ResourceIds), availabilityChanged: true);
         }
-        ValidateQuote(entry, request, request.ResourceIds.Length);
+        ValidateQuote(entry, request, request.ResourceIds.Length, vipBays);
         var selected = available.Where(bay => request.ResourceIds.Contains(bay.Resource.Id)).Select(bay => bay.Resource).ToArray();
         BookingRules.ValidateGuests(request.Service, selected, request.Attendees);
-        var participants = request.NonPlayerGuests is int visitors && request.Participants.Length == 0
+        var nonPlayers = entry?.Pricing?.VipBayRate is not null && request.Participants.Length == 0
+            ? request.NonPlayerGuests ?? 0 : request.NonPlayerGuests;
+        var participants = nonPlayers is int visitors && request.Participants.Length == 0
             ? DistributeGuests(selected, request.Attendees, visitors) : request.Participants;
-        ValidateBookingCapacity(request.Service, selected, request.Attendees, participants, allowEmptyBays: request.NonPlayerGuests.HasValue);
+        ValidateBookingCapacity(request.Service, selected, request.Attendees, participants, allowEmptyBays: nonPlayers.HasValue);
     }
 
     private static bool FitsSingleBay(ResourceDto bay, int attendees, int? nonPlayerGuests) =>

@@ -4,9 +4,18 @@ using HoleInHub.Data.Integrations;
 
 namespace HoleInHub.Business.Services;
 
-public sealed record KeySummary(string Id, string Name, string[] Permissions, DateTime ExpiresUtc, bool Revoked, string Subsystem);
+public sealed record KeySummary(string Id, string Name, string[] Permissions, DateTime ExpiresUtc, bool Revoked, string Subsystem)
+{
+    public DateTime? PausedUntilUtc { get; init; }
+}
+public sealed record IntegrationKeyCheck(int Status, string? Caller, int? RetryAfterSeconds = null);
 public sealed record IntegrationPermission(string Group, string Code, string Label, string Description, bool Live = false);
-public sealed record RequestSummary(string Id, string? KeyId, string Route, int Status, DateTime AtUtc, long DurationMs);
+public sealed record RequestSummary(string Id, string? KeyId, string Route, int Status, DateTime AtUtc, long DurationMs)
+{
+    public string? KeyName { get; init; }
+    public bool KeyPaused { get; init; }
+}
+public sealed record RequestLogPage(RequestSummary[] Items, string? Key, int Page, bool HasMore);
 public sealed class IntegrationAccess(IntegrationStore store, TimeProvider clock)
 {
     public const string AuthenticateOrdering = "ordering.sign-in";
@@ -70,18 +79,45 @@ public sealed class IntegrationAccess(IntegrationStore store, TimeProvider clock
         var inserted = await store.TryAddAsync(new(id, name.Trim(), Convert.ToHexString(Digest(secret)), permissions.Distinct().ToArray(), clock.GetUtcNow().UtcDateTime.AddDays(days), false) { Subsystem = string.Empty }, ct);
         return inserted ? secret : null;
     }
-    public async Task<(int Status, string? Caller)> CheckAsync(string token, string permission, CancellationToken ct)
+    public async Task<IntegrationKeyCheck> CheckAsync(string token, string permission, CancellationToken ct)
     {
-        if (token.Length != 97 || token[32] != '.') { return (401, null); }
+        if (token.Length != 97 || token[32] != '.') { return new(401, null); }
         var key = await store.FindAsync(token[..32], ct);
-        if (key == null || !CryptographicOperations.FixedTimeEquals(Digest(token), Convert.FromHexString(key.Digest))) { return (401, null); }
-        if (key.Revoked || key.ExpiresUtc <= clock.GetUtcNow().UtcDateTime) { return (401, key.Id); }
-        return (key.Permissions.Contains(permission) ? 200 : 403, key.Id);
+        if (key == null || !CryptographicOperations.FixedTimeEquals(Digest(token), Convert.FromHexString(key.Digest))) { return new(401, null); }
+        var now = clock.GetUtcNow().UtcDateTime;
+        if (key.Revoked || key.ExpiresUtc <= now) { return new(401, key.Id); }
+        if (!key.Permissions.Contains(permission)) { return new(403, key.Id); }
+        if (key.PausedUntilUtc is { } until && until > now)
+        { return new(503, key.Id, (int)Math.Ceiling((until - now).TotalSeconds)); }
+        return new(200, key.Id);
     }
-    public async Task<KeySummary[]> KeysAsync(CancellationToken ct) => (await store.ListAsync(ct)).Select(k => new KeySummary(k.Id, k.Name, k.Permissions, k.ExpiresUtc, k.Revoked, k.Subsystem)).ToArray();
+    public async Task<KeySummary[]> KeysAsync(CancellationToken ct) => (await store.ListAsync(ct))
+        .Select(k => new KeySummary(k.Id, k.Name, k.Permissions, k.ExpiresUtc, k.Revoked, k.Subsystem) { PausedUntilUtc = k.PausedUntilUtc }).ToArray();
+
+    public Task<bool> SetPauseAsync(string id, TimeSpan? duration, CancellationToken ct)
+    {
+        if (!Guid.TryParseExact(id, "N", out _) || duration <= TimeSpan.Zero || duration > TimeSpan.FromDays(1))
+        { return Task.FromResult(false); }
+        var now = clock.GetUtcNow().UtcDateTime;
+        return store.SetPauseAsync(id, now, duration is { } pause ? now.Add(pause) : null, ct);
+    }
     public Task DeleteAsync(string id, CancellationToken ct) => store.DeleteAsync(id, ct);
-    public async Task<RequestSummary[]> LogsAsync(string? key, CancellationToken ct) => (await store.LogsAsync(key, ct)).Select(r => new RequestSummary(r.Id, r.KeyId, r.Route, r.Status, r.AtUtc, r.DurationMs)).ToArray();
-    public Task LogAsync(RequestSummary r, CancellationToken ct) => store.LogAsync(new(r.Id, r.KeyId, r.Route, r.Status, r.AtUtc, r.DurationMs), ct);
+    public async Task<RequestLogPage> LogsAsync(string? key, int page, CancellationToken ct)
+    {
+        const int pageSize = 20;
+        page = Math.Clamp(page, 1, int.MaxValue / pageSize);
+        var logs = await store.LogsAsync(key, (page - 1) * pageSize, pageSize + 1, ct);
+        var items = logs.Take(pageSize).ToArray();
+        var ids = items.Select(r => r.KeyId).OfType<string>().Distinct().ToArray();
+        Dictionary<string, string> names = ids.Length == 0 ? [] : await store.LogKeyNamesAsync(ids, ct);
+        return new(items.Select(r => new RequestSummary(r.Id, r.KeyId, r.Route, r.Status, r.AtUtc, r.DurationMs)
+        {
+            KeyName = r.KeyId is null ? null : names.GetValueOrDefault(r.KeyId),
+            KeyPaused = r.KeyPaused
+        }).ToArray(), key, page, logs.Count > pageSize);
+    }
+    public Task LogAsync(RequestSummary r, CancellationToken ct) =>
+        store.LogAsync(new(r.Id, r.KeyId, r.Route, r.Status, r.AtUtc, r.DurationMs) { KeyPaused = r.KeyPaused }, ct);
 }
 
 

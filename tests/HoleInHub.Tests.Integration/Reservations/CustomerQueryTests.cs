@@ -44,6 +44,7 @@ public sealed class CustomerQueryTests(MongoDbFixture fixture) : IClassFixture<M
         var day = new DateOnly(2026, 10, 2);
         var start = DashboardMetrics.Utc(day);
         var current = Contact("account-one");
+        current.Status = "Completed";
         current.StartUtc = start;
         current.EndUtc = start.AddHours(1);
         var previous = Contact("account-one");

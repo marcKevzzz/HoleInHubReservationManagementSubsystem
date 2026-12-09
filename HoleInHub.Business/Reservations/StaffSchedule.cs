@@ -7,20 +7,26 @@ public sealed record StaffScheduleEntry(DateTime Start, DateTime End, string Sta
 {
     public bool HoldsCapacity => Status is "Pending" or "Confirmed" or "Checked-In" or "Blocked";
     public string[]? AllowedBayIds { get; init; }
+    public bool CombinedBayPricing { get; init; }
     public string? ClassSessionId { get; init; }
     public bool ScheduleChangePending { get; init; }
 }
 
 public sealed partial class ReservationService
 {
-    public async Task<(IReadOnlyList<DashboardBooking> Bookings, long Total)> GetScheduleListAsync(DateOnly from, DateOnly to, int page, CancellationToken ct)
+    public static IReadOnlyList<string> ScheduleListStatuses { get; } =
+        ["Pending", "Confirmed", "Checked-In", AttendanceRules.AwaitingSettlement, "Completed", "Cancelled", "Rejected", "Expired", "No-show"];
+
+    public async Task<(IReadOnlyList<DashboardBooking> Bookings, long Total)> GetScheduleListAsync(DateOnly from, DateOnly to, int page, CancellationToken ct, string? status = null)
     {
         if (from > to || from.Year < 2000 || to.Year > 2100)
         {
             throw new ReservationValidationException("Choose a start date on or before the end date, between 2000 and 2100.");
         }
         if (page < 1 || page - 1 > int.MaxValue / 20) { throw new ReservationValidationException("Choose a valid page."); }
-        var (rows, total) = await persistence.ReadScheduleListAsync(DashboardMetrics.Utc(from), DashboardMetrics.Utc(to.AddDays(1)), page, ct);
+        if (status is not null && !ScheduleListStatuses.Contains(status))
+        { throw new ReservationValidationException("Choose a listed reservation status."); }
+        var (rows, total) = await persistence.ReadScheduleListAsync(DashboardMetrics.Utc(from), DashboardMetrics.Utc(to.AddDays(1)), page, ct, status);
         return (rows.Select(ToScheduleBooking).ToArray(), total);
     }
 
@@ -52,10 +58,15 @@ public sealed partial class ReservationService
         {
             var entries = bookings.Where(booking => booking.ResourceIds.Contains(bay.Id)
                     && (booking.ClassSessionId is null || !juniorClassIds.Contains(booking.ClassSessionId)))
-                .Select(booking => ScheduleEntry(booking) with
+                .Select(booking =>
                 {
-                    AllowedBayIds = offerings.FirstOrDefault(item => item.Id == (booking.ServiceEntryId ?? booking.Service)
-                        && item.BookingService == booking.Service)?.AllowedBayIds
+                    var offering = offerings.FirstOrDefault(item => item.Id == (booking.ServiceEntryId ?? booking.Service)
+                        && item.BookingService == booking.Service);
+                    return ScheduleEntry(booking) with
+                    {
+                        AllowedBayIds = offering?.AllowedBayIds,
+                        CombinedBayPricing = offering?.Pricing?.VipBayRate is not null
+                    };
                 })
                 .Concat(juniorClasses.Where(item => item.ResourceIds.Contains(bay.Id))
                     .Select(item => new StaffScheduleEntry(Local(item.StartUtc), Local(item.EndUtc), "Confirmed",

@@ -54,16 +54,22 @@ public sealed partial class ServiceEditorForm
     public int ClassCount { get; set; }
     public decimal WholeDayRate { get; set; }
     public List<PricingBandForm> Bands { get; set; } = [];
+    public decimal? VipBayRate { get; set; }
+    public List<PricingBandForm> VipBayBands { get; set; } = [];
     public List<RentalPriceForm> RentalOverrides { get; set; } = [];
 
     public ServicePricing PricingRulesFromForm()
     {
+        if (BookingService == "Regular" && !VipBayRate.HasValue && VipBayBands.Count > 0)
+        { throw new PricingValidationException("VipBayRate", "Enter a VIP base rate before adding VIP rate bands."); }
         var pricing = new ServicePricing
         {
             BaseRate = RateAmount ?? 0m,
             ClassCount = PricingRules.IsPackage(BookingService) ? ClassCount : 0,
             WholeDayRate = BookingService == "WholeShop" ? WholeDayRate : 0,
             Bands = BookingService != "WholeShop" && !PricingRules.IsPackage(BookingService) ? Bands.Select(row => row.ToBand()).ToArray() : [],
+            VipBayRate = BookingService == "Regular" ? VipBayRate : null,
+            VipBayBands = BookingService == "Regular" && VipBayRate.HasValue ? VipBayBands.Select(row => row.ToBand()).ToArray() : [],
             RentalOverrides = BookingService == "WholeShop" ? RentalOverrides.Select(row => row.ToOverride()).ToArray() : []
         };
         if (SeasonalRental.IsPackage(Id))
@@ -91,6 +97,8 @@ public sealed partial class ServiceEditorForm
         ClassCount = pricing.ClassCount;
         WholeDayRate = pricing.WholeDayRate;
         Bands = pricing.Bands.Select(PricingBandForm.From).ToList();
+        VipBayRate = pricing.VipBayRate;
+        VipBayBands = pricing.VipBayBands.Select(PricingBandForm.From).ToList();
         RentalOverrides = pricing.RentalOverrides.Select(RentalPriceForm.From).ToList();
         return this;
     }

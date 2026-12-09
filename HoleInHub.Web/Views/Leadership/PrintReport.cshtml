@@ -1,0 +1,249 @@
+@using System.Globalization
+@using HoleInHub.Business.Reservations
+@model PrintReportViewModel
+@{
+    Layout = null;
+    var report = Model.Report;
+    var trends = report.Trends!;
+    var from = Model.From.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    var to = Model.To.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    var period = $"{Model.From:d MMM yyyy} – {Model.To:d MMM yyyy}";
+    var service = string.IsNullOrEmpty(Model.Service) ? "All services" : DashboardMetrics.ServiceLabel(Model.Service);
+    var status = string.IsNullOrEmpty(Model.Status) ? "All statuses" : Model.Status;
+    var counts = report.Rows.CountBy(row => row.Status).ToDictionary();
+    var days = trends.Days.GroupBy(row => row.Date.DayOfWeek).ToDictionary(group => group.Key, group => group.Count());
+    var weekdays = Enumerable.Range(1, 7).Select(day => (DayOfWeek)(day % 7)).ToArray();
+    var demand = trends.Demand.GroupBy(row => (row.Date.DayOfWeek, row.Hour))
+        .ToDictionary(group => group.Key, group => group.Sum(row => row.Counts.Total));
+    var ranked = demand.OrderByDescending(item => item.Value / (double)days[item.Key.DayOfWeek])
+        .ThenByDescending(item => item.Value).ThenBy(item => Array.IndexOf(weekdays, item.Key.DayOfWeek))
+        .ThenBy(item => item.Key.Hour).ToArray();
+    var maximum = demand.Values.DefaultIfEmpty(0).Max();
+    var firstHour = Math.Min(10, ranked.Select(row => row.Key.Hour).DefaultIfEmpty(10).Min());
+    var bays = trends.Bays.GroupBy(row => row.BayId).Select(group =>
+    {
+        var comparable = group.Where(row => row.AvailableHours.HasValue).ToArray();
+        var available = comparable.Sum(row => row.AvailableHours.GetValueOrDefault());
+        var utilization = available > 0 ? comparable.Sum(row => row.ReservedAvailableHours.GetValueOrDefault()) / available : (double?)null;
+        return new { group.Key, group.First().Name, Reserved = group.Sum(row => row.ReservedHours),
+            Available = comparable.Length > 0 ? available : (double?)null, Utilization = utilization };
+    }).OrderByDescending(row => row.Utilization).ThenBy(row => row.Name).ThenBy(row => row.Key).ToArray();
+    var services = trends.Services.GroupBy(row => row.Service).OrderByDescending(group => group.Sum(row => row.Counts.Total))
+        .ThenBy(group => group.Key).ToArray();
+    var noShows = report.Outcomes.NoShows;
+    string Hour(int hour) => hour.ToString("00", CultureInfo.InvariantCulture) + ":00";
+    string Hours(double hours) => hours.ToString("0.##", CultureInfo.InvariantCulture);
+    string Local(DateTime utc) => DashboardMetrics.Local(utc).ToString("dd MMM yyyy HH:mm", CultureInfo.InvariantCulture);
+}
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Reservation Performance Report | Hole In Hub</title>
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" media="screen" />
+    <link rel="stylesheet" href="~/css/report-print.css" asp-append-version="true" />
+    <script src="~/js/vendor/gsap.min.js" asp-append-version="true" defer></script>
+    <script src="~/js/button-motion.js" asp-append-version="true" defer></script>
+    <script src="~/js/report-print.js" asp-append-version="true" defer></script>
+</head>
+<body>
+    <nav class="print-toolbar" aria-label="Report actions">
+        <a class="flow-back" asp-action="Reports" asp-route-from="@from" asp-route-to="@to"
+           asp-route-service="@Model.Service" asp-route-status="@Model.Status"><partial name="_BackArrow" /> Back to Reports</a>
+        <button class="button" type="button" data-no-icon data-print-report>Print / Save PDF</button>
+    </nav>
+    <main>
+        <section class="report-page" aria-labelledby="owner-summary">
+            <header class="report-header">
+                <img src="~/media/brand/wordmark-hq.webp" alt="Hole In Hub logo" width="144" height="48" />
+                <p class="business-name">Hole In Hub Golf &amp; Lounge</p>
+                <h1>Reservation Performance Report</h1>
+                <dl class="filters">
+                    <div><dt>Period</dt><dd>@period</dd></div>
+                    <div><dt>Service</dt><dd>@service</dd></div>
+                    <div><dt>Reservation list status</dt><dd>@status</dd></div>
+                    <div><dt>Generated</dt><dd>@Model.GeneratedAt.ToString("dd MMM yyyy, HH:mm", CultureInfo.InvariantCulture) Manila time</dd></div>
+                </dl>
+                <p class="note">Analytics cover all statuses in the selected period and service. The status filter applies to the reservation details.</p>
+            </header>
+            <h2 id="owner-summary">Owner summary</h2>
+            @if (Model.PreviousPeriod is { } previous && Model.PreviousCounts is not null)
+            {
+                <p class="note">Compared with @previous.From.ToString("d MMM yyyy") – @previous.To.ToString("d MMM yyyy"), using the same service filter.</p>
+            }
+            <dl class="metrics">
+                @foreach (var label in new[] { "Total reservations", "Completed", "Cancelled", "No-show" })
+                {
+                    var total = label == "Total reservations";
+                    var value = total ? report.Rows.Count : counts.GetValueOrDefault(label);
+                    <div>
+                        <dt>@(label == "No-show" ? "No-shows" : label)</dt><dd>@value</dd>
+                        @if (Model.PreviousCounts is { } baseline)
+                        {
+                            var difference = value - (total ? baseline.Values.Sum() : baseline.GetValueOrDefault(label));
+                            <dd class="change">@(difference == 0 ? "No change" : difference.ToString("+0;-0", CultureInfo.InvariantCulture))</dd>
+                        }
+                    </div>
+                }
+            </dl>
+            <h2>Decisions to review</h2>
+            @if (report.Rows.Count == 0)
+            {
+                <p>No reservations match this date range and service.</p>
+            }
+            else
+            {
+                <table>
+                    <thead><tr><th scope="col">What stood out</th><th scope="col">Decision to consider</th></tr></thead>
+                    <tbody>
+                        @if (ranked.Length > 0)
+                        {
+                            var peak = ranked[0];
+                            <tr><th scope="row">Peak demand · @peak.Key.DayOfWeek @Hour(peak.Key.Hour)</th><td>Check staffing and bay coverage for this slot.</td></tr>
+                        }
+                        @if (ranked.Length > 1 && ranked[^1].Value / (double)days[ranked[^1].Key.DayOfWeek] <
+                            ranked[0].Value / (double)days[ranked[0].Key.DayOfWeek])
+                        {
+                            var quiet = ranked[^1];
+                            <tr><th scope="row">Lower observed demand · @quiet.Key.DayOfWeek @Hour(quiet.Key.Hour)</th><td>Consider an off-peak offer.</td></tr>
+                        }
+                        @if (noShows.Eligible > 0)
+                        {
+                            <tr><th scope="row">No-show rate · @noShows.Display (@noShows.Count of @noShows.Eligible)</th><td>Review reminder timing and follow-up when missed sessions recur.</td></tr>
+                        }
+                    </tbody>
+                </table>
+                <p class="note">The no-show rate uses attended sessions plus no-shows scheduled to start during the period.</p>
+            }
+        </section>
+
+        <section class="report-page" aria-labelledby="demand-usage">
+            <h2 id="demand-usage">Demand and bay usage</h2>
+            <p class="note">@period · @service · Manila time</p>
+            <div class="trend-columns">
+                <div>
+                    <h3>Submitted demand</h3>
+                    <p class="note">Saved reservations by scheduled start hour. Shading shows total volume.</p>
+                    @if (ranked.Length == 0)
+                    {
+                        <p>No submitted reservations start in this period.</p>
+                    }
+                    else
+                    {
+                        <table class="heatmap">
+                            <thead><tr><th scope="col">Hour</th>@foreach (var day in weekdays) { <th scope="col">@(day.ToString()[..3])</th> }</tr></thead>
+                            <tbody>
+                            @for (var hour = firstHour; hour < 24; hour++)
+                            {
+                                <tr>
+                                    <th scope="row">@Hour(hour)</th>
+                                    @foreach (var day in weekdays)
+                                    {
+                                        var value = demand.GetValueOrDefault((day, hour));
+                                        var level = (int)Math.Ceiling(value * 4d / maximum);
+                                        <td data-level="@level">@(days.ContainsKey(day) ? value.ToString() : "–")</td>
+                                    }
+                                </tr>
+                            }
+                            </tbody>
+                        </table>
+                        <p class="note">Dates per weekday · @string.Join(" · ", weekdays.Where(days.ContainsKey).Select(day => $"{day.ToString()[..3]} {days[day]}"))</p>
+                        <h3>Top slots by requests per matching day</h3>
+                        <ol class="slots">
+                            @foreach (var slot in ranked.Take(3))
+                            {
+                                <li>@slot.Key.DayOfWeek @Hour(slot.Key.Hour) · @Hours(slot.Value / (double)days[slot.Key.DayOfWeek]) per day</li>
+                            }
+                        </ol>
+                    }
+                </div>
+                <div>
+                    <h3>Estimated bay utilization</h3>
+                    <p class="note">Reserved time within available hours, after schedule blocks. Availability uses the current bay catalog.</p>
+                    @if (bays.Length == 0) { <p>No bay usage data for this period.</p> }
+                    <ul class="bays">
+                        @foreach (var bay in bays)
+                        {
+                            <li>
+                                <strong>@bay.Name</strong> <span>@(bay.Utilization?.ToString("0.#%", CultureInfo.InvariantCulture) ?? "–")</span>
+                                @if (bay.Utilization is { } utilization)
+                                {
+                                    <meter min="0" max="1" value="@Math.Clamp(utilization, 0, 1).ToString(CultureInfo.InvariantCulture)" aria-label="@bay.Name utilization"></meter>
+                                }
+                                <small>@Hours(bay.Reserved) h reserved · @(bay.Available is { } available ? $"{Hours(available)} h available" : "Availability unavailable")</small>
+                            </li>
+                        }
+                    </ul>
+                </div>
+            </div>
+        </section>
+
+        <section class="report-page" aria-labelledby="services-outcomes">
+            <h2 id="services-outcomes">Service performance and booking outcomes</h2>
+            <p class="note">@period · @service · Manila time</p>
+            @if (services.Length == 0) { <p>No service activity in this period.</p> }
+            else
+            {
+                <table class="numbers">
+                    <thead><tr><th scope="col">Service</th><th scope="col">Reservations</th><th scope="col">Completed</th><th scope="col">Cancelled</th><th scope="col">No-shows</th><th scope="col">Bay-hours</th></tr></thead>
+                    <tbody>
+                        @foreach (var group in services)
+                        {
+                            <tr><th scope="row">@group.Key</th><td>@group.Sum(row => row.Counts.Total)</td>
+                                @foreach (var outcome in new[] { "Completed", "Cancelled", "No-show" })
+                                {
+                                    <td>@group.Sum(row => row.Counts.Statuses.GetValueOrDefault(outcome))</td>
+                                }
+                                <td>@Hours(group.Sum(row => row.ReservedHours))</td></tr>
+                        }
+                    </tbody>
+                </table>
+            }
+            <div class="trend-columns">
+                <div>
+                    <h3>Reservation status breakdown</h3>
+                    <table class="numbers">
+                        <thead><tr><th scope="col">Status</th><th scope="col">Total</th></tr></thead>
+                        <tbody>
+                            @foreach (var outcome in new[] { "Pending", "Confirmed", "Checked-In", "Awaiting settlement", "Completed", "Cancelled", "No-show", "Expired", "Rejected" }.Union(counts.Keys))
+                            {
+                                <tr><th scope="row">@outcome</th><td>@counts.GetValueOrDefault(outcome)</td></tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <div>
+                    <h3>Customer trends</h3>
+                    <dl class="customers">
+                        <div><dt>New customers</dt><dd>@report.NewCustomers</dd></div>
+                        <div><dt>Returning customers</dt><dd>@report.ReturningCustomers</dd></div>
+                        <div><dt>Unmatched reservations</dt><dd>@report.UnmatchedReservations</dd></div>
+                    </dl>
+                    <p class="note">Customer counts use distinct matched profiles for completed sessions and sessions awaiting settlement.</p>
+                </div>
+            </div>
+        </section>
+
+        <section class="report-page" aria-labelledby="reservation-details">
+            <h2 id="reservation-details">Reservation details</h2>
+            <p class="note">@period · @service · @status · Manila time</p>
+            @if (Model.Details.Count == 0) { <p>No reservations match these filters.</p> }
+            else
+            {
+                <table>
+                    <thead><tr><th scope="col">Reservation ID</th><th scope="col">Service</th><th scope="col">Bays</th><th scope="col">Start</th><th scope="col">End</th><th scope="col">Status</th></tr></thead>
+                    <tbody>
+                        @foreach (var row in Model.Details)
+                        {
+                            <tr><th scope="row">@row.Reference</th><td>@row.Service</td><td>@string.Join(", ", row.Bays)</td>
+                                <td>@Local(row.StartUtc)</td><td>@Local(row.EndUtc)</td><td>@row.Status</td></tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </section>
+        <footer class="report-footer">Hole In Hub Golf &amp; Lounge · @period · Manila time</footer>
+    </main>
+</body>
+</html>

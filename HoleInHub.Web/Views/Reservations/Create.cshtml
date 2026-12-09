@@ -176,6 +176,7 @@ else
 							</span>
 							<input type="radio" name="Service" id="service-@item.Id" value="@key" checked="@(defaultProgram is null && item.Id == defaultExperience?.Id)" required
 								   disabled="@(change is null && item.BookingService == "KpgaGroup")" data-booking-type="@item.BookingService" data-max-pax="@item.MaxPax" data-availability="@availability"
+                                   data-combined-bay-pricing="@(item.CombinedBayPricing ? "true" : null)"
 							   data-inclusions="@(HoleInHub.Data.Services.SeasonalRental.IsPackage(item.Id) ? item.Summary : null)" data-auto-bay="@(BookingRules.AssignsSingleBay(item.BookingService, item.CustomerSelectsBays) ? "true" : "false")"
                                data-allowed-bays="@(item.AllowedBayIds is null ? null : System.Text.Json.JsonSerializer.Serialize(item.AllowedBayIds))" />
 						</label>
@@ -286,10 +287,14 @@ else
 	</fieldset>
 	<fieldset class="booking-step booking-review-step">
 		<legend>@T("REVIEW YOUR REQUEST")</legend>
-		<div class="review-card">
+		<div class="review-card @(change is null ? null : "change-review-card")">
 			<div class="review-card-body">
-				<div class="review-card-head"><span class="eyebrow">@T("FINAL CHECK")</span><div class="review-heading-row"><h3 id="review-service">@T("Regular simulator bay")</h3></div><p class="review-description">@T("Please confirm these details before you send your request.")</p></div>
-				@if (change is not null) { <h4>@T(editable ? "Requested reservation" : "Requested schedule")</h4> }
+				<div class="review-card-head">
+                    @if (change is null) { <span class="eyebrow">@T("FINAL CHECK")</span> }
+                    <div class="review-heading-row"><h3 id="review-service">@T("Regular simulator bay")</h3></div>
+                    <p class="review-description">@T("Please confirm these details before you send your request.")</p>
+                </div>
+				@if (change is not null) { <h4 class="change-review-heading">@T(editable ? "Requested reservation" : "Requested schedule")</h4> }
 				<dl id="review-selection" class="review-list" aria-live="polite"></dl>
                 @if (ViewData["ChangeQuoteTotal"] is decimal proposedTotal)
                 {
@@ -300,11 +305,13 @@ else
                     var originalStart = StaffReviewQueue.Local(booking.StartUtc);
                     var originalEnd = StaffReviewQueue.Local(booking.EndUtc);
                     var originalBays = string.Join(", ", booking.ResourceIds.Select(id => booking.ResourceNames.GetValueOrDefault(id, id)));
+            <div class="change-review-original">
+            <h4 class="change-review-heading">@T("Current reservation")</h4>
             <dl class="booking-facts">
                 @if (editable)
                 {
                     <div><dt>@T("Current experience")</dt><dd>@T(booking.RentalTitle ?? ReservationLabels.Service(booking.Service))</dd></div>
-                    <div><dt>@T("Current booking total")</dt><dd>@((booking.AgreedVipPrice ?? booking.RentalTotal)?.ToString("N2") ?? "—")</dd></div>
+                    <div><dt>@T("Current booking total")</dt><dd>@((booking.AgreedVipPrice ?? booking.RentalTotal) is decimal currentTotal ? $"₱{currentTotal:N2}" : "—")</dd></div>
                     <div><dt>@T("Contact details")</dt><dd>@booking.FirstName @booking.LastName · @booking.Phone · @booking.ContactEmail</dd></div>
                 }
                 <div><dt>@T("Original schedule")</dt><dd>@originalStart.ToString("ddd, d MMM yyyy, h:mm tt")–@originalEnd.ToString("h:mm tt")<br />@originalBays</dd></div>
@@ -316,6 +323,7 @@ else
                 }
             </dl>
             <p class="change-policy">@T("Your original booking stays reserved until staff approves.")</p>
+            </div>
                 }
                 else
                 {

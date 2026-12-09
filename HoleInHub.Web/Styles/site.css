@@ -1711,6 +1711,13 @@ button.flow-back{border:0;background:transparent;cursor:pointer}
 
 .api-heading { display:flex; justify-content:space-between; align-items:center; gap:1rem; }
 .api-workspace .staff-empty-state { display:grid; justify-items:center; text-align:center; }
+.staff-shell .api-workspace :is(.api-log-status,.api-key-status)[data-tone=success] {background:var(--color-booking-confirmed);color:var(--color-booking-confirmed-ink)}
+.staff-shell .api-workspace :is(.api-log-status,.api-key-status)[data-tone=warning] {background:var(--color-booking-pending);color:var(--color-booking-pending-ink)}
+.staff-shell .api-workspace :is(.api-log-status,.api-key-status)[data-tone=error] {background:color-mix(in srgb,var(--color-error) 9%,var(--color-paper));color:var(--color-error)}
+.staff-shell .api-key-table thead .api-key-actions-heading {text-align:right}
+.api-key-actions {display:inline-flex;align-items:center;justify-content:flex-end;gap:4px}
+.staff-shell .api-key-actions [data-tone=warning] {--row-action-color:var(--color-booking-pending-ink)}
+.staff-shell .api-key-actions [data-tone=error] {--row-action-color:var(--color-error)}
 .api-editor { display:grid; gap:2rem; }
 .api-editor .validation-summary-valid { display:none; }
 .api-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1.5rem; align-items:end; }

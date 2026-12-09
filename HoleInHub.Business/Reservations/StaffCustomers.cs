@@ -17,7 +17,7 @@ public sealed partial class ReservationService
             .ToDictionary(row => row.Id, row => row.Account!);
     }
 
-    public async Task<StaffCustomerDirectory> SearchCustomersAsync(string? search, int page, CancellationToken ct)
+    public async Task<StaffCustomerDirectory> SearchCustomersAsync(string? search, int page, CancellationToken ct, bool newestFirst = false)
     {
         var term = search?.Trim() ?? "";
         if (term.Length is 1 or > 100)
@@ -32,7 +32,7 @@ public sealed partial class ReservationService
             phones = digits.Length == 12 && digits.StartsWith("63", StringComparison.Ordinal) ? [digits, "0" + digits[2..]]
                 : digits.Length == 11 && digits.StartsWith('0') ? [digits, "63" + digits[1..]] : [digits];
         }
-        var result = await persistence.SearchCustomersAsync(term, phones, page, ct);
+        var result = await persistence.SearchCustomersAsync(term, phones, page, ct, newestFirst);
         return new(result.Items.Select(Contact).ToArray(), term, page, result.HasMore);
     }
 

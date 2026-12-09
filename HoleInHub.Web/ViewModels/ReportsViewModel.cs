@@ -9,3 +9,7 @@ public sealed record ReportsViewModel(DateOnly From, DateOnly To, string? Servic
 
 public sealed record ReportListViewModel(DateOnly From, DateOnly To, string? Service, string? Status, int Page,
     int PageCount, IReadOnlyList<DashboardBooking> Rows, IReadOnlyDictionary<string, int> Counts);
+
+public sealed record PrintReportViewModel(DateOnly From, DateOnly To, string? Service, string? Status,
+    DateTime GeneratedAt, ReservationReport Report, (DateOnly From, DateOnly To)? PreviousPeriod,
+    IReadOnlyDictionary<string, int>? PreviousCounts, IReadOnlyList<DashboardBooking> Details);
