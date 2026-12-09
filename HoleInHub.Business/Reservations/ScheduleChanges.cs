@@ -56,6 +56,12 @@ public sealed partial class ReservationService
         var target = resourceId is null ? null : (await GetCatalogAsync(ct)).FirstOrDefault(bay => bay.Id == resourceId);
         var offering = await ResolveBookingServiceAsync(booking.Service, booking.ServiceEntryId, ct, existingBooking: true);
         var assigned = target is not null && offering?.AllowedBayIds?.Contains(target.Id) == true;
+        if (offering?.Pricing?.VipBayRate is not null && target is not null && sourceResourceId is not null)
+        {
+            var source = (await GetCatalogAsync(ct)).FirstOrDefault(bay => bay.Id == sourceResourceId);
+            if (!assigned || source?.Service != target.Service)
+            { throw new ReservationValidationException("Use the reservation change form to switch to a different bay type or service."); }
+        }
         var upgrading = !assigned && target?.Service == "VIP" && booking.Service == "Regular";
         if (!assigned)
         { ValidateTimelineServiceChange(booking.Service, target?.Service ?? booking.Service, booking.ResourceIds.Length, confirmVipUpgrade); }
@@ -68,7 +74,8 @@ public sealed partial class ReservationService
         var (start, end) = await PreviewBookingIntervalAsync(date, time, duration,
             upgrading ? "VIP" : booking.Service, ct, upgrading ? null : booking.ServiceEntryId, existingBooking: !upgrading);
         var destination = upgrading ? await ResolveBookingServiceAsync("VIP", null, ct, existingBooking: true) : offering;
-        CheckDepositChange(booking, PriceBooking(destination, upgrading ? "VIP" : booking.Service, date, time, duration, resources.Length));
+        var vipBays = await CountPricedVipBaysAsync(destination, resources, resources.Length, ct);
+        CheckDepositChange(booking, PriceBooking(destination, upgrading ? "VIP" : booking.Service, date, time, duration, resources.Length, vipBays));
         var now = (clock ?? TimeProvider.System).GetUtcNow();
         var proposal = new ScheduleChangeRecord { Id = commandId, PayloadHash = hash, StartUtc = start, EndUtc = end };
         try
@@ -116,13 +123,16 @@ public sealed partial class ReservationService
     }
 
     public async Task<BookingPriceQuote> GetReservationChangeQuoteAsync(ReservationDto booking, DateOnly date, TimeOnly time, int duration,
-        string service, string? entryId, int bayCount, CancellationToken ct)
+        string service, string? entryId, int bayCount, CancellationToken ct, string[]? resources = null)
     {
         var offering = await ResolveChangedServiceAsync(booking, service, entryId, ct);
         var (start, end) = PreviewServiceInterval(offering, date, time, duration, service);
-        var quote = PriceBooking(offering, service, date, time, duration, bayCount);
+        resources ??= booking.ResourceIds;
+        var vipBays = await CountPricedVipBaysAsync(offering, resources, bayCount, ct);
+        var quote = PriceBooking(offering, service, date, time, duration, bayCount, vipBays);
         return KeepsService(booking, service, entryId) && start == booking.StartUtc && end == booking.EndUtc
-            && bayCount == booking.ResourceIds.Length && (booking.AgreedVipPrice ?? booking.RentalTotal) is decimal total
+            && bayCount == booking.ResourceIds.Length && (offering?.Pricing?.VipBayRate is null || resources.ToHashSet().SetEquals(booking.ResourceIds))
+            && (booking.AgreedVipPrice ?? booking.RentalTotal) is decimal total
             ? quote with { Total = total } : quote;
     }
 
@@ -190,7 +200,12 @@ public sealed partial class ReservationService
         var (start, end) = await PreviewBookingIntervalAsync(command.Date, command.StartTime, command.DurationMinutes,
             booking.Service, ct, booking.ServiceEntryId, existingBooking: true);
         var quote = await GetReservationChangeQuoteAsync(booking, command.Date, command.StartTime, command.DurationMinutes,
-            booking.Service, booking.ServiceEntryId, booking.ResourceIds.Length, ct);
+            booking.Service, booking.ServiceEntryId, booking.ResourceIds.Length, ct, requested);
+        var offering = await ResolveBookingServiceAsync(booking.Service, booking.ServiceEntryId, ct, existingBooking: true);
+        if (offering?.Pricing?.VipBayRate is not null &&
+            (await CountPricedVipBaysAsync(offering, requested ?? booking.ResourceIds, booking.ResourceIds.Length, ct)
+                != await CountPricedVipBaysAsync(offering, booking.ResourceIds, booking.ResourceIds.Length, ct)))
+        { throw new ReservationValidationException("Use the reservation change form to switch bay types and review the new price."); }
         CheckDepositChange(booking, quote);
         Dictionary<string, string> requestedNames = [];
         if (requested is not null)
@@ -297,7 +312,7 @@ public sealed partial class ReservationService
             && nonPlayers == booking.NonPlayerGuests && notes == booking.Notes)
         { throw new ReservationValidationException("Edit at least one reservation detail before submitting."); }
         var quote = await GetReservationChangeQuoteAsync(booking, command.Date, command.StartTime, command.DurationMinutes,
-            edits.Service, edits.ServiceEntryId, requested.Length, ct);
+            edits.Service, edits.ServiceEntryId, requested.Length, ct, requested);
         if (!keepsBays) { CheckDepositChange(booking, quote); }
         if (!keepsBays || edits.QuoteKey is not null)
         {
@@ -337,18 +352,26 @@ public sealed partial class ReservationService
         }
         try
         {
-            if (approve && policy.Value.ReservationDepositsEnabled && await persistence.ByIdAsync(id, ct) is
+            if (approve && await persistence.ByIdAsync(id, ct) is
                 { ScheduleChange: { Status: "Pending" } change } current && change.Id == proposal)
             {
                 var booking = Map(current);
                 var local = TimeZoneInfo.ConvertTimeFromUtc(change.StartUtc, ReservationRules.Manila);
                 var service = change.Details?.Service ?? booking.Service;
                 var serviceId = change.Details is null ? booking.ServiceEntryId : change.Details.ServiceEntryId;
-                if (change.StartUtc != booking.StartUtc || change.EndUtc != booking.EndUtc
-                    || !KeepsService(booking, service, serviceId) || resources.Length != booking.ResourceIds.Length)
+                var offering = await ResolveBookingServiceAsync(service, serviceId, ct, existingBooking: true);
+                if (offering?.Pricing?.VipBayRate is not null && change.Details is null)
+                {
+                    var reviewed = change.ResourceIds.Length == 0 ? booking.ResourceIds : change.ResourceIds;
+                    if (await CountPricedVipBaysAsync(offering, reviewed, reviewed.Length, ct)
+                        != await CountPricedVipBaysAsync(offering, resources, resources.Length, ct))
+                    { throw new ReservationValidationException("Choose replacement bays matching the reviewed Regular and VIP mix."); }
+                }
+                if (policy.Value.ReservationDepositsEnabled && (change.StartUtc != booking.StartUtc || change.EndUtc != booking.EndUtc
+                    || !KeepsService(booking, service, serviceId) || resources.Length != booking.ResourceIds.Length))
                 {
                     var quote = await GetReservationChangeQuoteAsync(booking, DateOnly.FromDateTime(local), TimeOnly.FromDateTime(local),
-                        (int)(change.EndUtc - change.StartUtc).TotalMinutes, service, serviceId, resources.Length, ct);
+                        (int)(change.EndUtc - change.StartUtc).TotalMinutes, service, serviceId, resources.Length, ct, resources);
                     CheckDepositChange(booking, quote);
                 }
             }

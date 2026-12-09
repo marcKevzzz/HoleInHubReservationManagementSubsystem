@@ -734,8 +734,6 @@
       }
     },
     "DepositDeadlineUtc": { "bsonType": "date" },
-    "DemoDepositCheckout": { "bsonType": "bool" },
-    "BookingCustomerKey": { "bsonType": "string", "pattern": "^[0-9a-f]{64}$" },
     "PosDepositRefund": {
       "bsonType": "object",
       "required": ["EventId", "PaymentReference", "Amount", "VerifiedUtc", "KeyId"],
@@ -755,7 +753,9 @@
         "CancelledUtc": { "bsonType": "date" },
         "NextAttemptUtc": { "bsonType": "date" }
       }
-    }
+    },
+    "BookingCustomerKey": { "bsonType": "string", "pattern": "^[0-9a-f]{64}$" },
+    "DemoDepositCheckout": { "bsonType": "bool" }
   },
   "oneOf": [
     {

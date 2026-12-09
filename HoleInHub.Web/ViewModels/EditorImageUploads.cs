@@ -2,6 +2,11 @@ namespace HoleInHubReservationManagementSubsystem.ViewModels;
 
 internal static class EditorImageUploads
 {
+    public static string[] FileNames(IEnumerable<IFormFile> files) => files
+        .Select(file => Path.GetFileName(file.FileName.Replace('\\', '/')))
+        .Select(name => new string(name.Where(character => !char.IsControl(character)).Take(255).ToArray()))
+        .ToArray();
+
     public static async Task<IReadOnlyList<byte[]>> ReadAsync(IReadOnlyList<IFormFile> files, CancellationToken ct)
     {
         if (files.Count > 8 || files.Any(file => file.Length > 12 * 1024 * 1024)

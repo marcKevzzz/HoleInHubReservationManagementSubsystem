@@ -16,10 +16,19 @@ public sealed record ReservationReport(IReadOnlyList<DashboardBooking> Rows, IRe
     public IReadOnlyList<ReportCustomer> Customers { get; init; } = [];
     public IReadOnlyList<ReportCancellation> Cancellations { get; init; } = [];
     public IReadOnlyList<DashboardBooking> Unmatched { get; init; } = [];
+    public ReportTrends? Trends { get; init; }
 }
 
 public sealed partial class ReservationService
 {
+    public async Task<IReadOnlyDictionary<string, int>?> GetReportComparisonAsync(
+        DateOnly from, DateOnly to, string? service, CancellationToken ct)
+    {
+        var (counts, total) = await persistence.ReadReportStatusCountsAsync(
+            DashboardMetrics.Utc(from), DashboardMetrics.Utc(to.AddDays(1)), service, ct);
+        return total <= 20000 ? counts : null;
+    }
+
     public async Task<(Dictionary<string, int> Counts, DashboardBooking[] Rows, int Page, int Pages)> GetReportListAsync(
         DateOnly from, DateOnly to, string? service, string? status, int page, CancellationToken ct)
     {
@@ -44,7 +53,8 @@ public sealed partial class ReservationService
         }
     }
 
-    public async Task<ReservationReport> GetReportAsync(DateOnly from, DateOnly to, string? service, CancellationToken ct, bool includeExportDetails = false)
+    public async Task<ReservationReport> GetReportAsync(DateOnly from, DateOnly to, string? service, CancellationToken ct,
+        bool includeExportDetails = false, bool includeCsvTrends = false)
     {
         DashboardMetrics.ValidateRange(from, to);
         var start = DashboardMetrics.Utc(from);
@@ -61,6 +71,15 @@ public sealed partial class ReservationService
         ValidateReportSize(outcomes.Count);
         var cancellations = includeExportDetails ? await persistence.ReadReportCancellationsAsync(start, end, service, ct) : [];
         ValidateReportSize(cancellations.Count);
+        ReportTrends? trends = null;
+        if (includeCsvTrends)
+        {
+            var directory = persistence.ReadResourceDirectoryAsync(ct);
+            var blocks = persistence.ReadReportBlocksAsync(start, end, ct);
+            await Task.WhenAll(directory, blocks);
+            ValidateReportSize((await blocks).Count);
+            trends = ReportTrends.Calculate(from, to, rows, await directory, await blocks);
+        }
         var weeks = new List<OutcomeWeek>();
         for (var day = from; day <= to;)
         {
@@ -72,6 +91,7 @@ public sealed partial class ReservationService
         {
             Outcomes = BookingOutcomes.ForPeriod(outcomes, from, to),
             Weeks = weeks,
+            Trends = trends,
             Cancellations = cancellations.Select(row => new ReportCancellation(row.Reference, row.Customer,
                 DashboardMetrics.ServiceLabel(row.Service), row.StartUtc, row.CancelledUtc, row.Actor, row.Reason)).ToArray()
         };
@@ -87,34 +107,18 @@ public sealed partial class ReservationService
         var hours = Enumerable.Range(0, 24).ToDictionary(Hour, _ => 0d);
         var volume = from == to ? hours.Keys.ToDictionary(hour => hour, _ => 0)
             : Enumerable.Range(0, to.DayNumber - from.DayNumber + 1).ToDictionary(offset => Day(from.AddDays(offset)), _ => 0);
-        var countedClasses = new HashSet<string>();
         foreach (var row in rows)
         {
-            var firstIncluded = row.PackageDates?.Where(d => d.StartUtc < end && d.EndUtc > start)
-                .Select(d => d.StartUtc).DefaultIfEmpty(row.StartUtc).Min() ?? row.StartUtc;
-            var clippedStart = firstIncluded < start ? start : firstIncluded;
-            var local = DashboardMetrics.Local(clippedStart);
+            var firstStart = ReportSchedule.FirstStart(row, start, end);
+            var local = DashboardMetrics.Local(firstStart < start ? start : firstStart);
             volume[from == to ? Hour(local.Hour) : Day(DateOnly.FromDateTime(local))]++;
-            if (!DashboardMetrics.BookedStatuses.Contains(row.Status)) { continue; }
-            if (row.PackageDates != null)
-            {
-                foreach (var date in row.PackageDates.Where(x => x.StartUtc < end && x.EndUtc > start && countedClasses.Add(x.ClassSessionId)))
-                { AddHours(date.StartUtc, date.EndUtc, date.ResourceIds); }
-            }
-            else if (row.ClassSessionId == null || countedClasses.Add(row.ClassSessionId))
-            { AddHours(row.StartUtc, row.EndUtc, row.ResourceIds); }
         }
-        void AddHours(DateTime begins, DateTime ends, string[] resources)
+        foreach (var allocation in ReportSchedule.Reserved(rows, start, end))
         {
-            var clippedStart = begins < start ? start : begins;
-            var clippedEnd = ends > end ? end : ends;
-            var bays = resources.Distinct().Count();
-            for (var cursor = clippedStart; cursor < clippedEnd;)
+            foreach (var hour in ReportSchedule.SplitHours(allocation.StartUtc, allocation.EndUtc))
             {
-                var nextHour = cursor.Date.AddHours(cursor.Hour + 1);
-                var next = nextHour < clippedEnd ? nextHour : clippedEnd;
-                hours[Hour(DashboardMetrics.Local(cursor).Hour)] += (next - cursor).TotalHours * bays;
-                cursor = next;
+                hours[Hour(DashboardMetrics.Local(hour.StartUtc).Hour)] +=
+                    (hour.EndUtc - hour.StartUtc).TotalHours * allocation.ResourceIds.Length;
             }
         }
         var bookings = rows.Select(ToScheduleBooking).ToArray();

@@ -98,6 +98,17 @@ public sealed partial class ServiceCatalog
         var image = await persistence.ImageAsync(id, ct);
         return image is null ? null : new(image.Content, image.ContentType);
     }
+
+    public async Task<IReadOnlyDictionary<string, string?>> MediaNamesAsync(string[] paths, CancellationToken ct)
+    {
+        const string prefix = "/media/services/";
+        var ids = paths.Where(path => path.StartsWith(prefix, StringComparison.Ordinal)).Distinct()
+            .Select(path => (Path: path, Id: System.IO.Path.GetFileNameWithoutExtension(path)))
+            .Where(item => Guid.TryParseExact(item.Id, "N", out _)).ToDictionary(item => item.Path, item => item.Id);
+        if (ids.Count == 0) { return new Dictionary<string, string?>(); }
+        var names = await persistence.MediaNamesAsync(ids.Values.Distinct().ToArray(), ct);
+        return ids.ToDictionary(pair => pair.Key, pair => names.GetValueOrDefault(pair.Value));
+    }
     public static void Validate(ServiceEdit edit)
     {
         if (edit.AllowedBayIds is { } bays && (edit.BookingService == "WholeShop" || bays.Length is < 1 or > 100
@@ -137,6 +148,8 @@ public sealed partial class ServiceCatalog
         if (edit.Pricing is not null)
         {
             PricingRules.Validate(edit.BookingService, edit.Pricing);
+            if (edit.Pricing.VipBayRate.HasValue && (edit.AllowedBayIds is null || edit.CustomerSelectsBays == false))
+            { throw new PricingValidationException("VipBayRate", "Select Regular and VIP bays and allow customers to choose their bays."); }
         }
 
         if (edit.DepositType is not ("None" or "Peso" or "Percentage") || edit.DepositType != "None"
@@ -183,17 +196,20 @@ public sealed partial class ServiceCatalog
 
         throw new ArgumentException("Choose JPEG, PNG or WebP images.");
     }
-    internal static (ServiceImageRecord[] Images, string[] Paths) PrepareGallery(string ownerId, string[] retained, string[] order, IReadOnlyList<byte[]> uploads, bool allowVideo = false)
+    internal static (ServiceImageRecord[] Images, string[] Paths) PrepareGallery(string ownerId, string[] retained, string[] order, IReadOnlyList<byte[]> uploads, bool allowVideo = false, IReadOnlyList<string>? fileNames = null)
     {
-        var images = uploads.Select(bytes =>
+        var images = uploads.Select((bytes, index) =>
         {
             var contentType = allowVideo && bytes.Length >= 16 && bytes.AsSpan(4, 4).SequenceEqual("ftyp"u8)
                 ? Mp4Type(bytes) : ImageType(bytes);
-            var hash = SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(ownerId).Concat(bytes).ToArray());
+            var fileName = fileNames?.ElementAtOrDefault(index);
+            var key = string.IsNullOrEmpty(fileName) ? ownerId : ownerId + "\0" + fileName + "\0";
+            var hash = SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(key).Concat(bytes).ToArray());
             return new ServiceImageRecord
             {
                 Id = Convert.ToHexString(hash)[..32].ToLowerInvariant(),
                 ContentType = contentType,
+                FileName = fileName,
                 Content = bytes
             };
         }).ToArray();
@@ -221,7 +237,7 @@ public sealed partial class ServiceCatalog
         return "video/mp4";
     }
 
-    public async Task SaveAsync(ServiceEdit edit, IReadOnlyList<byte[]> uploads, string actor, CancellationToken ct)
+    public async Task SaveAsync(ServiceEdit edit, IReadOnlyList<byte[]> uploads, string actor, CancellationToken ct, IReadOnlyList<string>? fileNames = null)
     {
         Validate(edit);
         if (string.IsNullOrWhiteSpace(actor))
@@ -241,7 +257,7 @@ public sealed partial class ServiceCatalog
             throw new ArgumentException("Keep at least one photo and up to eight media files. Upload up to 20 MB per save.");
         }
 
-        var (images, paths) = PrepareGallery(edit.Id, edit.Images, edit.ImageOrder, uploads, allowVideo: true);
+        var (images, paths) = PrepareGallery(edit.Id, edit.Images, edit.ImageOrder, uploads, allowVideo: true, fileNames: fileNames);
         var cover = paths.FirstOrDefault(path => !BookingGallery.IsVideo(path))
             ?? throw new ArgumentException("Keep at least one photo for the service cover.");
         if (edit.BookingClips is { } clips) { BookingGallery.Validate(clips, edit.BookingCoverClip); }

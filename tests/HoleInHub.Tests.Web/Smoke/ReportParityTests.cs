@@ -49,6 +49,13 @@ public sealed partial class StaffBlockHttpTests
                 Fixture("Morning", "VIP", "Completed", 56, 57),
                 evening, Fixture("Absent", "Regular", "No-show", 67, 68), future
             ]);
+            await context.Database.GetCollection<ResourceRecord>("resources").InsertOneAsync(new()
+                { Id = "east", Name = "East" });
+            await context.Database.GetCollection<ScheduleBlock>("schedule_blocks").InsertOneAsync(new()
+            {
+                Id = "closure", StartUtc = midnight.AddHours(10), EndUtc = midnight.AddHours(13),
+                ReleasedUtc = midnight.AddHours(12)
+            });
             await context.Database.GetCollection<CustomerMembershipRecord>(CustomerProfilePersistence.MembershipsName).InsertManyAsync([
                 new() { Id = "Prior", ProfileId = "returning" }, new() { Id = "Overnight", ProfileId = "returning" },
                 new() { Id = "Morning", ProfileId = "new" }, new() { Id = "Evening", ProfileId = "cancelled-only" }
@@ -105,6 +112,18 @@ public sealed partial class StaffBlockHttpTests
             Assert.Equal(hours, Between("Reserved bay-hours (Manila hour)|Bay-hours", "Customer trends|Count"));
             Assert.Equal(customers, Between("Customer trends|Count", "New customers"));
             Assert.Equal(tabs["Cancellations"], Between("Cancellations", "Cancelled sessions").Skip(1));
+            var bayRows = Between("Daily bay trends", "Trend definitions").Skip(1).ToArray();
+            Assert.Contains(empty ? "2026-11-15|east|East|Regular|0|14|0|0%" : "2026-11-10|east|East|Regular|0.5|12|0.5|4.17%", bayRows);
+            var demand = Between("Submitted demand by session slot", "Daily bay trends").Skip(1).ToArray();
+            if (empty)
+            {
+                Assert.Empty(demand);
+            }
+            else
+            {
+                Assert.Contains("2026-11-10|23:00|Regular|1|1|0|0|0|0|1|0|0|0|0|0", demand);
+                Assert.DoesNotContain(demand, row => row.StartsWith("2026-11-11|00:00|", StringComparison.Ordinal));
+            }
 
             Assert.Matches($"Total reservations</dt><dd><a[^>]*>{count}</a>", html);
             foreach (var status in new[] { "Completed", "Cancelled", "No-show" })

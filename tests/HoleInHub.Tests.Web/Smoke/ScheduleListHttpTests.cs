@@ -110,6 +110,14 @@ public sealed partial class StaffBlockHttpTests
             foreach (var status in statuses) { Assert.Contains($"data-status=\"{status}\"", first); }
             Assert.Matches("(?s)HIH-LIST-00</a>(?:(?!</tr>).)*data-status=\"Expired\"", first);
 
+            var checkedIn = WebUtility.HtmlDecode(await client.GetStringAsync(range + "&status=Checked-In"));
+            Assert.Contains("2 reservations", checkedIn);
+            Assert.Equal(new[] { "HIH-LIST-05", "HIH-LIST-13" },
+                Regex.Matches(checkedIn, "HIH-LIST-[0-9]{2}").Select(match => match.Value));
+            Assert.Contains("name=\"status\" value=\"Checked-In\"", checkedIn);
+            Assert.Contains("Choose a listed reservation status", await client.GetStringAsync(range + "&status=Unknown"));
+            Assert.Contains("Clear status filter", await client.GetStringAsync(range + "&status=Awaiting%20settlement"));
+
             var second = WebUtility.HtmlDecode(await client.GetStringAsync(range + "&page=2"));
             Assert.Contains("Page 2 of 2", second);
             Assert.Equal("HIH-LIST-20", Assert.Single(Regex.Matches(second, "HIH-LIST-[0-9]{2}")).Value);

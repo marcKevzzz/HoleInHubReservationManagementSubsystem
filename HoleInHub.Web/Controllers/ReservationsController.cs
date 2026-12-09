@@ -69,7 +69,7 @@ public sealed class ReservationsController(ReservationService reservations, Gues
     [AllowAnonymous, HttpGet, ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<IActionResult> RentalQuote(DateOnly date, TimeOnly startTime, int durationMinutes, CancellationToken ct,
         string service = "WholeShop", int bayCount = 1, string? rescheduleId = null, string? token = null,
-        string? packageId = null, int learners = 0)
+        string? packageId = null, int learners = 0, string[]? resourceIds = null)
     {
         if (!ModelState.IsValid || date == DateOnly.MinValue)
         { return BadRequest(new { message = CustomerText.T("Choose a valid date and time.") }); }
@@ -82,8 +82,8 @@ public sealed class ReservationsController(ReservationService reservations, Gues
             var quote = booking is null && type == "KpgaGroup" && packageId is not null
                 ? await reservations.GetPackageDepositQuoteAsync(entryId ?? type, packageId, learners, ct)
                 : booking is null
-                ? await reservations.GetQuoteAsync(date, startTime, durationMinutes, type, entryId, bayCount, DemoAllowed, ct)
-                : await reservations.GetReservationChangeQuoteAsync(booking, date, startTime, durationMinutes, type, entryId, bayCount, ct);
+                ? await reservations.GetQuoteAsync(date, startTime, durationMinutes, type, entryId, bayCount, DemoAllowed, ct, resourceIds)
+                : await reservations.GetReservationChangeQuoteAsync(booking, date, startTime, durationMinutes, type, entryId, bayCount, ct, resourceIds);
             return Json(new
             {
                 rentalTotal = quote.Total,
@@ -589,7 +589,7 @@ public sealed class ReservationsController(ReservationService reservations, Gues
                 if (form.Service is not null && booking.ClassSessionId is null && model.QuoteKey is null && changesPriceInputs)
                 {
                     var quote = await reservations.GetReservationChangeQuoteAsync(booking, model.Date, model.StartTime,
-                        model.DurationMinutes, model.Service, model.ServiceEntryId, Math.Max(1, model.ResourceIds.Length), ct);
+                        model.DurationMinutes, model.Service, model.ServiceEntryId, Math.Max(1, model.ResourceIds.Length), ct, model.ResourceIds);
                     form.QuoteKey = ReservationService.QuoteKey(quote, model.Service, model.ServiceEntryId, model.Date,
                         model.StartTime, model.DurationMinutes, Math.Max(1, model.ResourceIds.Length));
                     ModelState.Remove(nameof(form.QuoteKey));

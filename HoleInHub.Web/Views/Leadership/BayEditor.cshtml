@@ -21,7 +21,7 @@
         <div asp-validation-summary="All" class="staff-error" role="alert"></div>
         <p class="service-field-error" data-save-error role="alert"></p>
         <div class="service-editor-main service-composition">
-            <partial name="_EditorGallery" model="Model.Images" />
+            <partial name="_EditorGallery" model="(Model.Images, Model.BookingClips, Model.BookingCoverClip)" />
             <section class="service-editor-section service-detail-fields">
                 <h2>Bay details</h2>
                 <div class="auth-input-wrap"><input asp-for="Name" required maxlength="80" placeholder=" " /><label asp-for="Name">Bay name</label></div>
@@ -42,11 +42,9 @@
         <section class="service-description bay-description">
             <div class="auth-input-wrap"><textarea asp-for="Description" rows="3" maxlength="500" placeholder=" "></textarea><label asp-for="Description">Booking card description</label></div>
         </section>
-        <partial name="_BookingMediaEditor" model="(Model.BookingClips, Model.BookingCoverClip)" />
     </form>
     <partial name="_EditorGalleryViewer" />
 </section>
 @section Scripts {
     <script src="~/js/bay-editor.js" asp-append-version="true"></script>
-    <script src="~/js/booking-media-editor.js" asp-append-version="true"></script>
 }

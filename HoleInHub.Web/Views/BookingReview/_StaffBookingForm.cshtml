@@ -11,7 +11,8 @@
             @foreach (var bay in Model.Bays)
             {
                 <label><input type="checkbox" class="sr-only" name="ResourceIds" value="@bay.Id" data-booking-bay
-                              data-bay-service="@bay.Service" checked="@(Model.ResourceIds.Contains(bay.Id) || Model.ResourceId == bay.Id)" />@bay.Name</label>
+                              data-bay-service="@bay.Service" data-merged-bay="@(Model.MergedBayIds.Contains(bay.Id) ? "true" : null)"
+                              checked="@(Model.ResourceIds.Contains(bay.Id) || Model.ResourceId == bay.Id)" />@bay.Name</label>
             }
         </div>
         <div class="staff-create-fields">
@@ -39,9 +40,9 @@
                 <label asp-for="DurationMinutes">Duration</label>
             </div>
         </div>
-        @if (DepositPolicy.Value.ReservationDepositsEnabled)
+        @if (DepositPolicy.Value.ReservationDepositsEnabled || Model.MergedBayIds.Length > 0)
         {
-            <p role="status" data-staff-deposit-quote="@Url.Action("StaffDepositQuote")"></p>
+            <p role="status" data-staff-deposit-quote="@Url.Action("StaffDepositQuote")" data-deposits-enabled="@DepositPolicy.Value.ReservationDepositsEnabled.ToString().ToLowerInvariant()"></p>
         }
     </fieldset>
     <fieldset>
@@ -96,9 +97,16 @@
             <div>
                 <div class="auth-input-wrap">
                     <input asp-for="Attendees" type="number" min="1" max="80" required placeholder=" " />
-                    <label asp-for="Attendees">Party size</label>
+                    <label asp-for="Attendees">Total guests</label>
                 </div>
             </div>
+            @if (Model.MergedBayIds.Length > 0)
+            {
+                <div class="auth-input-wrap">
+                    <input asp-for="NonPlayerGuests" type="number" min="0" max="79" placeholder=" " />
+                    <label asp-for="NonPlayerGuests">Non-playing guests</label>
+                </div>
+            }
             <div>
                 <div class="auth-input-wrap auth-select-wrap">
                     <select asp-for="Source" required>

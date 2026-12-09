@@ -30,6 +30,7 @@ public sealed class BayEditorForm
         return new BayPresentationEdit(Location ?? "", Description ?? "", Images, ImageOrder, files)
         {
             LegacyImages = legacyImages,
+            UploadFileNames = EditorImageUploads.FileNames(Uploads),
             BookingClips = EditBookingMedia ? BookingClips.Where(id => !string.IsNullOrEmpty(id)).ToArray() : null,
             BookingCoverClip = EditBookingMedia ? BookingCoverClip : null
         };

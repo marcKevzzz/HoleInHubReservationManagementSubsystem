@@ -14,6 +14,7 @@
     if (typeof module !== 'undefined' && module.exports) module.exports = selection;
     if (typeof document === 'undefined') return;
 
+    const canCombine = bays => bays.every(bay => bay.dataset.mergedBay === 'true');
     document.querySelectorAll?.('[data-manual-booking]').forEach(form => {
         mountCustomerPicker(form);
         mountDepositQuote(form);
@@ -30,11 +31,14 @@
             const service = bays[0]?.dataset.bayService;
             const { Date: date, StartTime: start, DurationMinutes: duration } = form.elements;
             status.textContent = '';
-            if (!service || !date.value || !start.value || bays.some(bay => bay.dataset.bayService !== service)) return;
+            const merged = canCombine(bays);
+            if (!service || !date.value || !start.value || (!merged &&
+                (status.dataset.depositsEnabled === 'false' || bays.some(bay => bay.dataset.bayService !== service)))) return;
             const current = request = new AbortController();
             try {
                 const query = new URLSearchParams({ service, date: date.value, startTime: start.value,
                     durationMinutes: duration.value, bays: String(bays.length) });
+                for (const bay of bays) query.append('resourceIds', bay.value);
                 const response = await fetch(status.dataset.staffDepositQuote + '?' + query, { signal: current.signal });
                 if (current.signal.aborted) return;
                 if (!response.ok) throw new Error();
@@ -219,7 +223,7 @@
             if (saving) return;
             const bays = [...(form.querySelectorAll?.('[data-booking-bay]') ?? [])];
             const selected = bays.filter(bay => bay.checked);
-            if (bays.length && (!selected.length || new Set(selected.map(bay => bay.dataset.bayService)).size > 1)) {
+            if (bays.length && (!selected.length || !canCombine(selected) && new Set(selected.map(bay => bay.dataset.bayService)).size > 1)) {
                 notify('Choose one or more Regular bays or one or more VIP bays.');
                 (selected[0] || bays[0]).focus();
                 return;
@@ -294,7 +298,7 @@
 
     function selectTrack(track) {
         if (!selectedTracks.delete(track)) {
-            if ([...selectedTracks].some(other => bayType(other) !== bayType(track))) {
+            if (!canCombine([...selectedTracks, track]) && [...selectedTracks].some(other => bayType(other) !== bayType(track))) {
                 warn('Choose bays of the same type. Press Escape to clear the current bays.');
                 return;
             }
@@ -371,7 +375,7 @@
         timeline.addEventListener('click', suppress, { capture: true, once: true });
         setTimeout(() => timeline.removeEventListener('click', suppress, true), 0);
         const conflict = range.invalidTracks.values().next().value;
-        if (conflict || new Set(tracks.map(bayType)).size > 1) {
+        if (conflict || !canCombine(tracks) && new Set(tracks.map(bayType)).size > 1) {
             warn(conflict ? 'Choose a future, open range for ' + bayName(conflict) + '.' : 'Choose bays of the same type.');
             if (!conflict || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
                 renderPreviews([]);

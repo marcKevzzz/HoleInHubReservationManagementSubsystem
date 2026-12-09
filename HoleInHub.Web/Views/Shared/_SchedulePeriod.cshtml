@@ -13,12 +13,13 @@
             @foreach (var days in Model.List ? new[] { 1, 7, 30 } : new[] { 1 })
             {
                 var from = today.AddDays(1 - days).ToString("yyyy-MM-dd");
-                var url = Model.List ? Url.Action("List", new { from, to = end, Model.CustomerProfileId }) : Url.Action("Index", new { from });
+                var url = Model.List ? Url.Action("List", new { from, to = end, Model.CustomerProfileId, Model.Status }) : Url.Action("Index", new { from });
                 <a href="@url">@(days == 1 ? "Today" : $"Last {days} days")</a>
             }
         </nav>
         <form method="get">
             @if (Model.CustomerProfileId is not null) { <input type="hidden" name="customerProfileId" value="@Model.CustomerProfileId" /> }
+            @if (Model.Status is not null) { <input type="hidden" name="status" value="@Model.Status" /> }
             @if (Model.List)
             {
                 <label hidden data-mode-label for="schedule-mode">View</label>

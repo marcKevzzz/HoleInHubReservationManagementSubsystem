@@ -22,18 +22,38 @@ public sealed record StaffBookingRequest(string ResourceId, DateOnly Date, TimeO
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Address { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? NonPlayerGuests { get; init; }
 }
 
 public sealed partial class ReservationService
 {
-    public async Task<BookingPriceQuote> GetStaffBookingDepositQuoteAsync(string service, DateOnly date, TimeOnly time,
-        int minutes, int bays, CancellationToken ct)
+    public async Task<string[]> GetMergedStaffBayIdsAsync(CancellationToken ct) =>
+        (await ResolveBookingServiceAsync("Regular", null, ct, existingBooking: true)) is
+            { Active: true, Pricing.VipBayRate: not null, AllowedBayIds: { } ids } ? ids : [];
+
+    private async Task<HoleInHub.Data.Services.ServiceCatalogRecord?> MergedStaffOfferingAsync(string[] ids, CancellationToken ct)
     {
-        if (!policy.Value.ReservationDepositsEnabled || service is not ("Regular" or "VIP") || bays is < 1 or > 8)
+        var entry = await ResolveBookingServiceAsync("Regular", null, ct, existingBooking: true);
+        return entry is { Active: true, Pricing.VipBayRate: not null, AllowedBayIds: { } allowed }
+            && ids.All(allowed.Contains) ? entry : null;
+    }
+
+    public async Task<BookingPriceQuote> GetStaffBookingDepositQuoteAsync(string service, DateOnly date, TimeOnly time,
+        int minutes, int bays, CancellationToken ct, string[]? resourceIds = null)
+    {
+        if (service is not ("Regular" or "VIP") || bays is < 1 or > 8)
         { throw new ReservationValidationException("Choose bays of the same type to review the deposit."); }
-        var entry = await ResolveBookingServiceAsync(service, null, ct, existingBooking: true);
+        var merged = resourceIds is { Length: > 0 } ? await MergedStaffOfferingAsync(resourceIds, ct) : null;
+        if (!policy.Value.ReservationDepositsEnabled && merged is null)
+        { throw new ReservationValidationException("A booking quote is unavailable."); }
+        if (merged is not null) { service = merged.BookingService; }
+        var entry = merged ?? await ResolveBookingServiceAsync(service, null, ct, existingBooking: true);
         PreviewServiceInterval(entry, date, time, minutes, service);
-        return PriceBooking(entry, service, date, time, minutes, bays);
+        var vipBays = await CountPricedVipBaysAsync(entry, resourceIds, bays, ct);
+        var quote = PriceBooking(entry, service, date, time, minutes, bays, vipBays);
+        return policy.Value.ReservationDepositsEnabled ? quote : quote with { DepositAmount = 0 };
     }
 
     public async Task<ReservationDto> CreateStaffBookingAsync(StaffBookingRequest request, string actor, CancellationToken ct)
@@ -88,13 +108,15 @@ public sealed partial class ReservationService
         }
 
         var bays = (await GetCatalogAsync(ct)).Where(bay => resources.Contains(bay.Id)).ToArray();
-        if (bays.Length != resources.Length || bays.Any(bay => bay.Service is not ("Regular" or "VIP") || bay.Service != bays[0].Service))
+        var merged = await MergedStaffOfferingAsync(resources, ct);
+        if (bays.Length != resources.Length || bays.Any(bay => bay.Service is not ("Regular" or "VIP") || merged is null && bay.Service != bays[0].Service))
         {
             throw new ReservationValidationException("Choose active bays of the same type: Regular or VIP.");
         }
-        var service = bays[0].Service;
+        var service = merged?.BookingService ?? bays[0].Service;
         BookingRules.ValidateGuests(service, bays, request.Attendees);
-        var entry = await ResolveBookingServiceAsync(service, null, ct, existingBooking: true);
+        var entry = merged ?? await ResolveBookingServiceAsync(service, null, ct, existingBooking: true);
+        var vipBays = await CountPricedVipBaysAsync(entry, resources, resources.Length, ct);
         ValidateServiceCapacity(entry, request.Attendees);
         var (start, end) = PreviewServiceInterval(entry, request.Date, request.StartTime, request.DurationMinutes, service);
         var now = (clock ?? TimeProvider.System).GetUtcNow().UtcDateTime;
@@ -104,7 +126,7 @@ public sealed partial class ReservationService
             throw new ReservationValidationException("Choose the current half-hour or a future time.");
         }
 
-        var quote = PriceBooking(entry, service, request.Date, request.StartTime, request.DurationMinutes, resources.Length);
+        var quote = PriceBooking(entry, service, request.Date, request.StartTime, request.DurationMinutes, resources.Length, vipBays);
         var depositRequired = policy.Value.ReservationDepositsEnabled && quote.DepositAmount > 0;
         var depositDeadline = start <= now ? (end < now.AddMinutes(15) ? end : now.AddMinutes(15))
             : (start < now.AddHours(1) ? start : now.AddHours(1));
@@ -135,6 +157,7 @@ public sealed partial class ReservationService
             ContactBirthdate = request.Birthdate,
             ContactAddress = request.Address,
             Attendees = request.Attendees,
+            NonPlayerGuests = merged is null ? request.NonPlayerGuests : request.NonPlayerGuests ?? 0,
             IdempotencyKey = request.IdempotencyKey,
             SubmissionHash = hash,
             History = [new HistoryRecord
@@ -145,7 +168,16 @@ public sealed partial class ReservationService
                 AtUtc = now, Actor = actor, Reason = "Staff-assisted booking."
             }]
         };
-        try { return Result(await persistence.InsertAsync(record, ct, customerProfileId: request.CustomerProfileId, validateCapacity: ValidateStoredCapacity)); }
+        try
+        {
+            return Result(await persistence.InsertAsync(record, ct, customerProfileId: request.CustomerProfileId,
+                validateCapacity: (booking, selected) =>
+                {
+                    if (entry?.Pricing?.VipBayRate is not null && selected.Count(bay => bay.Service == "VIP") != vipBays)
+                    { throw new ReservationValidationException("A bay type changed. Review the updated price before submitting."); }
+                    ValidateStoredCapacity(booking, selected);
+                }));
+        }
         catch (CustomerProfileConflictException e) { throw new ReservationValidationException(e.Message); }
         catch (AllocationConflictException error) { throw new ReservationValidationException(error.Message); }
     }

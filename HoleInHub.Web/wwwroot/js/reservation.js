@@ -389,7 +389,12 @@ if (typeof document !== 'undefined') (() => {
     const type = bookingType();
     const bays = selected();
     const defaultPlayers = type === 'VIP' ? 8 : 6;
-    const bayCapacity = autoBay() ? availableCapacity : bays.reduce((sum, input) => sum + Number(input.dataset.maxGuests), 0);
+    const bayCapacity = autoBay() ? availableCapacity : bays.reduce((sum, input) => {
+      const total = Number(input.dataset.maxGuests);
+      const players = Number(input.dataset.maxPlayers);
+      const nonPlayers = Number(input.dataset.maxNonPlayers || total);
+      return sum + Math.min(total, players + nonPlayers);
+    }, 0);
     const playerLimit = autoBay() ? Math.max(0, ...autoBays.map(bay => bay.maxPlayers)) :
       bays.reduce((sum, input) => sum + Number(input.dataset.maxPlayers), 0);
     const spectatorLimit = autoBay() ? Math.max(0, ...autoBays.map(bay => bay.maxNonPlayers ?? bay.maxTotalGuests)) :
@@ -439,6 +444,11 @@ if (typeof document !== 'undefined') (() => {
     ];
     if (!scheduleOnly && !spectators.disabled)
       rows.splice(5, 0, ['NonPlayerGuests', t('Non-playing guests (included in total)'), spectators.value || '0']);
+    if (quote && experience()?.dataset.combinedBayPricing === 'true') {
+      for (const [position, line] of (quote.lines ?? []).entries()) {
+        rows.splice(rows.findIndex(row => row[0] === 'Total'), 0, ['BayPrice' + position, line.description, money.format(line.amount)]);
+      }
+    }
     if (editing) {
       rows.unshift(['Service', t('Experience'), service]);
       rows.push(['Email', t('Email address'), field('Email').value], ['Phone', t('Mobile number'), field('Phone').value],
@@ -503,7 +513,8 @@ if (typeof document !== 'undefined') (() => {
         if (experience().dataset.inclusions) compact.push(['Inclusions',t('Included'),experience().dataset.inclusions]);
         rows.splice(0, rows.length, ...compact);
       }
-      render(review, ['Date', 'Time', 'Lessons', 'Bays', 'Guests', 'Name', 'Inclusions', 'Total', 'Deposit', 'Balance', 'Email', 'Phone', 'Address', 'Notes', 'Reason'], bookingType() !== 'WholeShop');
+      const bayPrices = rows.filter(row => row[0].startsWith('BayPrice')).map(row => row[0]);
+      render(review, ['Date', 'Time', 'Lessons', 'Bays', 'Guests', 'Name', 'Inclusions', ...bayPrices, 'Total', 'Deposit', 'Balance', 'Email', 'Phone', 'Address', 'Notes', 'Reason'], bookingType() !== 'WholeShop');
     }
     submitState();
   }
@@ -862,6 +873,7 @@ if (typeof document !== 'undefined') (() => {
     summary();
     if (!quotePending) return;
     const query = new URLSearchParams({ date: field('Date').value, startTime: field('StartTime').value, durationMinutes: field('DurationMinutes').value, service: experience().value, bayCount });
+    for (const bay of selected()) query.append('resourceIds', bay.value);
     if (packageId) {
       const learners = Number(field('Attendees').value);
       if (!Number.isInteger(learners) || learners < 1 || learners > 8) { quotePending = false; summary(); return; }
@@ -870,7 +882,8 @@ if (typeof document !== 'undefined') (() => {
     }
     try {
       const url = new URL(form.dataset.changeQuote || '/Reservations/RentalQuote', location.href);
-      for (const [key, value] of query) url.searchParams.set(key, value);
+      for (const key of new Set(query.keys())) url.searchParams.delete(key);
+      for (const [key, value] of query) url.searchParams.append(key, value);
       const response = await fetch(url);
       if (!response.ok) { const failure = await response.json().catch(() => null); throw new Error(failure?.message || t('The quote could not be loaded. Select your bays again to retry.')); }
       const result = await response.json();

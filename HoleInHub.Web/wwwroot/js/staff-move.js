@@ -174,8 +174,10 @@
         const allowed = JSON.parse(move.bar.dataset.moveBays || 'null');
         const targetBay = target?.dataset.createBay;
         const assigned = allowed?.includes(targetBay);
-        move.upgrade = !assigned && (move.bar.dataset.bookingRule || sourceType) === 'Regular' && targetType === 'VIP';
-        const compatible = targetBay && ((assigned ?? sourceType === targetType) || (move.upgrade && Number(move.bar.dataset.bayCount) === 1));
+        const combined = move.bar.dataset.combinedBayPricing === 'true';
+        move.upgrade = !combined && !assigned && (move.bar.dataset.bookingRule || sourceType) === 'Regular' && targetType === 'VIP';
+        const compatible = targetBay && (!combined || sourceType === targetType)
+            && ((assigned ?? sourceType === targetType) || (move.upgrade && Number(move.bar.dataset.bayCount) === 1));
         const alreadySelected = retained.includes(target);
         move.target = target;
         if (target) move.lastTarget = target;
@@ -497,7 +499,8 @@
                 .filter(track => {
                     const source = move.track.closest('[data-bay-type]').dataset.bayType;
                     const target = track.closest('[data-bay-type]').dataset.bayType;
-                    return source === target || (source === 'Regular' && target === 'VIP' && Number(bar.dataset.bayCount) === 1);
+                    return source === target || (bar.dataset.combinedBayPricing !== 'true'
+                        && source === 'Regular' && target === 'VIP' && Number(bar.dataset.bayCount) === 1);
                 });
             const index = tracks.indexOf(move.track) + (event.key === 'ArrowUp' ? -1 : 1);
             update(move.start, tracks[index] || null);

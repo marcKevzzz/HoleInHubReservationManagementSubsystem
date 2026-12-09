@@ -42,6 +42,10 @@
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 16v4h14v-4"/></svg>
                 Export Excel
             </a>
+            <a class="button button-secondary report-export" data-report-print asp-action="PrintReport"
+               asp-route-from="@from" asp-route-to="@to" asp-route-service="@Model.Service" asp-route-status="@Model.Status">
+                Export Report
+            </a>
         </div>
     </header>
     <partial name="_ReportsSkeleton" />

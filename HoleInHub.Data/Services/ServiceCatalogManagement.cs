@@ -8,6 +8,7 @@ public sealed class ServiceImageRecord
     [BsonId] public string Id { get; set; } = "";
     [BsonElement("service_image_id")] public string ServiceImageId => BusinessIdentifier.Format("IMG", Id);
     public string ContentType { get; set; } = "";
+    [BsonIgnoreIfNull] public string? FileName { get; set; }
     public byte[] Content { get; set; } = [];
 }
 public sealed partial class ServiceCatalogPersistence
@@ -19,6 +20,9 @@ public sealed partial class ServiceCatalogPersistence
         Catalog.Find(x => x.Id == id && !x.Deleted).FirstOrDefaultAsync(ct)!;
     public Task<ServiceImageRecord?> ImageAsync(string id, CancellationToken ct) =>
         context.Database.GetCollection<ServiceImageRecord>("service_images").Find(x => x.Id == id).FirstOrDefaultAsync(ct)!;
+    public async Task<Dictionary<string, string?>> MediaNamesAsync(string[] ids, CancellationToken ct) =>
+        (await context.Database.GetCollection<ServiceImageRecord>("service_images").Find(Builders<ServiceImageRecord>.Filter.In(x => x.Id, ids))
+            .Project(x => new { x.Id, x.FileName }).ToListAsync(ct)).ToDictionary(x => x.Id, x => x.FileName);
 
     internal static async Task StoreImagesAsync(IMongoDbContext context, IClientSessionHandle session, IReadOnlyList<ServiceImageRecord> images, CancellationToken ct)
     {
@@ -73,6 +77,8 @@ public sealed partial class ServiceCatalogPersistence
                     .Find(s, bay => Enumerable.Contains(bayIds, bay.Id) && (bay.Service == "Regular" || bay.Service == "VIP")).ToListAsync(token);
                 if (bays.Count != bayIds.Length || !bays.Any(bay => bay.Active) && record.Active)
                 { throw new InvalidOperationException("Choose existing bays and include an active bay before publishing."); }
+                if (record.Pricing?.VipBayRate is not null && new[] { "Regular", "VIP" }.Any(type => !bays.Any(bay => bay.Active && bay.Service == type)))
+                { throw new InvalidOperationException("Combined bay pricing requires at least one active Regular bay and one active VIP bay."); }
 
                 if (record.BookingService == "KpgaGroup" && prior is not null)
                 {

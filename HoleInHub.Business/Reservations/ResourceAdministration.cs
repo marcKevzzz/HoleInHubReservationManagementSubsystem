@@ -21,6 +21,7 @@ public sealed record ResourceDirectoryEntry(string Id, string Name, string Servi
 
 public sealed record BayPresentationEdit(string Location, string Description, string[] Images, string[] ImageOrder, IReadOnlyList<byte[]> Uploads)
 {
+    public IReadOnlyList<string>? UploadFileNames { get; init; }
     public string[] LegacyImages { get; init; } = [];
     public string[]? BookingClips { get; init; }
     public string? BookingCoverClip { get; init; }
@@ -109,7 +110,7 @@ public sealed partial class ReservationService
                 bay.BookingClips = clips;
                 bay.BookingCoverClip = string.IsNullOrEmpty(edit.BookingCoverClip) ? null : edit.BookingCoverClip;
             }
-            var (images, paths) = ServiceCatalog.PrepareGallery("bay:" + bay.Id, edit.Images, edit.ImageOrder, edit.Uploads, allowVideo: true);
+            var (images, paths) = ServiceCatalog.PrepareGallery("bay:" + bay.Id, edit.Images, edit.ImageOrder, edit.Uploads, allowVideo: true, fileNames: edit.UploadFileNames);
             bay.Images = paths;
             return images;
         }

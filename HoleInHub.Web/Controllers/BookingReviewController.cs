@@ -80,6 +80,7 @@ public sealed class BookingReviewController(ReservationService reservations, Tim
         var bookable = bays.Where(bay => bay.Active && bay.Service is ("Regular" or "VIP"))
             .Select(bay => new ResourceDto(bay.Id, bay.Name, bay.Service)).ToArray();
         var bookingForm = NewBookingForm(day, bookable);
+        bookingForm.MergedBayIds = await reservations.GetMergedStaffBayIdsAsync(ct);
         if (!string.IsNullOrWhiteSpace(customerProfileId))
         {
             var profile = await customerProfiles.GetAsync(customerProfileId, ct);
@@ -92,13 +93,13 @@ public sealed class BookingReviewController(ReservationService reservations, Tim
     }
 
     [HttpGet("/staff/reservations/list")]
-    public async Task<IActionResult> List(string? from, string? to, CancellationToken ct, int page = 1)
+    public async Task<IActionResult> List(string? from, string? to, CancellationToken ct, int page = 1, string? status = null)
     {
         if (!Request.Query.ContainsKey("from") && !Request.Query.ContainsKey("to"))
         {
             from = to = Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         }
-        var model = new StaffScheduleList(from ?? "", to ?? "", page, [], 0);
+        var model = new StaffScheduleList(from ?? "", to ?? "", page, [], 0, Status: status);
         if (!TryScheduleDate(from, out var start) || !TryScheduleDate(to, out var end))
         {
             return View(model with { Error = "Choose a valid start date and end date." });
@@ -106,13 +107,13 @@ public sealed class BookingReviewController(ReservationService reservations, Tim
         if (!ModelState.IsValid) { return View(model with { Error = "Choose a valid page." }); }
         try
         {
-            var (bookings, total) = await reservations.GetScheduleListAsync(start, end, page, ct);
+            var (bookings, total) = await reservations.GetScheduleListAsync(start, end, page, ct, status);
             if (page > 1 && bookings.Count == 0)
             {
-                return RedirectToAction(nameof(List), new { from, to, page = Math.Max(1, (total + 19) / 20), customerProfileId = Request.Query["customerProfileId"].FirstOrDefault() });
+                return RedirectToAction(nameof(List), new { from, to, page = Math.Max(1, (total + 19) / 20), status, customerProfileId = Request.Query["customerProfileId"].FirstOrDefault() });
             }
             await SetCustomerAvatarsAsync(bookings.Select(booking => booking.Id).ToArray(), ct);
-            var selectedList = Url.Action(nameof(List), new { from, to, page })!;
+            var selectedList = Url.Action(nameof(List), new { from, to, page, status })!;
             ViewData["ScheduleListPreference"] = selectedList;
             Response.Cookies.Append(ScheduleListPreference, selectedList,
                 new CookieOptions { HttpOnly = true, SameSite = SameSiteMode.Lax, Secure = Request.IsHttps });
@@ -155,12 +156,12 @@ public sealed class BookingReviewController(ReservationService reservations, Tim
 
     [HttpGet("/staff/reservations/new/deposit-quote"), ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<IActionResult> StaffDepositQuote(string service, DateOnly date, TimeOnly startTime, int durationMinutes,
-        int bays, CancellationToken ct)
+        int bays, CancellationToken ct, string[]? resourceIds = null)
     {
         if (!ModelState.IsValid || date == DateOnly.MinValue) { return BadRequest(); }
         try
         {
-            var quote = await reservations.GetStaffBookingDepositQuoteAsync(service, date, startTime, durationMinutes, bays, ct);
+            var quote = await reservations.GetStaffBookingDepositQuoteAsync(service, date, startTime, durationMinutes, bays, ct, resourceIds);
             return Json(new { quote.Total, quote.DepositAmount });
         }
         catch (ReservationValidationException error) { return BadRequest(new { error = error.Message }); }
@@ -172,6 +173,7 @@ public sealed class BookingReviewController(ReservationService reservations, Tim
         var day = DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var selected)
             ? selected : (DateOnly?)null;
         var form = NewBookingForm(day, await reservations.GetCatalogAsync(ct));
+        form.MergedBayIds = await reservations.GetMergedStaffBayIdsAsync(ct);
         if (!string.IsNullOrWhiteSpace(customerProfileId))
         {
             var profile = await customerProfiles.GetAsync(customerProfileId, ct);
@@ -218,7 +220,8 @@ public sealed class BookingReviewController(ReservationService reservations, Tim
                     CustomerProfileId = profile?.Id,
                     AdditionalResourceIds = bays.Length > 1 ? bays[1..] : null,
                     Birthdate = form.Birthdate,
-                    Address = form.Address
+                    Address = form.Address,
+                    NonPlayerGuests = form.NonPlayerGuests
                 };
                 var saved = await reservations.CreateStaffBookingAsync(request, actor, ct);
                 var date = form.Date.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
@@ -242,6 +245,7 @@ public sealed class BookingReviewController(ReservationService reservations, Tim
 
         ModelState.AddModelError("", error);
         form.Bays = await reservations.GetCatalogAsync(ct);
+        form.MergedBayIds = await reservations.GetMergedStaffBayIdsAsync(ct);
         form.Today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), ReservationRules.Manila).DateTime);
         return View(form);
     }

@@ -9,6 +9,8 @@ public sealed record ServicePricing
     public int ClassCount { get; init; }
     [BsonRepresentation(BsonType.Decimal128)] public decimal WholeDayRate { get; init; }
     public HourlyRateBand[] Bands { get; init; } = [];
+    [BsonIgnoreIfNull, BsonRepresentation(BsonType.Decimal128)] public decimal? VipBayRate { get; init; }
+    public HourlyRateBand[] VipBayBands { get; init; } = [];
     public RentalRateOverride[] RentalOverrides { get; init; } = [];
 }
 

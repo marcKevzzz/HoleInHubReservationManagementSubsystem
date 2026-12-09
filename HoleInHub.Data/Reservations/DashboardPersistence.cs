@@ -49,9 +49,10 @@ public sealed partial class ReservationPersistence
     public Task<List<DashboardRow>> ReadDashboardRowsAsync(DateTime start, DateTime end, CancellationToken ct) =>
         Reservations.Find(Overlaps(start, end)).Project(DashboardProjection).Limit(20001).ToListAsync(ct);
 
-    public async Task<(List<DashboardRow> Rows, long Total)> ReadScheduleListAsync(DateTime start, DateTime end, int page, CancellationToken ct)
+    public async Task<(List<DashboardRow> Rows, long Total)> ReadScheduleListAsync(DateTime start, DateTime end, int page, CancellationToken ct, string? status = null)
     {
         var filter = Overlaps(start, end);
+        if (status is not null) { filter &= Builders<ReservationRecord>.Filter.Eq(row => row.Status, status); }
         var count = Reservations.CountDocumentsAsync(filter, cancellationToken: ct);
         var rows = ReadBookingPageAsync(filter, page, 20, ct);
         await Task.WhenAll(count, rows);

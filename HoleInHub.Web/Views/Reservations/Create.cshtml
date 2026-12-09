@@ -176,6 +176,7 @@ else
 							</span>
 							<input type="radio" name="Service" id="service-@item.Id" value="@key" checked="@(defaultProgram is null && item.Id == defaultExperience?.Id)" required
 								   disabled="@(change is null && item.BookingService == "KpgaGroup")" data-booking-type="@item.BookingService" data-max-pax="@item.MaxPax" data-availability="@availability"
+                                   data-combined-bay-pricing="@(item.CombinedBayPricing ? "true" : null)"
 							   data-inclusions="@(HoleInHub.Data.Services.SeasonalRental.IsPackage(item.Id) ? item.Summary : null)" data-auto-bay="@(BookingRules.AssignsSingleBay(item.BookingService, item.CustomerSelectsBays) ? "true" : "false")"
                                data-allowed-bays="@(item.AllowedBayIds is null ? null : System.Text.Json.JsonSerializer.Serialize(item.AllowedBayIds))" />
 						</label>

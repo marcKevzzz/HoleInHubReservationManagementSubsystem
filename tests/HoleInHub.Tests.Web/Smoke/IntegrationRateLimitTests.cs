@@ -13,6 +13,44 @@ namespace HoleInHub.Tests.Web.Smoke;
 public sealed class IntegrationRateLimitTests
 {
     [Fact]
+    public async Task PausedKeyAdvisesBackoffAndRestartsWithTheSameCredentials()
+    {
+        var database = "test_integration_pause_" + Guid.NewGuid().ToString("N");
+        var catalog = new ControlledCatalog();
+        catalog.Release.SetResult();
+        await using var factory = Factory(database, catalog, concurrent: 8, requestsPerMinute: 1);
+        using var client = factory.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
+        using var scope = factory.Services.CreateScope();
+        var access = scope.ServiceProvider.GetRequiredService<IntegrationAccess>();
+        var mongo = scope.ServiceProvider.GetRequiredService<IMongoDbContext>();
+        try
+        {
+            var key = await access.IssueAsync("POS", 30, [IntegrationAccess.ReadRates], default);
+            var other = await access.IssueAsync("Ordering", 30, [IntegrationAccess.ReadRates], default);
+            var id = key[..32];
+            Assert.True(await access.SetPauseAsync(id, TimeSpan.FromMinutes(15), default));
+
+            using var paused = await GetAsync(client, "/api/v1/service-rates", key);
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, paused.StatusCode);
+            Assert.InRange(paused.Headers.RetryAfter?.Delta?.TotalSeconds ?? 0, 850, 900);
+            Assert.Contains("api_key_paused", await paused.Content.ReadAsStringAsync());
+            Assert.False(catalog.Entered.Task.IsCompleted);
+            var request = Assert.Single((await access.LogsAsync(id, 1, default)).Items);
+            Assert.True(request.KeyPaused);
+            Assert.Equal(503, request.Status);
+            using var invalid = await GetAsync(client, "/api/v1/service-rates", id + "." + new string('0', 64));
+            Assert.Equal(HttpStatusCode.Unauthorized, invalid.StatusCode);
+            using var unaffected = await GetAsync(client, "/api/v1/service-rates", other);
+            Assert.Equal(HttpStatusCode.OK, unaffected.StatusCode);
+
+            Assert.True(await access.SetPauseAsync(id, null, default));
+            using var resumed = await GetAsync(client, "/api/v1/service-rates", key);
+            Assert.Equal(HttpStatusCode.OK, resumed.StatusCode);
+        }
+        finally { await mongo.Client.DropDatabaseAsync(database); }
+    }
+
+    [Fact]
     public async Task VerifiedKeysHaveIndependentLimitsAcrossApiRoutes()
     {
         var database = "test_integration_quota_" + Guid.NewGuid().ToString("N");

@@ -5,14 +5,21 @@
     const type = form.elements.BookingService;
     const mode = () => form.elements.PremiumRentalRate ? 'seasonal' : type.value === 'WholeShop' ? 'rental'
         : ['KpgaPro', 'KpgaGroup'].includes(type.value) ? 'package' : 'hourly';
+    const vipPricing = section.querySelector('[data-vip-bay-pricing]');
     const sync = () => {
         for (const group of section.querySelectorAll('[data-price-format]')) {
             group.hidden = !group.dataset.priceFormat.split(' ').includes(mode());
             for (const input of group.querySelectorAll('input, select, button')) input.disabled = group.hidden;
         }
         section.querySelector('[data-base-price-label]').textContent = {
-            seasonal: 'Monday–Thursday rate (₱)', hourly: 'Base rate per bay/hour (₱)', package: 'Package price (₱)', rental: 'Half-day rate (₱)'
+            seasonal: 'Monday–Thursday rate (₱)', hourly: type.value === 'Regular' ? 'Regular base rate per bay/hour (₱)' : 'Base rate per bay/hour (₱)',
+            package: 'Package price (₱)', rental: 'Half-day rate (₱)'
         }[mode()];
+        if (vipPricing) {
+            vipPricing.hidden = type.value !== 'Regular';
+            for (const input of vipPricing.querySelectorAll('input, select, button')) input.disabled = vipPricing.hidden;
+            section.querySelector('[data-hourly-bands-label]').textContent = vipPricing.hidden ? 'Hourly rate bands' : 'Regular rate bands';
+        }
     };
     function indexRows() {
         for (const group of section.querySelectorAll('[data-price-rows]')) {

@@ -1,7 +1,66 @@
-@model HoleInHub.Business.Services.RequestSummary[]
-<section class="staff-workspace leadership-page api-workspace"><header class="staff-workspace-heading"><h1>Request logs</h1></header>
-@if(Model.Length == 0){<partial name="_StaffEmptyState" model='("history", "No requests recorded", "API calls appear here when an integration sends a request.", (string?)null, (string?)null)' />}else{
-<div class="leadership-table" tabindex="0" role="region" aria-label="Request logs"><table><thead><tr><th>Time (PHT)</th><th>Caller prefix</th><th>Request</th><th>Status</th><th>Duration</th><th>Trace ID</th></tr></thead><tbody>
-@foreach(var row in Model){<tr><td>@TimeZoneInfo.ConvertTimeFromUtc(row.AtUtc,HoleInHub.Business.Reservations.ReservationRules.Manila).ToString("dd MMM yyyy HH:mm")</td><td>@(row.KeyId?[..8] ?? "Unknown")</td><td>@row.Route</td><td>@row.Status</td><td>@row.DurationMs ms</td><td>@row.Id</td></tr>}
-</tbody></table></div>}</section>
+@model HoleInHub.Business.Services.RequestLogPage
 
+<section class="staff-workspace leadership-page api-workspace">
+    <header class="staff-workspace-heading"><h1>Request logs</h1></header>
+    @if (Model.Items.Length == 0)
+    {
+        <partial name="_StaffEmptyState" model='("history", "No requests on this page", "API calls appear here when an integration sends a request.", (string?)null, (string?)null)' />
+    }
+    else
+    {
+        <div class="leadership-table" tabindex="0" role="region" aria-label="Request logs">
+            <table>
+                <thead>
+                    <tr>
+                        <th scope="col">Time (PHT)</th>
+                        <th scope="col">API key</th>
+                        <th scope="col">Request</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Duration</th>
+                        <th scope="col">Trace ID</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in Model.Items)
+                    {
+                        var tone = row.KeyPaused ? "warning" : row.Status switch
+                        {
+                            >= 200 and < 300 => "success",
+                            >= 300 and < 400 or 408 or 429 => "warning",
+                            >= 400 => "error",
+                            _ => "neutral"
+                        };
+                        <tr>
+                            <td>@TimeZoneInfo.ConvertTimeFromUtc(row.AtUtc, HoleInHub.Business.Reservations.ReservationRules.Manila).ToString("dd MMM yyyy HH:mm")</td>
+                            <td class="wrap-anywhere">
+                                @(row.KeyName ?? "Unknown key")
+                                @if (row.KeyId is { Length: > 0 } id)
+                                {
+                                    <small class="block text-muted">@(id[..Math.Min(8, id.Length)])</small>
+                                }
+                            </td>
+                            <td>@row.Route</td>
+                            <td><span class="staff-status api-log-status tabular-nums" data-tone="@tone">@(row.KeyPaused ? $"{row.Status} · Key paused" : row.Status.ToString())</span></td>
+                            <td>@row.DurationMs ms</td>
+                            <td class="wrap-anywhere">@row.Id</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    @if (Model.Page > 1 || Model.HasMore)
+    {
+        <nav class="customer-pagination" aria-label="Request log pages">
+            @if (Model.Page > 1)
+            {
+                <a rel="prev" class="button button-secondary focus-visible:ring-2" asp-action="Logs" asp-route-key="@Model.Key" asp-route-page="@(Model.Items.Length == 0 ? 1 : Model.Page - 1)">@(Model.Items.Length == 0 ? "First page" : "Previous")</a>
+            }
+            <span class="pagination-current" aria-current="page">Page @Model.Page</span>
+            @if (Model.HasMore)
+            {
+                <a rel="next" class="button button-secondary focus-visible:ring-2" asp-action="Logs" asp-route-key="@Model.Key" asp-route-page="@(Model.Page + 1)">Next</a>
+            }
+        </nav>
+    }
+</section>

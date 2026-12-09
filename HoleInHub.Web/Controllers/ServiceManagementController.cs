@@ -73,6 +73,7 @@ public sealed class ServiceManagementController(ServiceCatalog catalog, Reservat
         await LoadBookingTypesAsync(ct);
         if (await catalog.GetAsync(id, ct) is not { } item) { return NotFound(); }
         var form = ServiceEditorForm.From(item);
+        ViewData["MediaNames"] = await catalog.MediaNamesAsync(form.Images, ct);
         if (activate && HoleInHub.Data.Services.SeasonalRental.IsPackage(id))
         {
             form.Active = true;
@@ -109,6 +110,7 @@ public sealed class ServiceManagementController(ServiceCatalog catalog, Reservat
             try
             {
                 var uploads = await EditorImageUploads.ReadAsync(form.Uploads, ct);
+                var fileNames = EditorImageUploads.FileNames(form.Uploads);
                 if (scheduleLessons)
                 {
                     if (form.BookingService != "KpgaGroup" || !HttpContext.RequestServices.GetRequiredService<Microsoft.Extensions.Options.IOptions<ReservationPolicy>>().Value.SharedClassesEnabled)
@@ -116,7 +118,7 @@ public sealed class ServiceManagementController(ServiceCatalog catalog, Reservat
                     form.Active = true;
                 }
                 form.JuniorOnly = !form.Create && (await catalog.GetAsync(form.Id, ct))?.JuniorOnly == true;
-                await catalog.SaveAsync(form.Command(), uploads, User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "", ct);
+                await catalog.SaveAsync(form.Command(), uploads, User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "", ct, fileNames);
                 new ToastNotice("success", form.Create ? "Service added" : "Service updated",
                     form.Active ? "Published on the customer services page." : "Saved as inactive.").Store(TempData);
                 var destination = scheduleLessons ? Url.Action("Packages", "GroupClasses", new { offering = form.Id }) : Url.Action(nameof(Index));
@@ -150,6 +152,7 @@ public sealed class ServiceManagementController(ServiceCatalog catalog, Reservat
         }
 
         await LoadBookingTypesAsync(ct);
+        ViewData["MediaNames"] = await catalog.MediaNamesAsync(form.Images, ct);
         return View("Edit", form);
     }
     [HttpPost("{id}/state")]

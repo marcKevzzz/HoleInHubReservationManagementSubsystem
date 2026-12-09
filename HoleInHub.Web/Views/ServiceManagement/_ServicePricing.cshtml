@@ -14,11 +14,11 @@
                           data-classes="@defaults.ClassCount" data-whole-day="@defaults.WholeDayRate.ToString(System.Globalization.CultureInfo.InvariantCulture)">
                     <div data-default-bands>
                         @for (var i = 0; i < defaults.Bands.Length; i++)
-                        { <partial name="_PricingRule" model='(i.ToString(), PricingBandForm.From(defaults.Bands[i]), (RentalPriceForm?)null)' /> }
+                        { <partial name="_PricingRule" model='(i.ToString(), PricingBandForm.From(defaults.Bands[i]), (RentalPriceForm?)null, "Bands")' /> }
                     </div>
                     <div data-default-rentals>
                         @for (var i = 0; i < defaults.RentalOverrides.Length; i++)
-                        { <partial name="_PricingRule" model='(i.ToString(), (PricingBandForm?)null, RentalPriceForm.From(defaults.RentalOverrides[i]))' /> }
+                        { <partial name="_PricingRule" model='(i.ToString(), (PricingBandForm?)null, RentalPriceForm.From(defaults.RentalOverrides[i]), "RentalOverrides")' /> }
                     </div>
                 </template>
             }
@@ -59,15 +59,30 @@
             </div>
         </div>
         <div data-price-format="hourly">
-            <h3>Hourly rate bands</h3>
+            <h3 data-hourly-bands-label>@(Model.BookingService == "Regular" ? "Regular rate bands" : "Hourly rate bands")</h3>
             <div data-price-rows="Bands">
                 @for (var i = 0; i < Model.Bands.Count; i++)
                 {
-                    <partial name="_PricingRule" model='(i.ToString(), Model.Bands[i], (RentalPriceForm?)null)' />
+                    <partial name="_PricingRule" model='(i.ToString(), Model.Bands[i], (RentalPriceForm?)null, "Bands")' />
                 }
             </div>
-            <template data-price-template="Bands"><partial name="_PricingRule" model='("__index__", new PricingBandForm(), (RentalPriceForm?)null)' /></template>
+            <template data-price-template="Bands"><partial name="_PricingRule" model='("__index__", new PricingBandForm(), (RentalPriceForm?)null, "Bands")' /></template>
             <button type="button" class="button button-secondary" data-add-price="Bands" data-action-icon="plus">Add rate band<partial name="_ButtonActionIcon" model='"plus"' /></button>
+        </div>
+        <div data-vip-bay-pricing hidden="@(Model.BookingService != "Regular")">
+            <h3>VIP bays</h3>
+            <p class="service-editor-note" id="vip-bay-rate-help">To book Regular and VIP bays under this service, select both bay types under Bookable bays, turn on Customer bay selection, and enter a VIP rate. Capacity comes from each bay in Resources.</p>
+            <div class="auth-input-wrap">
+                <input asp-for="VipBayRate" type="number" min="0.01" max="1000000" step="0.01" placeholder=" " aria-describedby="vip-bay-rate-help" />
+                <label asp-for="VipBayRate">VIP base rate per bay/hour (₱)</label>
+                <span asp-validation-for="VipBayRate" data-error-for="VipBayRate"></span>
+            </div>
+            <div data-price-rows="VipBayBands">
+                @for (var i = 0; i < Model.VipBayBands.Count; i++)
+                { <partial name="_PricingRule" model='(i.ToString(), Model.VipBayBands[i], (RentalPriceForm?)null, "VipBayBands")' /> }
+            </div>
+            <template data-price-template="VipBayBands"><partial name="_PricingRule" model='("__index__", new PricingBandForm(), (RentalPriceForm?)null, "VipBayBands")' /></template>
+            <button type="button" class="button button-secondary" data-add-price="VipBayBands" data-action-icon="plus">Add VIP rate band<partial name="_ButtonActionIcon" model='"plus"' /></button>
         </div>
         <div data-price-format="rental">
             <h3>Whole-shop price overrides</h3>
@@ -75,10 +90,10 @@
             <div data-price-rows="RentalOverrides">
                 @for (var i = 0; i < Model.RentalOverrides.Count; i++)
                 {
-                    <partial name="_PricingRule" model='(i.ToString(), (PricingBandForm?)null, Model.RentalOverrides[i])' />
+                    <partial name="_PricingRule" model='(i.ToString(), (PricingBandForm?)null, Model.RentalOverrides[i], "RentalOverrides")' />
                 }
             </div>
-            <template data-price-template="RentalOverrides"><partial name="_PricingRule" model='("__index__", (PricingBandForm?)null, new RentalPriceForm())' /></template>
+            <template data-price-template="RentalOverrides"><partial name="_PricingRule" model='("__index__", (PricingBandForm?)null, new RentalPriceForm(), "RentalOverrides")' /></template>
             <button type="button" class="button button-secondary" data-add-price="RentalOverrides" data-action-icon="plus">Add rental override<partial name="_ButtonActionIcon" model='"plus"' /></button>
         </div>
         }

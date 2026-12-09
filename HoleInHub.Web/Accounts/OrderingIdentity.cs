@@ -78,8 +78,13 @@ public static class OrderingIdentity
                     }
 
                     var access = http.RequestServices.GetRequiredService<IntegrationAccess>();
-                    var (status, _) = await access.CheckAsync(key, IntegrationAccess.AuthenticateOrdering, http.RequestAborted);
-                    if (status != 200)
+                    var check = await access.CheckAsync(key, IntegrationAccess.AuthenticateOrdering, http.RequestAborted);
+                    if (check.RetryAfterSeconds is { } seconds)
+                    {
+                        http.Response.Headers.RetryAfter = seconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                        context.Reject(Errors.TemporarilyUnavailable, "This integration is temporarily paused.");
+                    }
+                    else if (check.Status != 200)
                     {
                         context.Reject(Errors.InvalidClient, "Invalid Ordering credentials.");
                     }

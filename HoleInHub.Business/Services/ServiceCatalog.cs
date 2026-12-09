@@ -7,6 +7,7 @@ public sealed record ServiceCatalogItem(string Id, string Title, string ImagePat
 {
     public bool JuniorOnly { get; init; }
     public int? MaxPax { get; init; }
+    public bool CombinedBayPricing { get; init; }
     public string[] Images { get; init; } = [];
     public string[] BookingClips { get; init; } = [];
     public string? BookingCoverClip { get; init; }
@@ -35,6 +36,7 @@ public sealed partial class ServiceCatalog(ServiceCatalogPersistence persistence
         {
             JuniorOnly = x.JuniorOnly,
             MaxPax = x.MaxPax,
+            CombinedBayPricing = x.Pricing?.VipBayRate is not null,
             Images = ImagePaths(x),
             BookingClips = x.BookingClips ?? [],
             BookingCoverClip = x.BookingCoverClip,

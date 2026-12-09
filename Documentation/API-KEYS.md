@@ -132,6 +132,7 @@ The response contains `accountId`, `firstName`, `lastName`, `email`, `phone`, `a
 | `404 Not Found` | Check the API version and path, then verify the service or reservation ID exists in that environment. |
 | `409 Conflict` | Re-read the service revision and inspect the response before submitting another edit. Some changes require staff review. |
 | `429 Too Many Requests` | The API key reached its minute quota. Wait at least the number of seconds in `Retry-After`. |
+| `503 Service Unavailable` with `api_key_paused` | An administrator paused this key. The request log marks the call as **Key paused**. Suspend polling for at least the number of seconds in `Retry-After`. Keep pending writes in the subsystem's queue and reuse their original idempotency identifiers when sending them after the pause. |
 | `5xx` | Capture the HTTP status, timestamp, route, and correlation ID. For a failed write with an uncertain outcome, follow the idempotency procedure above. For a shared-profile request with an uncertain outcome, obtain a new approval if redemption fails. |
 
 See [Handling busy responses](SUBSYSTEM-INTEGRATION.md#handling-busy-responses) for transient `503` and timeout retry guidance.

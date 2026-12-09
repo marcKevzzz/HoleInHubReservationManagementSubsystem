@@ -1,0 +1,84 @@
+:root {
+    color-scheme: light;
+    --report-ink: #17241e;
+    --report-muted: #45574c;
+    --report-accent: #245739;
+    --report-line: #d5dfd8;
+}
+
+* { box-sizing: border-box; }
+body {
+    margin: 0;
+    background: #eef3ef;
+    color: var(--report-ink);
+    font: 14px/1.45 system-ui, sans-serif;
+}
+
+main, .print-toolbar { width: min(100% - 24px, 210mm); margin-inline: auto; }
+.print-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding-block: 16px; }
+.print-toolbar .flow-back { margin: 0; }
+.print-toolbar .button { margin-inline-start: auto; min-width: 0; padding-inline: 16px; }
+.print-toolbar :focus-visible { outline: 2px solid var(--report-accent); outline-offset: 4px; }
+.report-page { background: white; margin-bottom: 14px; padding: clamp(14px, 4vw, 14mm); overflow-wrap: anywhere; }
+.report-header { border-bottom: 2px solid var(--report-accent); padding-bottom: 12px; }
+.report-header img { display: block; height: auto; margin-bottom: 10px; }
+.business-name { color: var(--report-accent); font-weight: 650; margin: 0; }
+h1 { font-size: 2.05em; line-height: 1.15; margin: 4px 0 14px; }
+h2 { font-size: 1.45em; line-height: 1.2; margin: 20px 0 7px; }
+h3 { font-size: 1.12em; margin: 15px 0 5px; }
+.report-page > h2:first-child { margin-top: 0; }
+p { margin: 5px 0 10px; }
+.note, .change, small { color: var(--report-muted); font-size: .88em; }
+.filters, .metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 14px; margin: 10px 0; }
+.filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.filters dt, .customers dt { font-weight: 650; }
+dd { margin: 0; }
+.metrics { background: #f0f5f1; border-block: 1px solid var(--report-line); padding: 10px 12px; }
+.metrics dd:first-of-type { font-weight: 700; font-size: 1.8em; line-height: 1.2; }
+.metrics div, td { font-variant-numeric: tabular-nums; }
+.trend-columns { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 18px; }
+table { width: 100%; border-collapse: collapse; }
+th, td { border-bottom: 1px solid var(--report-line); text-align: left; padding: 5px 5px 5px 0; vertical-align: top; }
+thead th { color: var(--report-muted); }
+.numbers td, .numbers th:not(:first-child) { text-align: right; }
+.heatmap { font-size: .86em; }
+.heatmap th, .heatmap td { padding: 2px 1px; text-align: center; }
+.heatmap th:first-child { text-align: left; }
+.heatmap td[data-level="1"] { background: #edf3ee; }
+.heatmap td[data-level="2"] { background: #d0e2d3; }
+.heatmap td[data-level="3"] { background: #a9c8ad; }
+.heatmap td[data-level="4"] { background: #79a681; }
+.slots { margin: 4px 0; padding-left: 20px; }
+.bays { list-style: none; padding: 0; margin: 0; }
+.bays li { display: grid; grid-template-columns: 1fr auto; gap: 1px 6px; border-bottom: 1px solid var(--report-line); padding: 5px 0; }
+.bays meter, .bays small { grid-column: 1 / -1; }
+.bays meter { width: 100%; height: 9px; appearance: none; }
+.bays meter::-webkit-meter-bar { background: #e3ebe5; border: none; border-radius: 0; }
+.bays meter::-webkit-meter-optimum-value { background: var(--report-accent); }
+.bays meter::-moz-meter-bar { background: var(--report-accent); }
+.customers div { display: flex; justify-content: space-between; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--report-line); }
+.report-footer { margin: 14px 0; color: var(--report-muted); font-size: .88em; text-align: center; }
+
+@media screen and (max-width: 570px) {
+    .trend-columns { grid-template-columns: 1fr; gap: 4px; }
+    .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .numbers { font-size: .85em; }
+}
+
+@page {
+    size: A4 portrait;
+    margin: 14mm 13mm 16mm;
+    @bottom-left { content: "Hole In Hub Golf & Lounge · Manila time"; font: 9pt system-ui, sans-serif; color: #45574c; }
+    @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 9pt system-ui, sans-serif; color: #45574c; }
+}
+
+@media print {
+    body { background: white; font-size: 10pt; print-color-adjust: exact; }
+    main { width: auto; margin: 0; }
+    .print-toolbar, .report-footer { display: none; }
+    .report-page { padding: 0; margin: 0; }
+    .report-page + .report-page { break-before: page; }
+    h1, h2, h3 { break-after: avoid; }
+    tr, .bays li { break-inside: avoid; }
+    thead { display: table-header-group; }
+}

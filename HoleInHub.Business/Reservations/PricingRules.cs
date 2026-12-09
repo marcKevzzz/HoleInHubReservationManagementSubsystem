@@ -41,6 +41,8 @@ public static class PricingRules
     public static void Validate(string service, ServicePricing pricing)
     {
         ValidateMoney("BaseRate", pricing.BaseRate);
+        if (service != "Regular" && pricing.VipBayRate.HasValue)
+        { throw new PricingValidationException("VipBayRate", "Combined bay pricing requires Regular booking rules."); }
         if (IsPackage(service))
         {
             if (pricing.ClassCount < 1)
@@ -69,10 +71,20 @@ public static class PricingRules
             return;
         }
 
-        for (var index = 0; index < pricing.Bands.Length; index++)
+        ValidateBands(pricing.Bands, "Bands");
+        if (pricing.VipBayRate is decimal vipRate)
         {
-            var row = pricing.Bands[index];
-            var field = $"Bands[{index}]";
+            ValidateMoney("VipBayRate", vipRate);
+            ValidateBands(pricing.VipBayBands, "VipBayBands");
+        }
+    }
+
+    private static void ValidateBands(HourlyRateBand[] bands, string name)
+    {
+        for (var index = 0; index < bands.Length; index++)
+        {
+            var row = bands[index];
+            var field = $"{name}[{index}]";
             ValidateDay(field, row.Day, row.Date);
             if (row.StartMinute is < 0 or >= 1440)
             {
@@ -83,7 +95,7 @@ public static class PricingRules
                 throw new PricingValidationException(field + ".End", "Choose an end time after the start.");
             }
             ValidateMoney(field + ".Rate", row.Rate);
-            if (pricing.Bands.Take(index).Any(other => other.Day == row.Day && other.Date == row.Date
+            if (bands.Take(index).Any(other => other.Day == row.Day && other.Date == row.Date
                 && other.StartMinute < row.EndMinute && row.StartMinute < other.EndMinute))
             {
                 throw new PricingValidationException(field + ".Start", "This rate band overlaps another band for the same day.");
@@ -92,7 +104,7 @@ public static class PricingRules
     }
 
     public static BookingPriceQuote Calculate(string service, ServicePricing pricing, DateOnly date, TimeOnly start,
-        int durationMinutes, int bayCount, long revision = 0, string depositType = "None", decimal depositValue = 0)
+        int durationMinutes, int bayCount, long revision = 0, string depositType = "None", decimal depositValue = 0, int vipBays = 0)
     {
         List<PricingLine> lines = [];
         if (service == "WholeShop")
@@ -117,9 +129,27 @@ public static class PricingRules
             {
                 throw new ReservationValidationException("Choose between 1 and 80 bays for the quote.");
             }
+            if (pricing.VipBayRate is decimal vipRate)
+            {
+                if (vipBays < 0 || vipBays > bayCount)
+                { throw new ReservationValidationException("Choose valid bays for the quote."); }
+                AddHourlyLines(pricing.BaseRate, pricing.Bands, bayCount - vipBays, "Regular");
+                AddHourlyLines(vipRate, pricing.VipBayBands, vipBays, "VIP");
+            }
+            else { AddHourlyLines(pricing.BaseRate, pricing.Bands, bayCount, null); }
+        }
+
+        var rawTotal = lines.Sum(line => line.Amount);
+        var total = Round(rawTotal);
+        var deposit = service == "WholeShop" ? Round(rawTotal / 2) : Deposit(rawTotal, depositType, depositValue);
+        return new(total, deposit, revision, lines);
+
+        void AddHourlyLines(decimal baseRate, HourlyRateBand[] rules, int count, string? bayType)
+        {
+            if (count == 0) { return; }
             var firstMinute = start.Hour * 60 + start.Minute;
             var lastMinute = firstMinute + durationMinutes;
-            var bands = pricing.Bands.Where(row => row.Date == date || row.Day == date.DayOfWeek).ToArray();
+            var bands = rules.Where(row => row.Date == date || row.Day == date.DayOfWeek).ToArray();
             var boundaries = bands.SelectMany(row => new[] { row.StartMinute, row.EndMinute })
                 .Where(minute => minute > firstMinute && minute < lastMinute)
                 .Append(firstMinute).Append(lastMinute).Distinct().Order().ToArray();
@@ -128,17 +158,13 @@ public static class PricingRules
                 var from = boundaries[index];
                 var to = boundaries[index + 1];
                 var rate = bands.Where(row => row.StartMinute <= from && from < row.EndMinute)
-                    .OrderByDescending(row => row.Date.HasValue).FirstOrDefault()?.Rate ?? pricing.BaseRate;
-                var amount = rate * bayCount * (to - from) / 60m;
-                var bays = bayCount == 1 ? "1 bay" : $"{bayCount} bays";
-                lines.Add(new($"{Clock(from)}–{Clock(to)} · {Peso(rate)} per bay/hour × {bays}", amount));
+                    .OrderByDescending(row => row.Date.HasValue).FirstOrDefault()?.Rate ?? baseRate;
+                var amount = rate * count * (to - from) / 60m;
+                var bays = count == 1 ? "1 bay" : $"{count} bays";
+                var label = bayType is null ? "" : $"{bayType} · ";
+                lines.Add(new($"{label}{Clock(from)}–{Clock(to)} · {Peso(rate)} per bay/hour × {bays}", amount));
             }
         }
-
-        var rawTotal = lines.Sum(line => line.Amount);
-        var total = Round(rawTotal);
-        var deposit = service == "WholeShop" ? Round(rawTotal / 2) : Deposit(rawTotal, depositType, depositValue);
-        return new(total, deposit, revision, lines);
     }
 
     internal static decimal Deposit(decimal total, string depositType, decimal depositValue) =>
@@ -154,6 +180,7 @@ public static class PricingRules
         "WholeShop" => $"{Range(pricing.RentalOverrides.Select(row => row.HalfDayRate).Append(pricing.BaseRate))} / half day · "
             + $"{Range(pricing.RentalOverrides.Select(row => row.WholeDayRate).Append(pricing.WholeDayRate))} / whole day",
         _ when IsPackage(service) => $"{Peso(pricing.BaseRate)} / {ClassCount(pricing.ClassCount)}",
+        _ when pricing.VipBayRate is decimal vipRate => $"Regular {Range(pricing.Bands.Select(row => row.Rate).Append(pricing.BaseRate))} · VIP {Range(pricing.VipBayBands.Select(row => row.Rate).Append(vipRate))} / bay/hour",
         _ => $"{Range(pricing.Bands.Select(row => row.Rate).Append(pricing.BaseRate))} / bay/hour"
     };
 
